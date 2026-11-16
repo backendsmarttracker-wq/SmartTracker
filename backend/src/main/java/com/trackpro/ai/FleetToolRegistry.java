@@ -200,7 +200,7 @@ public class FleetToolRegistry {
 
     private String vehicleSummary(DeviceEntity device) {
         capabilities.requireAccess("get_vehicle_status");
-        TelemetryEvent latest = telemetry.findTopByDeviceIdOrderByReceivedAtDesc(device.getId()).orElse(null);
+        TelemetryEvent latest = telemetry.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(device.getId()).orElse(null);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("vehicleId", device.getId());
         result.put("vehicleName", device.getName());

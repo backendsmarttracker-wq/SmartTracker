@@ -89,4 +89,18 @@ class MigrationBackedSchemaTest {
         var visible=jdbc.queryForList("SELECT id FROM mettax_commands WHERE device_id=? AND "+com.trackpro.security.DeviceDataBoundary.COMMAND,UUID.class,device);
         assertEquals(java.util.List.of(after),visible);
     }
+    @Test void v53FuelIdentityIsUniquePerDeviceAndV54QueueRejectsUnknownStates(){
+        UUID device=UUID.randomUUID();jdbc.update("INSERT INTO devices(id,imei,name) VALUES(?,?,?)",device,"53"+String.format("%013d",Math.floorMod(device.getMostSignificantBits(),10000000000000L)),"Migration fixture");
+        jdbc.update("INSERT INTO fuel_readings(id,device_id,event_time,ingest_key) VALUES(?,?,CURRENT_TIMESTAMP,'k1')",UUID.randomUUID(),device);
+        jdbc.update("INSERT INTO fuel_readings(id,device_id,event_time) VALUES(?,?,CURRENT_TIMESTAMP)",UUID.randomUUID(),device);
+        jdbc.update("INSERT INTO fuel_readings(id,device_id,event_time) VALUES(?,?,CURRENT_TIMESTAMP)",UUID.randomUUID(),device);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO fuel_readings(id,device_id,event_time,ingest_key) VALUES(?,?,CURRENT_TIMESTAMP,'k1')",UUID.randomUUID(),device));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO telemetry_rejections(device_id,reason,rejected_count,first_rejected_at,last_rejected_at) VALUES(?,'CLOCK_AHEAD',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",device));
+        UUID event=UUID.randomUUID();jdbc.update("INSERT INTO telemetry_events(id,device_id,event_time) VALUES(?,?,CURRENT_TIMESTAMP)",event,device);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO telemetry_alert_jobs(event_id,device_id,received_at,event_time,status) VALUES(?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'DONE')",event,device));
+        jdbc.update("INSERT INTO telemetry_alert_jobs(event_id,device_id,received_at,event_time,status) VALUES(?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'PENDING')",event,device);
+        jdbc.update("DELETE FROM telemetry_events WHERE id=?",event);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM telemetry_alert_jobs WHERE event_id=?",Integer.class,event));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pg_indexes WHERE indexname IN ('idx_telemetry_device_alert_order','idx_telemetry_alert_jobs')",Integer.class));
+    }
 }

@@ -130,7 +130,7 @@ public class DashcamService {
 
 
     public void requireStationaryForRelay(UUID id) {
-        var latest = telemetryRepository.findTopByDeviceIdOrderByReceivedAtDesc(id)
+        var latest = telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(id)
                 .orElseThrow(() -> new BadRequestException("Relay control needs a recent stationary GPS report"));
         Instant now = Instant.now();
         boolean gps = latest.getSatellites() != null && latest.getSatellites() > 3;

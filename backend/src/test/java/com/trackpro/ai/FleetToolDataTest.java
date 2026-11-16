@@ -20,7 +20,7 @@ class FleetToolDataTest {
     @Test void fleetSummaryBatchesLatestReportsAndKeepsMissingTelemetryOffline()throws Exception{
         var second=device("Vehicle B");var event=new TelemetryEvent();event.setDevice(vehicle);event.setReceivedAt(Instant.now());event.setSpeedKph(30d);event.setIgnition(true);
         when(telemetry.findLatestReportsForDevices(List.of(vehicle.getId(),second.getId()))).thenReturn(List.of(event));
-        var scope=new FleetToolRegistry.FleetScope(UUID.randomUUID(),account,"Fixture",List.of(vehicle,second));var json=mapper.readTree(tools.execute("fleet_summary",Map.of(),scope).json());assertEquals(2,json.path("total").asInt());assertEquals(1,json.path("moving").asInt());assertEquals(1,json.path("offline").asInt());verify(telemetry,never()).findTopByDeviceIdOrderByReceivedAtDesc(any());
+        var scope=new FleetToolRegistry.FleetScope(UUID.randomUUID(),account,"Fixture",List.of(vehicle,second));var json=mapper.readTree(tools.execute("fleet_summary",Map.of(),scope).json());assertEquals(2,json.path("total").asInt());assertEquals(1,json.path("moving").asInt());assertEquals(1,json.path("offline").asInt());verify(telemetry,never()).findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(any());
     }
     @Test void fuelSummaryUsesAttachedSensorsAndDoesNotInventMissingTankTotals()throws Exception{
         var first=device("Tank A");var second=device("Tank B");first.setGatewayDevice(vehicle);second.setGatewayDevice(vehicle);first.setTankCapacityLiters(100d);second.setTankCapacityLiters(100d);

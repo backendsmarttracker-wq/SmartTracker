@@ -66,8 +66,8 @@ public class TelemetryController {
     public ResponseEntity<TelemetryEventDto> latest(@RequestParam UUID deviceId) {
         assertOwnsDevice(deviceId);
         licences.require(deviceId,"control");
-        var latestReport = telemetryRepository.findTopByDeviceIdOrderByReceivedAtDesc(deviceId).orElse(null);
-        var latestPosition = telemetryRepository.findTopByDeviceIdAndLatitudeIsNotNullAndLongitudeIsNotNullOrderByReceivedAtDesc(deviceId).orElse(null);
+        var latestReport = telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(deviceId).orElse(null);
+        var latestPosition = telemetryRepository.findLatestValidPosition(deviceId).orElse(null);
         var dto = telemetryService.composeLatestTelemetry(latestReport, latestPosition);
         return dto != null ? ResponseEntity.ok(dto) : ResponseEntity.noContent().build();
     }

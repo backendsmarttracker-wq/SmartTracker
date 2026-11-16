@@ -92,6 +92,7 @@ class TcpTelemetryDecoderTest {
         assertThat(frame.speedKph()).isEqualTo(64.0);
         assertThat(frame.headingDeg()).isEqualTo(180.0);
         assertThat(frame.satellites()).isEqualTo(11);
+        assertThat(frame.gpsFix()).isTrue();
         assertThat(frame.ignition()).isTrue();
         assertThat(frame.voltageMv()).isEqualTo(14320);
         assertThat(frame.gsmSignal()).isEqualTo(4);
@@ -207,6 +208,58 @@ class TcpTelemetryDecoderTest {
         assertThat(frame.satellites()).isEqualTo(2);
         assertThat((Object)channel.readOutbound()).isNull();
         channel.finishAndReleaseAll();
+    }
+
+    @Test
+    void gt06CourseStatusPositionedBitSetsGpsFixAndAnUnpositionedFixRaisesGpsLoss() {
+        for (int status : new int[]{0x1400, 0x0400}) {
+            EmbeddedChannel channel = new EmbeddedChannel(new TcpTelemetryDecoder());
+            channel.writeInbound(gt06Frame(0x01, Unpooled.wrappedBuffer(new byte[]{0x03, 0x57, 0x44, 0x51, 0x01, 0x46, 0x76, 0x41})));
+            io.netty.util.ReferenceCountUtil.release(channel.readOutbound());
+            ByteBuf gpsData = Unpooled.buffer();
+            gpsData.writeBytes(new byte[]{0x1A, 0x07, 0x1E, 0x0B, 0x28, 0x00});
+            gpsData.writeByte(0xC9);
+            gpsData.writeInt((int) Math.round(6.653563 * 1_800_000));
+            gpsData.writeInt((int) Math.round(3.337887 * 1_800_000));
+            gpsData.writeByte(0);
+            gpsData.writeShort(status);
+            gpsData.writeZero(8);
+            channel.writeInbound(gt06Frame(0x12, gpsData));
+            DeviceFrame frame = readFrame(channel);
+            boolean positioned = status == 0x1400;
+            assertThat(frame.gpsFix()).isEqualTo(positioned);
+            assertThat(frame.latitude()).isCloseTo(6.653563, withinGpsTolerance());
+
+            var device = new com.trackpro.model.DeviceEntity();
+            device.setId(java.util.UUID.randomUUID());
+            var events = new com.trackpro.alert.rules.PowerHardwareRule().evaluate(frame, null, device, org.mockito.Mockito.mock(com.trackpro.alert.rules.AlertRuleContext.class));
+            assertThat(events.stream().anyMatch(event -> event.alertType() == com.trackpro.alert.AlertType.GPS_SIGNAL_LOSS)).isEqualTo(!positioned);
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void teltonikaRecordsWithoutSatellitesOrCoordinatesAreInvalidFixes() {
+        assertThat(TcpTelemetryDecoder.teltonikaFix(11, 65244000, 33792000)).isTrue();
+        assertThat(TcpTelemetryDecoder.teltonikaFix(0, 65244000, 33792000)).isFalse();
+        assertThat(TcpTelemetryDecoder.teltonikaFix(7, 0, 0)).isFalse();
+    }
+
+    @Test
+    void gt06HeartbeatCarriesNoDeviceTimeSoItIsStampedAtReceipt() {
+        EmbeddedChannel channel = new EmbeddedChannel(new TcpTelemetryDecoder());
+        channel.writeInbound(gt06Frame(0x01, Unpooled.wrappedBuffer(new byte[]{0x03, 0x57, 0x44, 0x51, 0x01, 0x46, 0x76, 0x41})));
+        io.netty.util.ReferenceCountUtil.release(channel.readOutbound());
+        channel.writeInbound(gt06Frame(0x13, Unpooled.wrappedBuffer(new byte[]{0x02, 6, 4, 0, 2})));
+        DeviceFrame frame = readFrame(channel);
+        assertThat(frame.eventTime()).isNull();
+        assertThat(frame.latitude()).isNull();
+        channel.finishAndReleaseAll();
+    }
+
+    @Test
+    void queclinkPositionWithoutDeviceTimeIsNotStored() {
+        assertThat(TcpTelemetryDecoder.parseQueclink("+RESP:GTFRI,020102,867844003012345,,10,1,1,1.0,43.5,91,15.2,3.3792,6.5244,,0732,0001,ABCD,1234$")).isNull();
     }
 
     private static DeviceFrame readFrame(EmbeddedChannel channel){

@@ -17,6 +17,23 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
   Optional<TelemetryEvent> findRawIngestReceipt(@Param("device") UUID deviceId,@Param("key") String key);
   Optional<TelemetryEvent> findTopByDeviceIdAndEventTimeLessThanOrderByEventTimeDescReceivedAtDescIdDesc(UUID deviceId,Instant eventTime);
   boolean existsByDeviceIdAndEventTimeAfterAndIdNot(UUID deviceId,Instant eventTime,UUID id);
+  /** True when a newer valid (not reported invalid) position exists; position-less frames never count. */
+  @Query("select count(t)>0 from TelemetryEvent t where t.device.id=:device and t.eventTime>:at and t.id<>:id"
+      + " and t.latitude is not null and t.longitude is not null and (t.gpsFix is null or t.gpsFix=true)")
+  boolean existsNewerValidPosition(@Param("device") UUID deviceId,@Param("at") Instant eventTime,@Param("id") UUID id);
+  @Query("select t.ignition from TelemetryEvent t where t.device.id=:device and t.eventTime<=:at and t.id<>:id and t.ignition is not null"
+      + " order by t.eventTime desc,t.receivedAt desc,t.id desc")
+  List<Boolean> findPreviousIgnition(@Param("device") UUID deviceId,@Param("at") Instant eventTime,@Param("id") UUID id,Pageable page);
+  /** Newest report by device event time; receipt time and id only break ties. */
+  Optional<TelemetryEvent> findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(UUID deviceId);
+  Page<TelemetryEvent> findByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(UUID deviceId,Pageable pageable);
+  @Query("select t from TelemetryEvent t where t.device.id=:device and t.latitude is not null and t.longitude is not null"
+      + " and (t.gpsFix is null or t.gpsFix=true) order by t.eventTime desc,t.receivedAt desc,t.id desc")
+  List<TelemetryEvent> findValidPositions(@Param("device") UUID deviceId,Pageable page);
+  /** Newest position whose fix was not reported invalid; invalid fixes are stored but never move the latest position. */
+  default Optional<TelemetryEvent> findLatestValidPosition(UUID deviceId){
+    return findValidPositions(deviceId,org.springframework.data.domain.PageRequest.of(0,1)).stream().findFirst();
+  }
   @Query(value="""
       SELECT t.* FROM devices d JOIN telemetry_events t ON t.id=(
           SELECT latest.id FROM telemetry_events latest WHERE latest.device_id=d.id AND (d.data_visible_from IS NULL OR latest.event_time>=d.data_visible_from)
@@ -27,7 +44,7 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
   @Query(value="""
       SELECT t.* FROM devices d JOIN telemetry_events t ON t.id=(
           SELECT latest.id FROM telemetry_events latest WHERE latest.device_id=d.id AND (d.data_visible_from IS NULL OR latest.event_time>=d.data_visible_from)
-          AND latest.latitude IS NOT NULL AND latest.longitude IS NOT NULL
+          AND latest.latitude IS NOT NULL AND latest.longitude IS NOT NULL AND (latest.gps_fix IS NULL OR latest.gps_fix=true)
           ORDER BY latest.event_time DESC,latest.received_at DESC,latest.id DESC LIMIT 1)
       WHERE d.id IN (:ids)
       """,nativeQuery=true)
@@ -107,7 +124,7 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
   Optional<TelemetryEvent> findTopByDeviceIdAndRawPayloadContainingIgnoreCaseOrderByReceivedAtDesc(
       UUID deviceId, String rawPayload);
 
-  @Query("select t from TelemetryEvent t where t.device.id in :deviceIds order by t.eventTime desc")
+  @Query("select t from TelemetryEvent t where t.device.id in :deviceIds order by t.eventTime desc, t.receivedAt desc, t.id desc")
   List<TelemetryEvent> findRecentForDevices(
       @Param("deviceIds") List<UUID> deviceIds, Pageable pageable);
 
