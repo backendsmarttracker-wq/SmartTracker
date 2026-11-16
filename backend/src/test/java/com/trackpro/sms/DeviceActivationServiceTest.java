@@ -32,9 +32,37 @@ class DeviceActivationServiceTest {
         var order=inOrder(pending,sms);order.verify(pending).set(anyString(),eq(d.getImei()),any(java.time.Duration.class));order.verify(sms).send(anyString(),anyString(),anyString());
     }
     @Test void healthySmsReplyChangesHealthWithoutInventingAnAuthoritativeGpsSample(){
-        var d=device();when(devices.findActivationDevice(d.getImei())).thenReturn(Optional.of(d));
+        var d=device();d.setActivationStatus("PENDING");when(devices.findActivationDevice(d.getImei())).thenReturn(Optional.of(d));
         when(parser.parse("fixture reply",d.getManufacturer())).thenReturn(new DeviceStatusReply(6.5,3.3,0,false,90,12000,4,true,"fixture reply"));
-        activation.handleActivationReply(d.getImei(),"fixture reply");assertEquals("ACTIVE",d.getActivationStatus());verify(devices).findActivationDevice(d.getImei());verify(devices).save(d);
+        assertTrue(activation.handleActivationReply(d.getImei(),"08000000000","fixture reply"));assertEquals("ACTIVE",d.getActivationStatus());verify(devices).findActivationDevice(d.getImei());verify(devices).save(d);
+        verify(redis).delete(DeviceActivationService.REDIS_PREFIX+"+2348000000000");
         // The service has no telemetry writer dependency: an un-timestamped SMS reply cannot become a live GPS report.
+    }
+    @Test void replyFromAnotherNumberThanTheCurrentSimIsIgnoredAndItsStaleCorrelationRemoved(){
+        var d=device();d.setActivationStatus("PENDING");when(devices.findActivationDevice(d.getImei())).thenReturn(Optional.of(d));
+        assertFalse(activation.handleActivationReply(d.getImei(),"+2348000000077","fixture reply"));
+        assertEquals("PENDING",d.getActivationStatus());verify(devices,never()).save(any());verifyNoInteractions(parser,socket);
+        verify(redis).delete(DeviceActivationService.REDIS_PREFIX+"+2348000000077");
+    }
+    @Test void replyWhenActivationIsNotPendingIsIgnored(){
+        for(String status:List.of("ACTIVE","UNREACHABLE","MISCONFIGURED","UNACTIVATED")){
+            var d=device();d.setActivationStatus(status);when(devices.findActivationDevice(d.getImei())).thenReturn(Optional.of(d));
+            assertFalse(activation.handleActivationReply(d.getImei(),d.getSimNumber(),"fixture reply"));assertEquals(status,d.getActivationStatus());
+        }
+        verify(devices,never()).save(any());verifyNoInteractions(parser,socket);
+    }
+    @Test void missingSimOrUnknownDeviceIsIgnoredWithoutThrowing(){
+        var d=device();d.setActivationStatus("PENDING");d.setSimNumber(null);when(devices.findActivationDevice(d.getImei())).thenReturn(Optional.of(d));
+        assertFalse(activation.handleActivationReply(d.getImei(),"+2348000000000","fixture reply"));
+        when(devices.findActivationDevice("unknown")).thenReturn(Optional.empty());assertFalse(activation.handleActivationReply("unknown","+2348000000000","fixture reply"));
+        verify(devices,never()).save(any());
+    }
+    @Test void simChangeRetiresThePendingCorrelationForTheOldNumber(){
+        var listener=new DeviceSimChangeListener();@SuppressWarnings("unchecked") org.springframework.beans.factory.ObjectProvider<DeviceActivationService> provider=mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(activation);org.springframework.test.util.ReflectionTestUtils.setField(listener,"activation",provider);
+        var d=device();org.springframework.test.util.ReflectionTestUtils.invokeMethod(d,"rememberPersistedSimNumber");
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(listener,"afterUpdate",d);verify(redis,never()).delete(anyString());
+        d.setSimNumber("+2348000000055");org.springframework.test.util.ReflectionTestUtils.invokeMethod(listener,"afterUpdate",d);
+        verify(redis).delete(DeviceActivationService.REDIS_PREFIX+"+2348000000000");assertEquals("+2348000000055",d.getPersistedSimNumber());
     }
 }

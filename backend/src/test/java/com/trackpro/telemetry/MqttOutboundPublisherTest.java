@@ -99,4 +99,22 @@ class MqttOutboundPublisherTest {
     publisher.publish(UUID.randomUUID(), "fuel", Map.of("litres", 42));
     release.countDown();
   }
+
+  @Test
+  void transferClearsTheRetainedTelemetryWithAnEmptyRetainedMessage() throws Exception {
+    CountDownLatch delivered = new CountDownLatch(1);
+    UUID device = UUID.randomUUID();
+    doAnswer(
+            call -> {
+              MqttMessage message = call.getArgument(1);
+              assertThat(message.isRetained()).isTrue();
+              assertThat(message.getPayload()).isEmpty();
+              delivered.countDown();
+              return null;
+            })
+        .when(client)
+        .publish(eq("trackpro/devices/" + device + "/telemetry"), any(MqttMessage.class));
+    publisher.clearRetained(device, "telemetry");
+    assertThat(delivered.await(5, TimeUnit.SECONDS)).isTrue();
+  }
 }

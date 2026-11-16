@@ -42,6 +42,31 @@ class SmsServiceTest {
         assertThat(termiiProvider.sendCount).isEqualTo(1);
     }
 
+    @Test void safetySensitiveSendCommitsItsAuditRowBeforeProviderIoAndCompletesItAfter(){
+        var audit=org.mockito.Mockito.mock(SmsAuditService.class);var provider=org.mockito.Mockito.mock(SmsProvider.class);var row=java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(provider.getProviderName()).thenReturn("termii");props.setProvider("termii");
+        org.mockito.Mockito.when(audit.beginOutbound("termii","+2348000000000","fixture command","fixture-device")).thenReturn(row);
+        var result=new OutboundSmsResult("provider-id","+2348000000000",SmsDeliveryStatus.PENDING,"termii","{}",Instant.now());
+        org.mockito.Mockito.when(provider.send("+2348000000000","fixture command")).thenReturn(result);
+        var sms=new SmsService(List.of(provider),props,audit,new SmsPhoneNumberNormalizer());
+        assertThat(sms.sendOnce("08000000000","fixture command","fixture-device")).isEqualTo(result);
+        var order=org.mockito.Mockito.inOrder(audit,provider);
+        order.verify(audit).beginOutbound("termii","+2348000000000","fixture command","fixture-device");
+        order.verify(provider).send("+2348000000000","fixture command");
+        order.verify(audit).completeOutbound(row,result);
+        org.mockito.Mockito.verify(audit,org.mockito.Mockito.never()).recordOutbound(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+    }
+    @Test void ambiguousProviderExceptionLeavesAnUnconfirmedAuditRowAndIsNotRetried(){
+        var audit=org.mockito.Mockito.mock(SmsAuditService.class);var provider=org.mockito.Mockito.mock(SmsProvider.class);var row=java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(provider.getProviderName()).thenReturn("termii");props.setProvider("termii");
+        org.mockito.Mockito.when(audit.beginOutbound(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenReturn(row);
+        org.mockito.Mockito.when(provider.send(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenThrow(new IllegalStateException("timeout"));
+        var sms=new SmsService(List.of(provider),props,audit,new SmsPhoneNumberNormalizer());
+        assertThatThrownBy(()->sms.sendOnce("+2348000000000","fixture command","fixture-device")).isInstanceOf(IllegalStateException.class);
+        org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).send(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(audit).completeOutbound(row,null);
+    }
+
     @Test
     void selectsAfricasTalkingProviderByConfig() {
         props.setProvider("africastalking");
@@ -168,6 +193,15 @@ class SmsServiceTest {
 
         @Override
         public void recordOutbound(OutboundSmsResult result, String messageBody, String relatedImei) {
+        }
+
+        @Override
+        public java.util.UUID beginOutbound(String provider, String to, String messageBody, String relatedImei) {
+            return java.util.UUID.randomUUID();
+        }
+
+        @Override
+        public void completeOutbound(java.util.UUID id, OutboundSmsResult result) {
         }
     }
 }

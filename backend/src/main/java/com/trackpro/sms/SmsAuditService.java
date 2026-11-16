@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SmsAuditService {
 
+    static final String SUBMITTING = "SUBMITTING";
     private final SmsAuditLogRepository repository;
 
     public SmsAuditService(SmsAuditLogRepository repository) {
@@ -32,6 +33,37 @@ public class SmsAuditService {
         log.setSentAt(result.sentAt() != null ? result.sentAt() : Instant.now());
         log.setDeliveredAt(result.status() == SmsDeliveryStatus.DELIVERED ? Instant.now() : null);
         log.setRelatedImei(relatedImei);
+        repository.save(log);
+    }
+
+    /** Committed before provider I/O so a crash mid-send still leaves correlation evidence. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public java.util.UUID beginOutbound(String provider, String to, String messageBody, String relatedImei) {
+        SmsAuditLog log = new SmsAuditLog();
+        log.setDirection("OUTBOUND");
+        log.setProvider(provider);
+        log.setToNumber(to);
+        log.setMessageBody(messageBody);
+        log.setStatus(SUBMITTING);
+        log.setSentAt(Instant.now());
+        log.setRelatedImei(relatedImei);
+        return repository.saveAndFlush(log).getId();
+    }
+
+    /** A null result records an ambiguous provider outcome; the row is never deleted. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void completeOutbound(java.util.UUID id, OutboundSmsResult result) {
+        SmsAuditLog log = repository.findById(id).orElseThrow(() -> new IllegalStateException("Outbound SMS audit row missing"));
+        if (!SUBMITTING.equals(log.getStatus())) return;
+        if (result == null) {
+            log.setStatus("UNCONFIRMED");
+        } else {
+            log.setMessageId(result.messageId());
+            log.setStatus(result.status().name());
+            log.setRawResponse(result.rawResponse());
+            if (result.sentAt() != null) log.setSentAt(result.sentAt());
+            log.setDeliveredAt(result.status() == SmsDeliveryStatus.DELIVERED ? Instant.now() : null);
+        }
         repository.save(log);
     }
 

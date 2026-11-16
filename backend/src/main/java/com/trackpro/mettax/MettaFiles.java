@@ -18,13 +18,18 @@ import org.springframework.stereotype.Service;
 public class MettaFiles {
   public record Grant(UUID deviceId, String identifier, Instant expires) {}
 
-  public record Stored(UUID id, String name, long size) {}
+  /**
+   * {@code capturedAtEpochMs} is when this server began receiving the file (epoch milliseconds, kept numeric so any
+   * mapper configuration can round-trip it); null only for files stored before it was recorded.
+   */
+  public record Stored(UUID id, String name, long size, Long capturedAtEpochMs) {}
 
   public static final class Upload {
     public final UUID deviceId, id = UUID.randomUUID();
     public final String name;
     public final int type;
     public final long size;
+    final Instant started = Instant.now();
     private final Path part;
     private final TreeMap<Long, Long> ranges = new TreeMap<>();
     private Instant touched = Instant.now();
@@ -144,7 +149,7 @@ public class MettaFiles {
             StandardCopyOption.ATOMIC_MOVE);
         json.writeValue(
             root.resolve(u.deviceId.toString()).resolve(u.id + ".json").toFile(),
-            new Stored(u.id, name, size));
+            new Stored(u.id, name, size, u.started.toEpochMilli()));
         uploads.remove(u);
       }
       return w.array();
@@ -174,7 +179,7 @@ public class MettaFiles {
           offset,
           Arrays.copyOfRange(bytes, offset, Math.min(bytes.length, offset + 65536)));
     completion(u, name, type, bytes.length);
-    return new Stored(u.id, name, u.size);
+    return new Stored(u.id, name, u.size, u.started.toEpochMilli());
   }
 
   public Path path(UUID device, UUID file) {
@@ -184,6 +189,29 @@ public class MettaFiles {
   public Stored metadata(UUID device, UUID file) throws IOException {
     return json.readValue(
         root.resolve(device.toString()).resolve(file + ".json").toFile(), Stored.class);
+  }
+
+  /**
+   * Metadata for a file that the device's current account may see: files received before the device's ownership
+   * boundary are reported as missing.
+   */
+  public Stored visibleMetadata(UUID device, UUID file, Instant visibleFrom) throws IOException {
+    Stored stored = metadata(device, file);
+    if (visibleFrom == null) return stored;
+    Instant captured =
+        stored.capturedAtEpochMs() == null ? null : Instant.ofEpochMilli(stored.capturedAtEpochMs());
+    if (captured == null)
+      captured =
+          Files.getLastModifiedTime(root.resolve(device.toString()).resolve(file + ".json"))
+              .toInstant();
+    if (captured.isBefore(visibleFrom)) throw new NoSuchFileException("Camera file not found");
+    return stored;
+  }
+
+  /** Ownership transfer: outstanding upload grants and partial uploads for the device are discarded. */
+  public void revoke(UUID device) {
+    grants.entrySet().removeIf(e -> e.getValue().deviceId().equals(device));
+    for (Upload u : uploads) if (u.deviceId.equals(device)) abandon(u);
   }
 
   @Scheduled(fixedDelay = 60000)

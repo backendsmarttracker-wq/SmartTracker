@@ -23,54 +23,72 @@ public class DeviceControlService {
     private final DeviceCommandBuilder commands;
     private final SmsService sms;
     private final com.trackpro.licensing.DeviceLicenceGate licences;
-    @org.springframework.beans.factory.annotation.Autowired private DeviceCommandLedger ledger;
+    private final DeviceCommandLedger ledger;
+    private final CommandDispatchGuard guard;
 
     public DeviceControlService(DeviceDirectoryService directory, TelemetryEventRepository telemetry,
-                                DeviceCommandBuilder commands, SmsService sms, com.trackpro.licensing.DeviceLicenceGate licences) {
+                                DeviceCommandBuilder commands, SmsService sms, com.trackpro.licensing.DeviceLicenceGate licences,
+                                DeviceCommandLedger ledger, CommandDispatchGuard guard) {
         this.directory = directory;
         this.telemetry = telemetry;
         this.commands = commands;
         this.sms = sms;
         this.licences = licences;
+        this.ledger = ledger;
+        this.guard = guard;
     }
 
-    public Map<String, Object> immobilise(UUID deviceId) {
-        return immobilise(deviceId,UUID.randomUUID());
-    }
     public Map<String,Object> immobilise(UUID deviceId,UUID key){
+        requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
+        String command=validCommand(device,commands.buildImmobiliseCommand(device),"IMMOBILISE");
+        // A retry of an already-claimed submission reports its stored outcome; it never re-runs the interlock or resends.
+        var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"IMMOBILISE");
+        if(previous!=null)return replay(device,"IMMOBILISE",key,previous);
         var reports=telemetry.findByDeviceIdOrderByReceivedAtDesc(deviceId,org.springframework.data.domain.PageRequest.of(0,2)).getContent();
         Instant now=Instant.now();
         if(reports.size()!=2||reports.stream().anyMatch(report->!stationary(report,now))
                 ||!reports.get(0).getEventTime().isAfter(reports.get(1).getEventTime()))
             throw new BadRequestException("Immobilisation needs two recent GPS reports showing the vehicle stopped with ignition off");
-        return send(device, commands.buildImmobiliseCommand(device), "IMMOBILISE",key);
+        return send(device, command, "IMMOBILISE",key);
     }
 
-    public Map<String, Object> mobilise(UUID deviceId) {
-        return mobilise(deviceId,UUID.randomUUID());
-    }
     public Map<String,Object> mobilise(UUID deviceId,UUID key){
+        requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
-        return send(device, commands.buildMobiliseCommand(device), "MOBILISE",key);
+        String command=validCommand(device,commands.buildMobiliseCommand(device),"MOBILISE");
+        var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"MOBILISE");
+        if(previous!=null)return replay(device,"MOBILISE",key,previous);
+        return send(device, command, "MOBILISE",key);
     }
 
-    private Map<String, Object> send(DeviceEntity device, String command, String action,UUID key) {
+    private static void requireKey(UUID key){
+        if(key==null)throw new BadRequestException("A valid Idempotency-Key header (UUID) is required for engine control commands");
+    }
+    private static String validCommand(DeviceEntity device,String command,String action){
         if (device.getSimNumber() == null || device.getSimNumber().isBlank()) {
             throw new BadRequestException("The asset has no SIM phone number configured");
         }
         if (command == null || command.isBlank()) throw new BadRequestException(action + " is not configured for this device model");
-        if(ledger!=null){
-            var claim=ledger.begin(key,CurrentUser.userId(),device.getId(),action);
-            if(!claim.created())return Map.of("deviceId",device.getId(),"action",action,"status",claim.status(),"messageId",claim.messageId(),"requestId",key,"message","Existing command submission; do not resend while its outcome is unconfirmed");
-        }
+        return command;
+    }
+    private static Map<String,Object> replay(DeviceEntity device,String action,UUID key,DeviceCommandLedger.Claim claim){
+        return Map.of("deviceId",device.getId(),"action",action,"status",claim.status(),"messageId",claim.messageId(),"requestId",key,"message","Existing command submission; do not resend while its outcome is unconfirmed");
+    }
+
+    private Map<String, Object> send(DeviceEntity device, String command, String action,UUID key) {
+        var claim=ledger.begin(key,CurrentUser.userId(),device.getId(),action);
+        if(!claim.created())return replay(device,action,key,claim);
+        var authorised=new CommandDispatchGuard.Authorised(device.getId(),device.getOrganisation()==null?null:device.getOrganisation().getId(),
+                device.getSimNumber(),"control",com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
         com.trackpro.sms.dto.OutboundSmsResult result;
-        try{result=sms.sendOnce(device.getSimNumber(),command,device.getImei());if(result==null)throw new IllegalStateException("Missing provider outcome");}
+        try{result=guard.dispatch(key,authorised,()->sms.sendOnce(device.getSimNumber(),command,device.getImei()));if(result==null)throw new IllegalStateException("Missing provider outcome");}
+        catch(CommandDispatchGuard.Rejected rejected){throw rejected;}
         catch(RuntimeException uncertain){
-            if(ledger!=null)ledger.finish(key,"UNCONFIRMED",null);
+            ledger.finish(key,"UNCONFIRMED",null);
             throw new BadRequestException("Command submission is unconfirmed. Verify its outcome before sending another command.");
         }
-        if(ledger!=null)ledger.finish(key,result.status().name(),result.messageId());
+        ledger.finish(key,result.status().name(),result.messageId());
         if (result.status() == SmsDeliveryStatus.FAILED) throw new BadRequestException("The command could not be sent");
         return Map.of("deviceId", device.getId(), "action", action, "status", result.status().name(),
                 "messageId", result.messageId() == null ? "" : result.messageId(),"requestId",key,

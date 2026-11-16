@@ -39,4 +39,29 @@ class DeviceCommandLedgerTest {
         ledger.begin(key,actor,device,"MOBILISE");ledger.finish(key,"UNCONFIRMED",null);
         var replay=ledger.begin(key,actor,device,"MOBILISE");assertFalse(replay.created());assertEquals("UNCONFIRMED",replay.status());
     }
+    @Test void staleSubmittingClaimsBecomeUnconfirmedOnceAndAreNeverReplayed(){
+        var fresh=UUID.randomUUID();
+        ledger.begin(key,actor,device,"IMMOBILISE");ledger.begin(fresh,actor,device,"MOBILISE");
+        jdbc.update("UPDATE device_command_attempts SET updated_at=? WHERE id=?",java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3600)),key);
+        var cutoff=java.time.Instant.now().minusSeconds(600);
+        assertEquals(1,ledger.recoverStale(cutoff,50));assertEquals(0,ledger.recoverStale(cutoff,50));
+        assertEquals("UNCONFIRMED",ledger.begin(key,actor,device,"IMMOBILISE").status());
+        assertEquals("SUBMITTING",ledger.begin(fresh,actor,device,"MOBILISE").status());
+        assertFalse(ledger.finish(key,"DELIVERED","late-provider-id"),"A late outcome cannot overwrite a recovered attempt");
+        assertEquals("UNCONFIRMED",ledger.existing(key,actor,device,"IMMOBILISE").status());
+    }
+    @Test void concurrentSweepersRecoverEachStaleClaimExactlyOnce()throws Exception{
+        for(int i=0;i<20;i++){var id=UUID.randomUUID();ledger.begin(id,actor,device,"MOBILISE");}
+        jdbc.update("UPDATE device_command_attempts SET updated_at=?",java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3600)));
+        var executor=Executors.newFixedThreadPool(3);var gate=new CountDownLatch(1);var cutoff=java.time.Instant.now().minusSeconds(600);
+        try{var futures=new ArrayList<Future<Integer>>();for(int i=0;i<3;i++)futures.add(executor.submit(()->{gate.await();return ledger.recoverStale(cutoff,100);}));gate.countDown();
+            int total=0;for(var f:futures)total+=f.get(20,TimeUnit.SECONDS);assertEquals(20,total);
+            assertEquals(20,jdbc.queryForObject("SELECT count(*) FROM device_command_attempts WHERE status='UNCONFIRMED'",Integer.class));
+        }finally{executor.shutdownNow();}
+    }
+    @Test void cameraRelayActionsShareTheLedger(){
+        assertTrue(ledger.begin(key,actor,device,"CAMERA_RELAY_112").created());
+        assertThrows(BadRequestException.class,()->ledger.begin(key,actor,device,"CAMERA_RELAY_113"));
+        assertThrows(BadRequestException.class,()->ledger.begin(UUID.randomUUID(),actor,device,"CAMERA_RELAY_1"));
+    }
 }

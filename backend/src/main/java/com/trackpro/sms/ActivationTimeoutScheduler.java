@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class ActivationTimeoutScheduler {
@@ -34,8 +33,11 @@ public class ActivationTimeoutScheduler {
         this.props = props;
     }
 
+    /**
+     * Multi-instance safe: every retry or UNREACHABLE transition is a conditional update on the observed attempt
+     * count and timeout, so only one instance acts on a device and an in-flight attempt is never re-dispatched.
+     */
     @Scheduled(fixedRate = 120_000)
-    @Transactional
     public void checkForTimedOutActivations() {
         Instant cutoff = Instant.now().minus(
                 Duration.ofMinutes(props.getActivation().getTimeoutMinutes()));
@@ -50,15 +52,15 @@ public class ActivationTimeoutScheduler {
         for (DeviceEntity device : timedOut) {
             int attempts = device.getActivationAttempts();
             if (attempts < props.getActivation().getRetryAttempts()) {
+                if (deviceRepository.claimActivationRetry(device.getId(), attempts, cutoff, Instant.now()) != 1) continue;
                 log.info("Retrying activation for IMEI {} (attempt {})", device.getImei(), attempts + 1);
                 device.setActivationAttempts(attempts + 1);
-                deviceRepository.save(device);
                 com.trackpro.service.CommittedEffects.run(()->activationService.initiateCheck(device));
             } else {
+                if (deviceRepository.markActivationUnreachable(device.getId(), attempts, cutoff) != 1) continue;
                 log.warn("IMEI {} exhausted {} retries — marking UNREACHABLE",
                         device.getImei(), props.getActivation().getRetryAttempts());
-                device.setActivationStatus(DeviceActivationStatus.UNREACHABLE.name());
-                deviceRepository.save(device);
+                activationService.forgetPending(device.getSimNumber());
 
                 try {
                     ws.convertAndSend("/topic/admin/device-activation",

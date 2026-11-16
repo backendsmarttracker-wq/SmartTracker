@@ -29,7 +29,8 @@ import org.springframework.test.web.servlet.MockMvc;
       "trackpro.mettax.gateway-port=1",
       "trackpro.bootstrap.admin.enabled=false",
       "trackpro.ai.enabled=false",
-      "trackpro.uploads.path=${java.io.tmpdir}/mettax-test-documents"
+      "trackpro.uploads.path=${java.io.tmpdir}/mettax-test-documents",
+      "trackpro.mettax.upload-directory=${java.io.tmpdir}/mettax-test-files"
     })
 @AutoConfigureMockMvc(print = org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint.NONE)
 @ActiveProfiles("test")
@@ -62,6 +63,8 @@ class MettaApplicationTest {
   @Autowired MettaCommandRepository commands;
   @Autowired MettaReportService reports;
   @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+  @Autowired MettaFiles files;
   DeviceEntity camera;
   UsernamePasswordAuthenticationToken owner, other;
 
@@ -180,5 +183,97 @@ class MettaApplicationTest {
       channel.runPendingTasks();
       channel.finishAndReleaseAll();
     }
+  }
+
+  @Test
+  void relayNeedsAnIdempotencyKeyAndARetryReturnsTheStoredOutcomeBeforeTheInterlock()
+      throws Exception {
+    var channel = new io.netty.channel.embedded.EmbeddedChannel();
+    var session = new MettaConnections.Session(camera.getId(), "105045133913", -1, channel);
+    connections.authenticated(session);
+    try {
+      String base = "/api/v1/dashcams/" + camera.getId() + "/mettax/commands";
+      String relay = "{\"command\":\"relay\",\"arguments\":{\"command\":112}}";
+      mvc.perform(post(base).with(authentication(owner)).contentType("application/json").content(relay))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Idempotency-Key")));
+      mvc.perform(
+              post(base)
+                  .with(authentication(owner))
+                  .header("Idempotency-Key", "not-a-uuid")
+                  .contentType("application/json")
+                  .content(relay))
+          .andExpect(status().isBadRequest());
+      UUID key = UUID.randomUUID();
+      // No stationary GPS fix: the interlock refuses and nothing is claimed.
+      mvc.perform(
+              post(base)
+                  .with(authentication(owner))
+                  .header("Idempotency-Key", key.toString())
+                  .contentType("application/json")
+                  .content(relay))
+          .andExpect(status().isBadRequest());
+      org.assertj.core.api.Assertions.assertThat(
+              jdbc.queryForObject("SELECT count(*) FROM device_command_attempts", Integer.class))
+          .isZero();
+      UUID actor = ((TrackProUserPrincipal) owner.getPrincipal()).userId();
+      jdbc.update(
+          "INSERT INTO device_command_attempts(id,actor_id,device_id,action,status,created_at,updated_at) VALUES(?,?,?,'CAMERA_RELAY_112','SENT',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+          key,
+          actor,
+          camera.getId());
+      long logged = commands.count();
+      mvc.perform(
+              post(base)
+                  .with(authentication(owner))
+                  .header("Idempotency-Key", key.toString())
+                  .contentType("application/json")
+                  .content(relay))
+          .andExpect(status().isAccepted())
+          .andExpect(jsonPath("$.status").value("SENT"));
+      org.assertj.core.api.Assertions.assertThat(commands.count()).isEqualTo(logged);
+      // The same key cannot be reused for the opposite relay state.
+      mvc.perform(
+              post(base)
+                  .with(authentication(owner))
+                  .header("Idempotency-Key", key.toString())
+                  .contentType("application/json")
+                  .content("{\"command\":\"relay\",\"arguments\":{\"command\":113}}"))
+          .andExpect(status().isBadRequest());
+    } finally {
+      connections.disconnected(session);
+      channel.runPendingTasks();
+      channel.finishAndReleaseAll();
+    }
+  }
+
+  @Test
+  void transferredCameraHidesThePreviousOwnersCommandsAndFiles() throws Exception {
+    String base = "/api/v1/dashcams/" + camera.getId() + "/mettax";
+    var before = new MettaCommandLog();
+    before.deviceId = camera.getId();
+    before.command = "recordings";
+    before.status = "COMPLETED";
+    before.createdAt = java.time.Instant.now().minusSeconds(3600);
+    before = commands.saveAndFlush(before);
+    var file = files.store(camera.getId(), new byte[] {1, 2, 3}, "before.jpg", 0);
+    mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
+        .andExpect(status().isOk());
+    camera.setDataVisibleFrom(java.time.Instant.now().plusSeconds(1));
+    camera = devices.saveAndFlush(camera);
+    Thread.sleep(1100);
+    var after = new MettaCommandLog();
+    after.deviceId = camera.getId();
+    after.command = "recordings";
+    after.status = "SENT";
+    after = commands.saveAndFlush(after);
+    mvc.perform(get(base + "/commands").with(authentication(owner)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].id").value(after.id.toString()));
+    mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(base + "/files/" + file.id() + "/telemetry").with(authentication(owner)))
+        .andExpect(status().isNotFound());
   }
 }

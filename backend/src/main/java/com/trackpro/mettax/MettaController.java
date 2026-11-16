@@ -75,9 +75,11 @@ public class MettaController {
 
   @PostMapping("/commands")
   public ResponseEntity<MettaCommandLog> send(
-      @PathVariable UUID deviceId, @RequestBody Request request) {
+      @PathVariable UUID deviceId,
+      @RequestBody Request request,
+      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
     return ResponseEntity.accepted()
-        .body(commands.send(deviceId, request.command(), request.arguments()));
+        .body(commands.send(deviceId, request.command(), request.arguments(), idempotencyKey));
   }
 
   @GetMapping("/audio/{channel}")
@@ -122,11 +124,11 @@ public class MettaController {
       @PathVariable UUID fileId,
       @RequestParam(defaultValue = "0") int offset,
       @RequestParam(defaultValue = "100") int limit) {
-    dashcams.requireAccessibleDashcam(deviceId);
+    var device = dashcams.requireAccessibleDashcam(deviceId);
     if (offset < 0 || limit < 1 || limit > 100)
       throw new com.trackpro.exception.BadRequestException("Invalid telemetry page");
     try {
-      var metadata = files.metadata(deviceId, fileId);
+      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom());
       if (metadata.size() == 0 || metadata.size() % 64 != 0)
         throw new com.trackpro.exception.BadRequestException(
             "This file does not contain 64-byte telemetry records");
@@ -149,9 +151,9 @@ public class MettaController {
 
   @GetMapping("/files/{fileId}")
   public ResponseEntity<Resource> file(@PathVariable UUID deviceId, @PathVariable UUID fileId) {
-    dashcams.requireAccessibleDashcam(deviceId);
+    var device = dashcams.requireAccessibleDashcam(deviceId);
     try {
-      var metadata = files.metadata(deviceId, fileId);
+      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom());
       Resource resource = new FileSystemResource(files.path(deviceId, fileId));
       if (!resource.exists()) throw new NotFoundException("Camera file not found");
       return ResponseEntity.ok()
