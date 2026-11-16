@@ -67,6 +67,7 @@ jobs:
         run: cd backend && bash mvnw -B -q -DskipTests package
       - name: Migrate with the migration command and apply grants
         env:
+          SPRING_PROFILES_ACTIVE: prod
           TRACKPRO_DB_URL: jdbc:postgresql://127.0.0.1:5432/smarttracker
           TRACKPRO_DB_MIGRATION_USER: smarttracker_migrator
           TRACKPRO_DB_MIGRATION_PASSWORD: ${{ env.MIGRATOR_PASSWORD }}
