@@ -2,6 +2,12 @@
 
 Prepared scripts are for a fresh/disposable cluster only and have not been run on a server. Never execute them against the current production database.
 
+## V13 compatibility correction · 16 November 2026
+
+The first disposable CI run proved that V13's nonessential `COMMENT ON EXTENSION postgis` fails when bootstrap owns the extension and the migration account has restricted privileges. That statement has been removed; application tables, spatial functions and indexes are unchanged. Bootstrap retains extension ownership. Do not grant superuser or extension ownership to the application/migration accounts to work around this.
+
+This changes V13's Flyway checksum. A database restored from an earlier release may therefore reject validation. Before using that restored database, the operator must compare its recorded migration history with the reviewed old and new V13 sources in staging, confirm the extension comment is the only semantic difference, and authorise a narrowly reviewed checksum reconciliation. Do not automatically run Flyway repair or weaken checksum validation. Fresh databases require no reconciliation. No existing database or migration-history row was modified by this source change.
+
 1. On the new cluster, a bootstrap administrator runs `deploy/security/01-bootstrap-roles.sql` with psql, connected to its maintenance database and explicitly setting `smarttracker_new_cluster=1`.
 2. Set fresh, distinct passwords through psql's interactive `\password` command for each login role. No password is embedded in a command argument or script. Newly created roles cannot authenticate by password until provisioned.
 3. Configure Flyway with `TRACKPRO_DB_MIGRATION_USER=smarttracker_migrator` and its separate password. The API uses `TRACKPRO_DB_USER=smarttracker_app` and its own password. Both use the new `smarttracker` database URL.

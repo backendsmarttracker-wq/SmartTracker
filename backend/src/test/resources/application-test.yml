@@ -10,6 +10,8 @@ spring:
     enabled: false
 
 trackpro:
+  uploads:
+    path: ${java.io.tmpdir}/smarttracker-test-uploads
   scheduling:
     enabled: false
   bootstrap:

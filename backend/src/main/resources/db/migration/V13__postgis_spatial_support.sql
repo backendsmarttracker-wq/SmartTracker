@@ -169,7 +169,8 @@ CREATE INDEX IF NOT EXISTS idx_geofences_geom ON geofences USING gist (geom);
 CREATE INDEX IF NOT EXISTS idx_geofences_bbox ON geofences USING gist (bbox);
 CREATE INDEX IF NOT EXISTS idx_trips_route_geom ON trips USING gist (route_geom);
 
-COMMENT ON EXTENSION postgis IS 'Spatial support for maps, GPS coordinates, geofences, routes, and distance calculations.';
+-- Extension installation and ownership belong to new-cluster bootstrap.
+-- Do not require extension-owner privileges for application schema migrations.
 COMMENT ON COLUMN telemetry_events.geom IS 'PostGIS GPS point generated from longitude/latitude, SRID 4326.';
 COMMENT ON COLUMN locations.geom IS 'PostGIS GPS point generated from longitude/latitude, SRID 4326.';
 COMMENT ON COLUMN geofences.geom IS 'PostGIS circle/polygon geometry used for spatial geofence calculations.';
