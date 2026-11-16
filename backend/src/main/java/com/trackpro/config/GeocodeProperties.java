@@ -1,0 +1,26 @@
+package com.trackpro.config;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/** Server-side reverse geocoding. The provider is disabled whenever the server token is blank. */
+@ConfigurationProperties(prefix = "trackpro.geocode")
+public record GeocodeProperties(
+        String mapboxToken,
+        String mapboxUrl,
+        Double requestsPerSecond,
+        Integer burst,
+        Duration connectTimeout,
+        Duration readTimeout,
+        Duration cacheTtl
+) {
+    public boolean providerEnabled(){return mapboxToken!=null&&!mapboxToken.isBlank();}
+    public String url(){return mapboxUrl==null||mapboxUrl.isBlank()?"https://api.mapbox.com":mapboxUrl;}
+    public double rate(){return requestsPerSecond==null||requestsPerSecond<=0?5:requestsPerSecond;}
+    public int capacity(){return burst==null||burst<1?10:burst;}
+    public Duration connect(){return connectTimeout==null?Duration.ofSeconds(2):connectTimeout;}
+    public Duration read(){return readTimeout==null?Duration.ofSeconds(3):readTimeout;}
+    public Duration ttl(){return cacheTtl==null?Duration.ofDays(30):cacheTtl;}
+    /** Never print the credential. */
+    @Override public String toString(){return "GeocodeProperties[providerEnabled="+providerEnabled()+"]";}
+}

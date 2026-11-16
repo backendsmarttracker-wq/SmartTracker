@@ -46,6 +46,14 @@ public class AuthAbuseGuard {
         catch(ResponseStatusException rejected){throw rejected;}
         catch(Exception unavailable){throw unavailable();}
     }
+    /** Password re-confirmation shares the login lockout so it cannot be used to bypass it. */
+    public void reauth(UUID userId,String email) {
+        if(preview)return;
+        limited("reauth:account:"+userId,10);
+        try{if(Boolean.TRUE.equals(redis.hasKey("auth:lock:"+account(email))))throw throttled();}
+        catch(ResponseStatusException rejected){throw rejected;}
+        catch(Exception unavailable){throw unavailable();}
+    }
     public void refresh(String raw,String remoteAddress) {
         if(preview)return;
         limited("refresh:ip:"+TokenHasher.sha256Hex(remoteAddress),120);

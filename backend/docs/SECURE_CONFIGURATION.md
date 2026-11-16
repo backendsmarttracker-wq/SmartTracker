@@ -18,6 +18,8 @@ These changes are for a fresh, operator-provisioned environment. No current prod
 | AT_API_KEY / AT_USERNAME | Required for the enabled Africa's Talking provider in prod. |
 | SMS_WEBHOOK_SECRET | Required with an enabled SMS provider in prod. |
 | RESEND_API_KEY / RESEND_WEBHOOK_SECRET | Required when email is enabled in prod. |
+| TRACKPRO_GEOCODE_MAPBOX_TOKEN | Optional server-only reverse-geocoding token. Blank disables the provider; the endpoint then returns 204. Never expose it to the browser. |
+| TRACKPRO_CONTROL_REAUTH_REQUIRED | Defaults to true. Immobilise/mobilise require a password-confirmation token (X-Reauth-Token). Set false only while legacy mobile clients lack the reauth flow. |
 
 Required values are validated before application clients/listeners are created. Missing-variable diagnostics name the variable, not its value. Key validation rejects malformed/short/obvious sample or repeated-byte material; no validator can prove an operator used a cryptographically secure generator. Generate secrets privately through the operator's approved secret manager and do not paste them into shell arguments, issues, tests or logs.
 
