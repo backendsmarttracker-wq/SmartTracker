@@ -35,7 +35,7 @@ public class LicenceOperations {
             String context=mapper.writeValueAsString(List.of(scope.userId().toString(),scope.global(),new TreeSet<>(scope.accountIds()),roles,actor.getTokenVersion(),operation,body));
             fingerprint=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(context.getBytes(StandardCharsets.UTF_8)));
         }catch(Exception invalid){throw new IllegalStateException("Could not encode licence request metadata");}
-        int inserted=jdbc.update("INSERT INTO licence_operations(id,actor_id,request_key,fingerprint,created_at) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",UUID.randomUUID(),scope.userId(),key,fingerprint,Timestamp.from(Instant.now()));
+        int inserted=jdbc.update("INSERT INTO licence_operations(id,actor_id,request_key,fingerprint,created_at) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",UUID.randomUUID(),scope.userId(),key,fingerprint,LicenceTime.bind(Instant.now()));
         if(inserted==0){
             var previous=jdbc.queryForMap("SELECT fingerprint,response_json FROM licence_operations WHERE actor_id=? AND request_key=?",scope.userId(),key);
             if(!fingerprint.equals(previous.get("fingerprint")))throw new ResponseStatusException(HttpStatus.CONFLICT,"Idempotency-Key was already used with different request content or permissions");

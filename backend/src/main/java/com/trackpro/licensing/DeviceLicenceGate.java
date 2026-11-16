@@ -34,7 +34,7 @@ public class DeviceLicenceGate {
             AND NOT EXISTS(SELECT 1 FROM ancestry a WHERE a.device_id=d.id AND
               (lower(a.status) NOT IN OPERATIONAL_STATUSES OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
                 (a.depth=32 OR NOT EXISTS(SELECT 1 FROM organisations ancestor WHERE ancestor.id=a.parent_id)))))
-          """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL).replace("OPERATIONAL_STATUSES",com.trackpro.security.AccountStatus.OPERATIONAL_SQL),Map.of("ids",devices,"now",Timestamp.from(Instant.now()),"plans",plans),UUID.class);
+          """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL).replace("OPERATIONAL_STATUSES",com.trackpro.security.AccountStatus.OPERATIONAL_SQL),Map.of("ids",devices,"now",LicenceTime.bind(Instant.now()),"plans",plans),UUID.class);
         return Set.copyOf(allowed);
     }
     public void require(UUID device,String module){if(!permits(device,module))throw new AccessDeniedException("This device needs an active licence with "+module+" access");}

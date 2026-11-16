@@ -47,7 +47,7 @@ public class LicenceGateway {
             .stream().findFirst().orElseThrow(()->new NotFoundException("Licence pack not found"));}
     private UUID insertPack(UUID account,UUID source,LicencePlan plan,long duration){
         UUID id=UUID.randomUUID();jdbc.update("INSERT INTO licence_packs(id,organisation_id,source_pack_id,plan,duration_seconds,revoked,created_by,created_at) VALUES(:id,:account,:source,:plan,:duration,false,:actor,:now)",
-            new MapSqlParameterSource("id",id).addValue("account",account).addValue("source",source).addValue("plan",plan.name()).addValue("duration",duration).addValue("actor",CurrentUser.userId()).addValue("now",Timestamp.from(Instant.now())));return id;
+            new MapSqlParameterSource("id",id).addValue("account",account).addValue("source",source).addValue("plan",plan.name()).addValue("duration",duration).addValue("actor",CurrentUser.userId()).addValue("now",LicenceTime.bind(Instant.now())));return id;
     }
     public UUID issue(InventoryRequest request){
         requireRoot();var plan=LicencePlan.parse(request.plan());
@@ -93,7 +93,7 @@ public class LicenceGateway {
         if(available.isEmpty())throw new BadRequestException("No available seat in this pack");
         if(!existing.isEmpty())jdbc.update("UPDATE licence_slots SET device_id=NULL,expires_at=NULL,assigned_at=NULL,remaining_seconds=0 WHERE id=:id",Map.of("id",existing.get(0).get("id")));
         var slot=available.get(0);Instant end=base.plusSeconds(((Number)slot.get("remaining_seconds")).longValue());
-        jdbc.update("UPDATE licence_slots SET device_id=:device,expires_at=:end,assigned_at=:now WHERE id=:id",Map.of("device",deviceId,"end",Timestamp.from(end),"now",Timestamp.from(now),"id",slot.get("id")));
+        jdbc.update("UPDATE licence_slots SET device_id=:device,expires_at=:end,assigned_at=:now WHERE id=:id",Map.of("device",deviceId,"end",LicenceTime.bind(end),"now",LicenceTime.bind(now),"id",slot.get("id")));
         audit.licence(renew?AuditTrail.Event.LICENCE_RENEWED:AuditTrail.Event.LICENCE_ASSIGNED,actor,(UUID)slot.get("id"),device,deviceId,1);return consumption(deviceId);
     }
     public boolean renewAutomatically(UUID deviceId,Instant expectedExpiry){
@@ -102,7 +102,7 @@ public class LicenceGateway {
         var current=jdbc.queryForList("SELECT s.id,s.expires_at,p.plan,p.revoked,p.organisation_id,p.duration_seconds FROM licence_slots s JOIN licence_packs p ON p.id=s.pack_id WHERE s.device_id=:id FOR UPDATE",Map.of("id",deviceId));
         if(current.isEmpty())return false;var seat=current.get(0);
         if(!Objects.equals(instant(seat.get("expires_at")),expectedExpiry))return false;
-        jdbc.update("UPDATE licence_slots SET auto_renew_attempted_at=:now WHERE id=:id",Map.of("id",seat.get("id"),"now",Timestamp.from(Instant.now())));
+        jdbc.update("UPDATE licence_slots SET auto_renew_attempted_at=:now WHERE id=:id",Map.of("id",seat.get("id"),"now",LicenceTime.bind(Instant.now())));
         var settings=jdbc.queryForList("SELECT * FROM licence_policies WHERE organisation_id=:id FOR UPDATE",Map.of("id",owner));
         if(settings.isEmpty()||!Boolean.TRUE.equals(settings.get(0).get("auto_renew"))||Boolean.TRUE.equals(seat.get("revoked"))||!owner.equals(seat.get("organisation_id")))return false;
         var policy=settings.get(0);UUID approver=(UUID)policy.get("authorised_by");if(approver==null)return false;
@@ -145,7 +145,7 @@ public class LicenceGateway {
     @Transactional(readOnly=true)
     public Page<Pack> inventory(UUID selected,int page,int size,String search,String sort){
         var params=parameters(scopes.resolve(PlatformCapability.LICENCE_READ),selected);bounds(page,size,search);
-        params.addValue("search","%"+search.toLowerCase(Locale.ROOT)+"%").addValue("size",size).addValue("offset",Math.multiplyExact(page,size)).addValue("now",Timestamp.from(Instant.now()));
+        params.addValue("search","%"+search.toLowerCase(Locale.ROOT)+"%").addValue("size",size).addValue("offset",Math.multiplyExact(page,size)).addValue("now",LicenceTime.bind(Instant.now()));
         String where=" FROM licence_packs p JOIN organisations o ON o.id=p.organisation_id WHERE (:globalScope=true OR p.organisation_id IN (:accountIds)) AND (lower(o.name) LIKE :search OR lower(p.plan) LIKE :search) ";
         long count=jdbc.queryForObject("SELECT count(*)"+where,params,Long.class);
         var rows=jdbc.query("""
@@ -184,13 +184,12 @@ public class LicenceGateway {
     private Consumption consumption(UUID device){return jdbc.query(consumptionSelect()+" FROM licence_slots s JOIN licence_packs p ON p.id=s.pack_id JOIN devices d ON d.id=s.device_id JOIN organisations o ON o.id=p.organisation_id WHERE s.device_id=:id",Map.of("id",device),(row,index)->mapConsumption(row)).stream().findFirst().orElseThrow(()->new NotFoundException("Device licence not found"));}
     private static String consumptionSelect(){return "SELECT s.*,p.organisation_id,p.plan,p.revoked,o.name AS account_name,coalesce(d.vehicle_plate,d.name) AS vehicle, "+LicenceExpirySql.ACCESS_UNTIL+" AS access_until ";}
     private static Consumption mapConsumption(ResultSet row)throws SQLException{
-        var plan=LicencePlan.parse(row.getString("plan"));var expiry=row.getTimestamp("expires_at");var cutoff=row.getTimestamp("access_until");
-        Instant now=Instant.now(),end=expiry==null?null:expiry.toInstant(),accessUntil=cutoff==null?null:cutoff.toInstant();
+        var plan=LicencePlan.parse(row.getString("plan"));Instant now=Instant.now(),end=LicenceTime.read(row.getObject("expires_at")),accessUntil=LicenceTime.read(row.getObject("access_until"));
         long remaining=end==null?0:Math.max(0,Duration.between(now,end).getSeconds());
         String state=row.getBoolean("revoked")?"Revoked":end==null?"Invalid":end.isAfter(now)?"Active":accessUntil!=null&&accessUntil.isAfter(now)?"Grace":"Expired";
         return new Consumption(row.getObject("id",UUID.class),row.getObject("pack_id",UUID.class),row.getObject("device_id",UUID.class),row.getObject("organisation_id",UUID.class),row.getString("account_name"),row.getString("vehicle"),plan.name(),plan.label(),end,state.equals("Active")?remaining:0,state,accessUntil);
     }
-    private static Instant instant(Object value){return value instanceof Timestamp time?time.toInstant():value instanceof java.time.OffsetDateTime time?time.toInstant():null;}
+    private static Instant instant(Object value){return LicenceTime.read(value);}
     private static String order(String sort,boolean consumption){
         if(sort==null||sort.isBlank())return consumption?"s.expires_at ASC":"p.created_at DESC";
         String[] parts=sort.split(",",-1);if(parts.length!=2||!Set.of("asc","desc").contains(parts[1].toLowerCase(Locale.ROOT)))throw new BadRequestException("Invalid sort order");

@@ -25,7 +25,7 @@ public class LicenceReconciliation {
         if(!actor.isEnabled()||actor.getRoles().stream().noneMatch(role->role.getName()==RoleName.SUPER_ADMIN))throw new AccessDeniedException("Only the protected root can reconcile inventory");
         if(page<0||page>10000||size<1||size>100||search==null||search.length()>200)throw new BadRequestException("Choose a page size of 1–100 and a search of at most 200 characters");
         var params=new MapSqlParameterSource("search","%"+search.trim().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%")
-                .addValue("limit",size).addValue("offset",Math.multiplyExact(page,size)).addValue("now",Timestamp.from(Instant.now()));
+                .addValue("limit",size).addValue("offset",Math.multiplyExact(page,size)).addValue("now",LicenceTime.bind(Instant.now()));
         String where=" FROM licence_packs p JOIN organisations o ON o.id=p.organisation_id WHERE p.source_pack_id IS NULL AND (lower(o.name) LIKE :search ESCAPE '!' OR lower(p.plan) LIKE :search ESCAPE '!')";
         long total=jdbc.queryForObject("SELECT count(*)"+where,params,Long.class);
         var origins=jdbc.queryForList("SELECT p.id"+where+" ORDER BY p.created_at DESC,p.id LIMIT :limit OFFSET :offset",params,UUID.class);
