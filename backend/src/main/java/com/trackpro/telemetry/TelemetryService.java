@@ -65,7 +65,18 @@ public class TelemetryService {
     private final Optional<AlertRuleCache> alertRuleCache;
     private final TripDetectionService tripDetectionService;
     private final TelemetryIngestGuard ingestGuard;
-    private final ConcurrentMap<UUID, Integer> vehicleVoltageCache = new ConcurrentHashMap<>();
+    /** Keyed by device and its data-visibility boundary: an ownership transfer changes the boundary and invalidates the entry. */
+    private record CachedVoltage(Instant boundary, Integer voltageMv, Instant expiresAt) {
+        boolean validFor(DeviceEntity device, Instant now) {
+            return java.util.Objects.equals(boundary, device.getDataVisibleFrom()) && (expiresAt == null || now.isBefore(expiresAt));
+        }
+    }
+    private static final int VOLTAGE_CACHE_LIMIT = 10000;
+    private static final Duration NO_VOLTAGE_CACHE_TTL = Duration.ofSeconds(60);
+    private static final Pattern HEX_ONLY = Pattern.compile("[0-9A-Fa-f]*");
+    private final ConcurrentMap<UUID, CachedVoltage> vehicleVoltageCache = new ConcurrentHashMap<>();
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired(required = false) private TelemetryRejectionLog rejectionLog;
 
     @Autowired
     public TelemetryService(
@@ -98,13 +109,34 @@ public class TelemetryService {
         this.ingestGuard=ingestGuard;
     }
 
-    @org.springframework.transaction.annotation.Transactional(timeout=30)
+    /**
+     * Stores each record of one tracker packet in its own transaction. Records that can never be stored are
+     * quarantined (counted per tracker and reason) instead of blocking the tracker's buffer. Returns the number
+     * of records durably handled (committed, duplicate or quarantined) only after every one of them has committed;
+     * an unregistered tracker or any storage failure throws, so the caller sends no acknowledgement and the
+     * tracker retransmits. Retransmitted timestamped records are idempotent through the ingest key.
+     */
     public int ingestPacket(java.util.List<DeviceFrame> frames){
         if(frames==null||frames.isEmpty()||frames.size()>100||frames.stream().anyMatch(java.util.Objects::isNull))throw new IllegalArgumentException("A packet must contain 1–100 records");
         String imei=frames.get(0).imei();
         if(imei==null||frames.stream().anyMatch(frame->!imei.equals(frame.imei())))throw new IllegalArgumentException("A packet must belong to one tracker");
-        for(var frame:frames)if(ingestTelemetry(frame)==null)throw new IllegalArgumentException("Tracker is not registered");
-        return frames.size();
+        DeviceEntity tracker=deviceRepository.findByImei(imei).orElse(null);
+        if(tracker==null){if(quarantine!=null)quarantine.observe(imei);throw new IllegalArgumentException("Tracker is not registered");}
+        var perRecord=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        perRecord.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);perRecord.setTimeout(30);
+        int handled=0;
+        for(var frame:frames){
+            try{
+                if(perRecord.execute(status->ingestTelemetry(frame))==null)throw new IllegalStateException("Tracker registration changed during ingestion");
+            }catch(IllegalArgumentException invalid){
+                if(rejectionLog==null)throw invalid;
+                String reason=invalid instanceof TelemetryRejectedException rejected?rejected.reason():TelemetryRejectionLog.INVALID_RECORD;
+                rejectionLog.record(tracker.getId(),reason,frame.eventTime());
+                log.warn("Quarantined telemetry record from device {} ({})",tracker.getId(),reason);
+            }
+            handled++;
+        }
+        return handled;
     }
 
     @Transactional
@@ -134,13 +166,16 @@ public class TelemetryService {
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());
         telemetryRepository.save(event);
-        boolean historical=device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsByDeviceIdAndEventTimeAfterAndIdNot(device.getId(),event.getEventTime(),event.getId());
+        // Only newer valid positions make a record historical: heartbeats and other position-less frames stamped
+        // with server time must not demote the next real fix whose device time is slightly older.
+        boolean historical=device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());
 
         if (frame.fuelLevelPct() != null) {
             persistFuelReading(device, frame.fuelLevelPct(), null, null, null, null, null, null,event.getEventTime(),!historical);
         }
         if(historical)return toDto(event);
-        event.setAlertStatus("PENDING");event.setAlertNextAttempt(event.getReceivedAt());
+        if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event))){event.setAlertStatus("PENDING");event.setAlertNextAttempt(event.getReceivedAt());}
+        else{Instant seen=event.getEventTime();alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),seen)));}
 
         device.setStatus("Online");
         deviceRepository.save(device);
@@ -148,7 +183,8 @@ public class TelemetryService {
         TelemetryEventDto dto = toDto(event);
 
         com.trackpro.service.CommittedEffects.run(()->{
-            if(isVehicleVoltage(frame.voltageMv())){if(vehicleVoltageCache.size()>=10000)vehicleVoltageCache.clear();vehicleVoltageCache.put(device.getId(),frame.voltageMv());}
+            if(isVehicleVoltage(frame.voltageMv()))cacheVoltage(device,frame.voltageMv());
+            else if(frame.rawPayload()!=null&&SMS_BATTERY_VOLTAGE.matcher(frame.rawPayload()).find())vehicleVoltageCache.remove(device.getId());
             stateCache.ifPresent(c -> c.put(device.getId(), dto));
         });
 
@@ -171,6 +207,18 @@ public class TelemetryService {
     public FuelReadingDto ingestFuelPacket(String gatewayImei, String sensorMac, Integer rawLevel,
                                            Double levelPct, Double liters, Double tempC,
                                            Integer sensorBatteryMv, String tankId) {
+        return ingestFuelPacket(gatewayImei, sensorMac, rawLevel, levelPct, liters, tempC, sensorBatteryMv, tankId, null);
+    }
+
+    /**
+     * Stores a fuel sample. When {@code sampleTime} (device capture time) is supplied the sample receives an
+     * idempotency fingerprint, so a redelivered message returns the stored reading without a second row or alert.
+     * Without it the sample is stamped with server time and has no identity (legacy HTTP/manual callers).
+     */
+    @Transactional
+    public FuelReadingDto ingestFuelPacket(String gatewayImei, String sensorMac, Integer rawLevel,
+                                           Double levelPct, Double liters, Double tempC,
+                                           Integer sensorBatteryMv, String tankId, Instant sampleTime) {
         String normalisedMac = normaliseMac(sensorMac);
         DeviceEntity device = normalisedMac == null
                 ? deviceRepository.findByImei(gatewayImei).orElseThrow(() -> new IllegalArgumentException("Unknown IMEI: " + gatewayImei))
@@ -187,21 +235,40 @@ public class TelemetryService {
                 levelPct = Math.max(0, Math.min(100, calibratedLiters * 100 / device.getTankCapacityLiters()));
             }
         }
-        FuelReadingDto dto = persistFuelReading(device, levelPct, liters, tempC, tankId, rawLevel, sensorBatteryMv, normalisedMac);
-        if (sensorBatteryMv != null && sensorBatteryMv <= Optional.ofNullable(device.getSensorBatteryLowMv()).orElse(3200)
-                && canFireSensorAlert(device.getId(), AlertType.LOW_INTERNAL_BATTERY, Instant.now())) {
+        String ingestKey = null;
+        boolean live = true;
+        Instant capturedAt = Instant.now();
+        if (sampleTime != null) {
+            if (sampleTime.isAfter(capturedAt.plusSeconds(300))) throw new TelemetryRejectedException("CLOCK_AHEAD", "Fuel sensor clock is too far ahead");
+            capturedAt = sampleTime.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            ingestKey = com.trackpro.security.TokenHasher.sha256Hex(String.join("|", "fuel", String.valueOf(gatewayImei), String.valueOf(normalisedMac),
+                    String.valueOf(tankId), capturedAt.toString(), String.valueOf(rawLevel), String.valueOf(levelPct), String.valueOf(liters),
+                    String.valueOf(tempC), String.valueOf(sensorBatteryMv)));
+            var duplicate = fuelRepository.findRawIngestReceipt(device.getId(), ingestKey);
+            if (duplicate.isPresent()) return toFuelDto(duplicate.get(), device);
+            Instant at = capturedAt;
+            live = (device.getDataVisibleFrom() == null || !at.isBefore(device.getDataVisibleFrom()))
+                    && fuelRepository.findTopByDeviceIdOrderByEventTimeDesc(device.getId()).map(latest -> !at.isBefore(latest.getEventTime())).orElse(true);
+        }
+        FuelReadingDto dto = persistFuelReading(device, levelPct, liters, tempC, tankId, rawLevel, sensorBatteryMv, normalisedMac, capturedAt, live, ingestKey);
+        if (live && sensorBatteryMv != null && sensorBatteryMv <= Optional.ofNullable(device.getSensorBatteryLowMv()).orElse(3200)
+                && canFireSensorAlert(device.getId(), AlertType.LOW_INTERNAL_BATTERY, capturedAt)) {
             fireSensorAlert(device, AlertType.LOW_INTERNAL_BATTERY, AlertSeverity.MEDIUM,
-                    "Fuel sensor battery is low (" + sensorBatteryMv + " mV)", Instant.now());
+                    "Fuel sensor battery is low (" + sensorBatteryMv + " mV)", capturedAt);
         }
         return dto;
     }
 
     private FuelReadingDto persistFuelReading(DeviceEntity device, Double levelPct, Double liters, Double tempC,
-                                               String tankId, Integer rawLevel, Integer sensorBatteryMv, String sensorMac) {
-        return persistFuelReading(device,levelPct,liters,tempC,tankId,rawLevel,sensorBatteryMv,sensorMac,Instant.now(),true);
+            String tankId,Integer rawLevel,Integer sensorBatteryMv,String sensorMac,Instant sampleTime,boolean live){
+        return persistFuelReading(device,levelPct,liters,tempC,tankId,rawLevel,sensorBatteryMv,sensorMac,sampleTime,live,null);
+    }
+    private static FuelReadingDto toFuelDto(FuelReading reading, DeviceEntity device) {
+        return new FuelReadingDto(reading.getId(), device.getId(), reading.getEventTime(), reading.getReceivedAt(), reading.getFuelLevelPct(),
+                reading.getFuelLiters(), reading.getTemperatureC(), reading.getTankId(), reading.getRawLevel(), reading.getSensorBatteryMv(), reading.getSensorMac());
     }
     private FuelReadingDto persistFuelReading(DeviceEntity device, Double levelPct, Double liters, Double tempC,
-            String tankId,Integer rawLevel,Integer sensorBatteryMv,String sensorMac,Instant sampleTime,boolean live){
+            String tankId,Integer rawLevel,Integer sensorBatteryMv,String sensorMac,Instant sampleTime,boolean live,String ingestKey){
         Optional<FuelReading> previousReading = fuelRepository.findTopByDeviceIdOrderByEventTimeDesc(device.getId());
         FuelReading reading = new FuelReading();
         reading.setDevice(device);
@@ -213,6 +280,7 @@ public class TelemetryService {
         reading.setRawLevel(rawLevel);
         reading.setSensorBatteryMv(sensorBatteryMv);
         reading.setSensorMac(sensorMac);
+        reading.setIngestKey(ingestKey);
         fuelRepository.save(reading);
         if(live)evaluateFuelSensorAlerts(device, reading, previousReading);
 
@@ -322,7 +390,7 @@ public class TelemetryService {
     public TelemetryEventDto toDtoWithLastKnownVoltage(TelemetryEvent event) {
         TelemetryEventDto dto = toDto(event);
         if (dto.voltageMv() != null) return dto;
-        Integer voltageMv = lastKnownVoltageMv(event.getDevice().getId());
+        Integer voltageMv = lastKnownVoltageMv(event.getDevice());
         if (voltageMv == null) return dto;
         return new TelemetryEventDto(
                 dto.id(), dto.deviceId(), dto.imei(), dto.eventTime(), dto.receivedAt(),
@@ -332,36 +400,56 @@ public class TelemetryService {
         );
     }
 
-    public Integer resolveVoltageMv(UUID deviceId, Integer reportedVoltageMv) {
-        Integer cached = cacheReportedVehicleVoltage(deviceId, reportedVoltageMv);
-        if (cached != null && deviceRepository.findById(deviceId).map(device->device.getDataVisibleFrom()==null).orElse(false)) return cached;
-        return lastKnownVoltageMv(deviceId);
+    public Integer resolveVoltageMv(DeviceEntity device, Integer reportedVoltageMv) {
+        if (isVehicleVoltage(reportedVoltageMv)) {
+            cacheVoltage(device, reportedVoltageMv);
+            return reportedVoltageMv;
+        }
+        return lastKnownVoltageMv(device);
     }
 
-    public Integer lastKnownVoltageMv(UUID deviceId) {
-        Integer cached = vehicleVoltageCache.get(deviceId);
-        if (cached != null) return cached;
+    /**
+     * Last vehicle voltage visible to the device's current account. Absence is cached briefly so history pages
+     * of a tracker that never reports voltage do not repeat the payload search for every row.
+     */
+    public Integer lastKnownVoltageMv(DeviceEntity device) {
+        UUID deviceId = device.getId();
+        Instant now = Instant.now();
+        CachedVoltage cached = vehicleVoltageCache.get(deviceId);
+        if (cached != null && cached.validFor(device, now)) return cached.voltageMv();
         Integer stored = telemetryRepository.findTopByDeviceIdAndVoltageMvBetweenOrderByReceivedAtDesc(deviceId, 6000, 100000)
                 .map(TelemetryEvent::getVoltageMv)
                 .or(() -> telemetryRepository.findTopByDeviceIdAndRawPayloadContainingIgnoreCaseOrderByReceivedAtDesc(deviceId, "BAT VOL")
                         .flatMap(event -> parseSmsBatteryVoltage(event.getRawPayload())))
                 .orElse(null);
-        if (stored != null) vehicleVoltageCache.put(deviceId, stored);
+        boundCache();
+        vehicleVoltageCache.put(deviceId, new CachedVoltage(device.getDataVisibleFrom(), stored, stored == null ? now.plus(NO_VOLTAGE_CACHE_TTL) : null));
         return stored;
+    }
+
+    private void cacheVoltage(DeviceEntity device, Integer voltageMv) {
+        boundCache();
+        vehicleVoltageCache.put(device.getId(), new CachedVoltage(device.getDataVisibleFrom(), voltageMv, null));
+    }
+
+    private void boundCache() {
+        if (vehicleVoltageCache.size() >= VOLTAGE_CACHE_LIMIT) vehicleVoltageCache.clear();
     }
 
     public TelemetryEventDto composeLatestTelemetry(TelemetryEvent latestReport, TelemetryEvent latestPosition) {
         if (latestReport == null && latestPosition == null) return null;
         TelemetryEvent report = latestReport != null ? latestReport : latestPosition;
         TelemetryEvent position = latestPosition != null ? latestPosition : report;
-        boolean positionFresh = report.getReceivedAt() == null || position.getReceivedAt() == null
-                || Math.abs(Duration.between(position.getReceivedAt(), report.getReceivedAt()).toMinutes()) < 2;
-        Integer voltageMv = resolveVoltageMv(report.getDevice().getId(), report.getVoltageMv());
+        boolean positionFresh = report.getEventTime() == null || position.getEventTime() == null
+                || Math.abs(Duration.between(position.getEventTime(), report.getEventTime()).toMinutes()) < 2;
+        Integer voltageMv = resolveVoltageMv(report.getDevice(), report.getVoltageMv());
+        // A report flagged as an invalid fix never supplies coordinates on its own.
+        boolean invalidOnly = latestPosition == null && Boolean.FALSE.equals(report.getGpsFix());
         return new TelemetryEventDto(
                 report.getId(), report.getDevice().getId(), report.getDevice().getImei(),
                 report.getEventTime(), report.getReceivedAt(),
-                first(position.getLatitude(), report.getLatitude()),
-                first(position.getLongitude(), report.getLongitude()),
+                invalidOnly ? null : first(position.getLatitude(), report.getLatitude()),
+                invalidOnly ? null : first(position.getLongitude(), report.getLongitude()),
                 first(position.getAltitudeM(), report.getAltitudeM()),
                 first(report.getSpeedKph(), positionFresh ? position.getSpeedKph() : 0.0),
                 first(position.getHeadingDeg(), report.getHeadingDeg()),
@@ -378,12 +466,26 @@ public class TelemetryService {
         return voltageMv != null && voltageMv >= 6000 && voltageMv <= 100000;
     }
 
-    private Integer cacheReportedVehicleVoltage(UUID deviceId, Integer voltageMv) {
-        if (isVehicleVoltage(voltageMv)) {
-            vehicleVoltageCache.put(deviceId, voltageMv);
-            return voltageMv;
-        }
-        return vehicleVoltageCache.get(deviceId);
+    /**
+     * Whether a live frame can make any alert rule fire. A frame enqueues no alert job only when ALL hold:
+     * no position, speed, heading, odometer, fuel, voltage or satellite field; power cut not reported; GPS fix not
+     * reported lost; raw payload absent or plain hex (binary protocol dump, so no keyword alarm can match); and
+     * ignition unknown, or off while the previous known ignition was also off. Ignition-on frames stay relevant
+     * because stationary idling may only be reported through heartbeats.
+     */
+    static boolean canTriggerAlertRules(DeviceFrame f, java.util.function.Supplier<Boolean> previousIgnition) {
+        if (f.latitude() != null || f.longitude() != null || f.speedKph() != null || f.headingDeg() != null || f.odometerM() != null
+                || f.fuelLevelPct() != null || f.voltageMv() != null || f.satellites() != null) return true;
+        if (Boolean.TRUE.equals(f.powerCut()) || Boolean.FALSE.equals(f.gpsFix())) return true;
+        if (f.rawPayload() != null && !HEX_ONLY.matcher(f.rawPayload()).matches()) return true;
+        if (f.ignition() == null) return false;
+        if (f.ignition()) return true;
+        return !Boolean.FALSE.equals(previousIgnition.get());
+    }
+
+    private Boolean previousIgnition(UUID deviceId, TelemetryEvent current) {
+        var rows = telemetryRepository.findPreviousIgnition(deviceId, current.getEventTime(), current.getId(), org.springframework.data.domain.PageRequest.of(0, 1));
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private static <T> T first(T preferred, T fallback) {

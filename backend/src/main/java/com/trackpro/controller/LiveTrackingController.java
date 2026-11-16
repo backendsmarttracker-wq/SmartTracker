@@ -180,7 +180,7 @@ public class LiveTrackingController {
             assertDeviceAccess(deviceId);
             selectedAccount(deviceId,organisationId);
             licences.require(deviceId,"history");
-            return telemetryRepository.findByDeviceIdOrderByReceivedAtDesc(deviceId, PageRequest.of(0, size))
+            return telemetryRepository.findByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(deviceId, PageRequest.of(0, size))
                     .stream().map(telemetryService::toDtoWithLastKnownVoltage).toList();
         }
 

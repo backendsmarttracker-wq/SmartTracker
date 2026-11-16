@@ -10,6 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface FuelReadingRepository extends JpaRepository<FuelReading, UUID> {
+    /** Raw receipt lookup for idempotent redelivery; deliberately ignores the account-visibility restriction. */
+    @Query(value="SELECT f.* FROM fuel_readings f WHERE f.device_id=:device AND f.ingest_key=:key",nativeQuery=true)
+    Optional<FuelReading> findRawIngestReceipt(@Param("device") UUID deviceId,@Param("key") String key);
     @Query(value="SELECT f.* FROM devices d JOIN fuel_readings f ON f.id=(SELECT latest.id FROM fuel_readings latest WHERE latest.device_id=d.id AND (d.data_visible_from IS NULL OR latest.event_time>=d.data_visible_from) ORDER BY latest.event_time DESC,latest.received_at DESC,latest.id DESC LIMIT 1) WHERE d.id IN (:ids)",nativeQuery=true)
     List<FuelReading> latestSensors(@Param("ids") List<UUID> ids);
 

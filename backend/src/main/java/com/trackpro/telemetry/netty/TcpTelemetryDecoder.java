@@ -124,9 +124,10 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         Boolean ignition = (terminalInfo & 0x02) != 0;
         Integer gsmSignal = data.length > 2 ? data[2] & 0xFF : null;
 
+        // Heartbeats carry no device clock. Leaving the time unset stamps server receipt time without an ingest
+        // identity; being position-less, the frame never makes a later real fix look historical.
         out.add(new TelemetryPacket(List.of(DeviceFrame.builder()
                 .imei(imei)
-                .eventTime(Instant.now())
                 .ignition(ignition)
                 .powerCut(((terminalInfo >> 3) & 0x07) == 2)
                 .gsmSignal(gsmSignal)
@@ -181,6 +182,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         out.add(DeviceFrame.builder()
                 .imei(imei)
                 .powerCut(powerCut)
+                .gpsFix(gt06Positioned(flags))
                 .eventTime(eventTime)
                 .latitude(lat)
                 .longitude(lon)
@@ -190,6 +192,16 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .ignition((flags & 0x8000) != 0)
                 .rawPayload(HexFormat.of().formatHex(data))
                 .build());
+    }
+
+    /** Course/status word bit 12 (0x1000): the receiver had a position fix when the sample was taken. */
+    static boolean gt06Positioned(int courseStatus) {
+        return (courseStatus & 0x1000) != 0;
+    }
+
+    /** No satellites in use (or a 0,0 coordinate) means the record repeats a stale or empty position. */
+    static boolean teltonikaFix(int satellites, int latRaw, int lonRaw) {
+        return satellites > 0 && !(latRaw == 0 && lonRaw == 0);
     }
 
     private void sendGt06Response(ChannelHandlerContext ctx, byte protocolNum, int serialNo) {
@@ -315,6 +327,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .speedKph((double) (gpsSpeed > 0 ? gpsSpeed : io.speedKph() == null ? 0 : io.speedKph()))
                 .headingDeg((double) heading)
                 .satellites(satellites)
+                .gpsFix(teltonikaFix(satellites, latRaw, lonRaw))
                 .ignition(io.ignition())
                 .voltageMv(io.voltageMv())
                 .gsmSignal(io.gsmSignal())
@@ -438,9 +451,11 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         Instant eventTime = parseQueclinkTime(field(fields, 13));
 
         if (imei == null || !imei.matches("[0-9]{10,20}") || lat == null || lon == null || !Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180) return null;
+        // A position without its device time cannot be ordered against real fixes; it is not stored as a live fix.
+        if (eventTime == null) return null;
         return DeviceFrame.builder()
                 .imei(imei)
-                .eventTime(eventTime == null ? Instant.now() : eventTime)
+                .eventTime(eventTime)
                 .latitude(lat)
                 .longitude(lon)
                 .altitudeM(altitude)

@@ -137,15 +137,21 @@ class AccountHierarchyIntegrationTest {
         var other=new DeviceEntity();other.setImei("88"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L)));other.setName("Foreign preference fixture");other.setOrganisation(foreign);other=devices.saveAndFlush(other);
         request.put("vehicleIds",List.of(other.getId()));http.perform(put("/api/v1/telemetry/alert-settings/overspeed").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(request))).andExpect(status().isNotFound());
     }
-    @Test void telemetryRetransmissionsAreIdempotentAndTheWholePacketRollsBackOnInvalidInput(){
+    @Test void telemetryRetransmissionsAreIdempotentAndAnInvalidRecordIsQuarantinedWithoutRollingBackValidSiblings(){
         var organisation=account(null);var d=new DeviceEntity();d.setImei("88"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L)));d.setName("Ingestion fixture");d.setOrganisation(organisation);d=devices.saveAndFlush(d);
         var frame=com.trackpro.telemetry.DeviceFrame.builder().imei(d.getImei()).eventTime(Instant.now().minusSeconds(30)).latitude(6.5).longitude(3.4).speedKph(0d).ignition(false).build();
         assertEquals(2,telemetryIngestion.ingestPacket(List.of(frame,frame)));
         assertEquals(1,telemetryRows.findByDeviceIdOrderByReceivedAtDesc(d.getId(),org.springframework.data.domain.PageRequest.of(0,10)).getTotalElements());
         var valid=com.trackpro.telemetry.DeviceFrame.builder().imei(d.getImei()).eventTime(Instant.now()).latitude(6.6).longitude(3.5).build();
         var invalid=com.trackpro.telemetry.DeviceFrame.builder().imei(d.getImei()).eventTime(Instant.now()).latitude(Double.NaN).longitude(3.5).build();
-        assertThrows(IllegalArgumentException.class,()->telemetryIngestion.ingestPacket(List.of(valid,invalid)));
-        assertEquals(1,telemetryRows.findByDeviceIdOrderByReceivedAtDesc(d.getId(),org.springframework.data.domain.PageRequest.of(0,10)).getTotalElements());
+        // Per-record contract: the valid sibling commits, the invalid record is counted in quarantine, the packet is handled.
+        assertEquals(2,telemetryIngestion.ingestPacket(List.of(valid,invalid)));
+        assertEquals(2,telemetryRows.findByDeviceIdOrderByReceivedAtDesc(d.getId(),org.springframework.data.domain.PageRequest.of(0,10)).getTotalElements());
+        assertEquals(1,fixtureJdbc.queryForObject("SELECT rejected_count FROM telemetry_rejections WHERE device_id=? AND reason='NON_FINITE_MEASUREMENT'",Long.class,d.getId()));
+        assertEquals(2,telemetryIngestion.ingestPacket(List.of(valid,invalid)));
+        assertEquals(2,telemetryRows.findByDeviceIdOrderByReceivedAtDesc(d.getId(),org.springframework.data.domain.PageRequest.of(0,10)).getTotalElements());
+        var unknown=com.trackpro.telemetry.DeviceFrame.builder().imei("77"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L))).eventTime(Instant.now()).latitude(6.6).longitude(3.5).build();
+        assertThrows(IllegalArgumentException.class,()->telemetryIngestion.ingestPacket(List.of(unknown)));
     }
     @Test void backgroundInsightsUseRealChildScopeAndResolveCompletedUnlinkedWork()throws Exception{
         var parent=account(null);var child=account(parent);var root=user(RoleName.SUPER_ADMIN,null);String auth=token(root);

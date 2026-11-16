@@ -154,6 +154,7 @@ public class Gt06Decoder extends ByteToMessageDecoder {
                 .speedKph((double) speedKph)
                 .headingDeg(heading)
                 .satellites(satellites)
+                .gpsFix(data.length > 17 ? TcpTelemetryDecoder.gt06Positioned(flags) : null)
                 .ignition(ignition)
                 .rawPayload(HexFormat.of().formatHex(data))
                 .build();

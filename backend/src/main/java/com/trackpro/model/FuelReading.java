@@ -42,6 +42,9 @@ public class FuelReading {
     private Integer sensorBatteryMv;
     @Column(length = 17)
     private String sensorMac;
+    /** Device-time fingerprint of an MQTT sample; NULL for samples without a device capture time. */
+    @Column(name = "ingest_key", length = 64)
+    private String ingestKey;
 
     public UUID getId() { return id; }
     public DeviceEntity getDevice() { return device; }
@@ -64,4 +67,6 @@ public class FuelReading {
     public void setSensorBatteryMv(Integer sensorBatteryMv) { this.sensorBatteryMv = sensorBatteryMv; }
     public String getSensorMac() { return sensorMac; }
     public void setSensorMac(String sensorMac) { this.sensorMac = sensorMac; }
+    public String getIngestKey() { return ingestKey; }
+    public void setIngestKey(String ingestKey) { this.ingestKey = ingestKey; }
 }
