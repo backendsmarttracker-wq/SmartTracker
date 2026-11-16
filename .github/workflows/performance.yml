@@ -1,0 +1,153 @@
+name: Performance evidence
+
+# Measures the production profile on disposable PostgreSQL/PostGIS with least-privilege roles, seeded
+# history, simulated trackers and concurrent viewers. Results are evidence for this runner size only;
+# capacity on the production server must still be measured there. Never targets a real deployment.
+on:
+  workflow_dispatch:
+    inputs:
+      devices: { description: Simulated trackers, default: '500' }
+      history_days: { description: Days of seeded history per tracker, default: '7' }
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEVICES: ${{ inputs.devices || '500' }}
+      HISTORY_DAYS: ${{ inputs.history_days || '7' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: maven }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Install pinned k6
+        run: |
+          curl -fsSL -o /tmp/k6.tgz https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz
+          tar -xzf /tmp/k6.tgz -C /tmp && sudo install /tmp/k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6 && k6 version
+      - name: Start PostGIS with statement statistics and slow-plan logging
+        run: |
+          docker run -d --name pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres postgis/postgis:15-3.4 \
+            -c shared_preload_libraries=pg_stat_statements,auto_explain -c pg_stat_statements.track=all \
+            -c auto_explain.log_min_duration=200 -c auto_explain.log_analyze=on -c auto_explain.log_buffers=on \
+            -c auto_explain.log_nested_statements=on -c shared_buffers=512MB -c max_connections=60 -c timezone=UTC
+          for i in $(seq 1 60); do docker exec pg pg_isready -U postgres && break; sleep 2; done
+      - name: Generate ephemeral credentials
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_ENV"
+          import base64, secrets
+          for name in ['MIGRATOR_PASSWORD','APP_PASSWORD','OWNER_PASSWORD','REDIS_PASSWORD']: print(f"{name}={secrets.token_urlsafe(24)}")
+          print('TRACKPRO_JWT_SECRET='+base64.b64encode(secrets.token_bytes(32)).decode())
+          EOF
+      - name: Start Redis with authentication
+        run: docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine redis-server --requirepass "$REDIS_PASSWORD"
+      - name: Bootstrap least-privilege roles
+        run: |
+          docker cp backend/deploy/security/01-bootstrap-roles.sql pg:/tmp/01.sql
+          docker cp backend/deploy/security/02-application-grants.sql pg:/tmp/02.sql
+          docker exec pg psql -U postgres -d postgres -v smarttracker_new_cluster=1 -f /tmp/01.sql
+          docker exec pg psql -U postgres -d postgres -c "ALTER ROLE smarttracker_migrator PASSWORD '$MIGRATOR_PASSWORD'" -c "ALTER ROLE smarttracker_app PASSWORD '$APP_PASSWORD'"
+          docker exec pg psql -U postgres -d smarttracker -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+      - name: Build the API artifact
+        run: cd backend && ./mvnw -B -q -DskipTests package
+      - name: Migrate with the migration command and apply grants
+        env:
+          TRACKPRO_DB_URL: jdbc:postgresql://127.0.0.1:5432/smarttracker
+          TRACKPRO_DB_MIGRATION_USER: smarttracker_migrator
+          TRACKPRO_DB_MIGRATION_PASSWORD: ${{ env.MIGRATOR_PASSWORD }}
+        run: |
+          java -jar backend/target/trackpro-backend-0.1.0.jar migrate
+          docker exec -e PGPASSWORD="$MIGRATOR_PASSWORD" pg psql -h 127.0.0.1 -U smarttracker_migrator -d smarttracker -f /tmp/02.sql
+      - name: Start the API with the production profile
+        run: |
+          cat > api.env <<EOF
+          SPRING_PROFILES_ACTIVE=prod
+          TRACKPRO_DB_URL=jdbc:postgresql://127.0.0.1:5432/smarttracker
+          TRACKPRO_DB_USER=smarttracker_app
+          TRACKPRO_DB_PASSWORD=$APP_PASSWORD
+          TRACKPRO_DB_POOL_MAX_SIZE=12
+          TRACKPRO_REDIS_HOST=127.0.0.1
+          TRACKPRO_REDIS_PASSWORD=$REDIS_PASSWORD
+          TRACKPRO_JWT_SECRET=$TRACKPRO_JWT_SECRET
+          TRACKPRO_JWT_KEY_ID=ci-performance
+          TRACKPRO_ALLOWED_ORIGINS=http://127.0.0.1:8080
+          TRACKPRO_TCP_ENABLED=true
+          TRACKPRO_MQTT_ENABLED=false
+          TRACKPRO_METTAX_ENABLED=false
+          TRACKPRO_DASHCAM_STREAMING_ENABLED=false
+          TRACKPRO_AI_ENABLED=false
+          RESEND_ENABLED=false
+          SMS_PROVIDER=none
+          EOF
+          docker exec pg psql -U postgres -c "SELECT 1" >/dev/null
+          set -a; . ./api.env; set +a
+          nohup java -Xmx768m -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC -jar backend/target/trackpro-backend-0.1.0.jar > api.log 2>&1 &
+          for i in $(seq 1 90); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/users/me || true); [ "$code" = 401 ] || [ "$code" = 403 ] && break; sleep 2; done
+          curl -s -o /dev/null -w 'API status %{http_code}\n' http://127.0.0.1:8080/api/v1/users/me
+      - name: Provision the protected owner and simulated fleet
+        run: |
+          set -a; . ./api.env; set +a
+          printf 'perf-owner@example.test\n%s\n' "$OWNER_PASSWORD" | java -jar backend/target/trackpro-backend-0.1.0.jar create-owner --credentials-stdin
+          EMAIL=perf-owner@example.test PASSWORD="$OWNER_PASSWORD" node tools/load/ci-prepare.mjs --api http://127.0.0.1:8080 --devices "$DEVICES"
+      - name: Seed position history
+        run: |
+          docker cp tools/load/seed-history.sql pg:/tmp/seed.sql
+          docker exec pg psql -U postgres -d smarttracker -v days="$HISTORY_DAYS" -v interval_minutes=5 -f /tmp/seed.sql
+          docker exec pg psql -U postgres -d smarttracker -c "SELECT pg_stat_statements_reset()"
+      - name: Ingest, realtime and API load together
+        run: |
+          mkdir -p perf
+          node tools/load/device-simulator.mjs --host 127.0.0.1 --devices "$DEVICES" --interval 10 --duration 300 --mix 0.5 --records 1 --out perf/simulator.json > perf/simulator.log 2>&1 &
+          sim=$!
+          sleep 20
+          EMAIL=perf-owner@example.test PASSWORD="$OWNER_PASSWORD" node tools/load/ws-latency.mjs --api http://127.0.0.1:8080 --origin http://127.0.0.1:8080 --sessions 10 --devices 100 --duration 240 --out perf/realtime.json > perf/realtime.log 2>&1 &
+          ws=$!
+          k6 run -q -e API=http://127.0.0.1:8080 -e EMAIL=perf-owner@example.test -e PASSWORD="$OWNER_PASSWORD" -e VUS=30 -e DURATION=4m -e THINK_SECONDS=2 \
+            --summary-export perf/api.json tools/load/k6-api.js > perf/api.log 2>&1 || echo "k6 budgets exceeded (recorded in perf/api.json)"
+          wait $sim $ws || true
+      - name: Capture database statement statistics and slow plans
+        if: always()
+        run: |
+          mkdir -p perf
+          docker exec pg psql -U postgres -d smarttracker -c "SELECT count(*) AS telemetry_rows FROM telemetry_events" > perf/rows.txt || true
+          docker exec pg psql -U postgres -d smarttracker -c "SELECT calls, round(mean_exec_time::numeric,2) AS mean_ms, round(max_exec_time::numeric,2) AS max_ms, round(total_exec_time::numeric,0) AS total_ms, left(regexp_replace(query,'\s+',' ','g'),300) AS query FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname='smarttracker') ORDER BY total_exec_time DESC LIMIT 30" > perf/top-statements.txt || true
+          docker logs pg 2>&1 | grep -A60 'duration:' | head -2000 > perf/slow-plans.txt || true
+          grep -E 'ERROR|WARN' api.log | head -200 > perf/api-warnings.txt || true
+          python3 - <<'EOF'
+          import json, os
+          def load(name):
+              try: return json.load(open(f'perf/{name}.json'))
+              except Exception: return None
+          api, sim, rt = load('api'), load('simulator'), load('realtime')
+          metric = lambda n, k: (api or {}).get('metrics', {}).get(n, {}).get(k)
+          lines = ['## Performance evidence (CI runner, PostgreSQL/PostGIS, production profile)', '',
+                   f"Trackers: {os.environ.get('DEVICES')}; seeded history: {os.environ.get('HISTORY_DAYS')} days @ 5 min; viewers: 30 API + 10 realtime sessions", '',
+                   '| Measure | p50 | p95 |', '|---|---|---|',
+                   f"| API (all) | {metric('http_req_duration','med')} | {metric('http_req_duration','p(95)')} |",
+                   f"| Session | {metric('session_ms','med')} | {metric('session_ms','p(95)')} |",
+                   f"| Live-map page | {metric('live_map_page_ms','med')} | {metric('live_map_page_ms','p(95)')} |",
+                   f"| Dashboard snapshot | {metric('dashboard_snapshot_ms','med')} | {metric('dashboard_snapshot_ms','p(95)')} |"]
+          if sim: lines.append(f"| Teltonika commit-to-ACK | {sim['commitAckLatencyMs']['p50']} | {sim['commitAckLatencyMs']['p95']} |")
+          if rt: lines.append(f"| Ingest-to-screen | {rt['ingestToScreenMs']['p50']} | {rt['ingestToScreenMs']['p95']} |")
+          if sim: lines += ['', f"Simulator: {sim['connected']} connected, {sim['disconnects']} disconnects, {sim['recordsPerSecond']} records/s, {sim['ackTimeouts']} ACK timeouts"]
+          if rt: lines += [f"Realtime: {rt['connected']} sessions, {rt['frames']} frames, {rt['errors']} errors"]
+          open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write('\n'.join(map(str, lines)) + '\n')
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-evidence
+          path: |
+            perf/
+            api.log
+          retention-days: 30

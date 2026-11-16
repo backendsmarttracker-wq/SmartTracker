@@ -30,7 +30,7 @@ FROM unnest(ARRAY[
     'alert_rule_state',                     -- AlertRuleStateStore, DeviceDataTransfer (JDBC)
     'telemetry_events',                     -- TelemetryRetentionJob bounded retention (D3)
     'telemetry_alert_jobs',                 -- TelemetryAlertJobs removes finished jobs (V54)
-    'devices','device_user_assignments',    -- DeviceService/AdminDeviceService delete + join table
+    'device_user_assignments',              -- user assignment join table (devices are archived, never deleted: V58)
     'users','user_roles',                   -- AdminUserService/AccountUserService delete + join table
     'organisations',                        -- AccountDirectoryService delete (empty accounts only)
     'platform_admin_grants',                -- PlatformGrantService deleteByUserId

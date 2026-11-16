@@ -61,9 +61,9 @@ class PostgisContainerSecurityTest {
                 assertThrows(SQLException.class,()->statement.execute("UPDATE spatial_ref_sys SET srtext=srtext WHERE 1=0"));
                 var receipts=statement.executeQuery("SELECT count(*) FROM webhook_receipts");assertTrue(receipts.next());
                 // D6: audit/ledger tables are not deletable by the API; reviewed delete paths still work.
-                for(String table:List.of("fleet_ai_action_audits","sms_audit_log","licence_operations","device_command_attempts","webhook_receipts","report_delivery_runs","refresh_tokens","licence_slots"))
+                for(String table:List.of("devices","fleet_ai_action_audits","sms_audit_log","licence_operations","device_command_attempts","webhook_receipts","report_delivery_runs","refresh_tokens","licence_slots"))
                     assertThrows(SQLException.class,()->statement.execute("DELETE FROM "+table+" WHERE 1=0"),table+" must not be deletable by the API");
-                for(String table:List.of("alert_rule_state","telemetry_events","telemetry_alert_jobs","devices","device_user_assignments","users","user_roles","fleet_records","geofences","alert_notification_setting_vehicles"))
+                for(String table:List.of("alert_rule_state","telemetry_events","telemetry_alert_jobs","device_user_assignments","users","user_roles","fleet_records","geofences","alert_notification_setting_vehicles"))
                     statement.execute("DELETE FROM "+table+" WHERE 1=0");
                 // Retention batch statement is valid SQL and permitted for the API identity.
                 try(var retention=app.prepareStatement(com.trackpro.retention.TelemetryRetentionJob.DELETE_BATCH)){
