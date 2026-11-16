@@ -1,5 +1,75 @@
 # Smart Tracker remediation plan
 
+## Production prompt review · 16 November 2026
+
+The full production prompt is unfinished. VPS access is needed for deployment and measured server acceptance, but several required code and tooling changes can still be completed beforehand. This table supersedes older broad completion statements. A passing test suite proves its covered scenarios, not every requirement in this scope.
+
+Status terms: **tested** means executed evidence exists; **partial/static** means some implementation exists but the complete requirement has not passed acceptance; **open** means required implementation remains; **external** means execution requires owner inputs, infrastructure or hardware. No existing production server was accessed.
+
+### Repository and database verification
+
+- Both components are published in the owner-provided private repository, using the new account and fresh history. Source and full-history secret/reference scans passed. No pull request was opened.
+- CI revision `3cb8478` passed all seven jobs: web acceptance, both dependency gates, secret scanning, backend/PostGIS acceptance, and both image build/scan/publication jobs. Backend evidence: **533 tests, zero failures, zero errors, zero skips**. The eight previously skipped database cases now execute in CI.
+- The migration-backed profile uses Flyway plus ORM schema validation; V33/V37/V39/V40/V52 constraint cases and restricted-role/PostGIS checks passed on disposable PostgreSQL/PostGIS.
+- H2 is absent from the packaged runtime; the HTTP converter regression verifies the corrected Jackson 2 pin. The existing V13 extension-comment compatibility correction requires an explicit staging checksum review for previously migrated/restored databases; see docs/DATABASE_ROLES.md. No automatic repair is performed.
+- Branch-protection/release policy still needs explicit configuration/review. The current image-publication gates work; passing them does not perform a server deployment.
+
+### Tracking reliability and UI scope
+
+| Item | Status | Specific remaining requirement / evidence |
+|---|---|---|
+| S1 MQTT commit acknowledgement and fuel identity | Partial/static | MQTT GPS/fuel/camera callbacks still catch and log failures; fuel callback does not supply device capture time/idempotency identity. TCP commit-ack tests do not establish MQTT behaviour. See telemetry/MqttInboundListener.java. |
+| S2 mixed-validity packet progress | Open | ingestPacket is still atomic and rejects a packet when any record fails. Per-record quarantine with committed valid siblings and the buffer-stall regression remain. See telemetry/TelemetryService.java and telemetry/netty/TelemetryFrameHandler.java. |
+| S3 event-time latest state and GPS validity | Partial/static | Some latest/history consumers still query received_at; full GT06 validity/Teltonika zero-satellite handling and heartbeat-versus-fix ordering remain. See TelemetryController, LiveTrackingController and decoder classes. |
+| S4 durable alert jobs | Partial/static | Durable ordered jobs exist and have tests. Jobs still claim one row per transaction and retry without a terminal dead-letter state; heartbeat exclusion and poison-job progress remain. See telemetry/TelemetryAlertJobs.java. |
+| S5 command dispatch safety | Partial/static | Durable idempotency claims exist. Controller keys are still optional; camera relay propagation, final locked ownership/SIM check, stale-SUBMITTING recovery and pre-I/O SMS audit completion remain. See DeviceController and service/DeviceCommandLedger.java. |
+| S6 activation correlation | Partial/static | Post-commit activation exists. Reply handler still accepts no sender argument or explicit PENDING precondition; SIM/transfer Redis invalidation and multi-instance timeout acceptance remain. See sms/DeviceActivationService.java. |
+| S7 Trial and time boundaries | Partial/static | Licence trial/grace policies exist, but FleetCapacity, DeviceScope write selection, MaintenanceWorkspaceService and AdminDeviceService still have Active-only checks. Licence timestamptz/JVM/container UTC and DST/boundary coverage remain. |
+| S8 automatic renewal safety | Partial/static | Approval and stock conservation have tests. Expiry-age lower bound, independently committed attempt markers and crossed-pack lock ordering remain. See licensing/LicenceLifecycle.java and LicenceGateway.java. |
+| S9 transfer privacy | Partial/static | V49 boundaries and realtime transfer checks have tests. Complete camera command/file ownership, voltage-cache invalidation, insight ownership and retained-MQTT clearing acceptance remain. |
+| S10 archive devices | Open | User/admin delete paths still call repository deletion. Archive state, history preservation and archive UI are required. See DeviceService and AdminDeviceService. |
+| S11 gateway hardening | Open | Existing gateway configuration is insufficient: installed-model allow-list, 900/600 timeouts, throttling, log/nofile/heap controls, retention and watchdog remain. Installed-model details are an owner input for final configuration and hardware proof. |
+| S12 web workflows | Partial/static | Shared UI and paging improvements exist. Device edit/delete capability wiring, fleet-wide motion/connectivity counts, password-confirmed engine controls, remaining native confirms, residual list paging/proxies/support/login accessibility acceptance remain. See app/devices/page.tsx and API routes. |
+| Additional write/scope guards | Partial/static | Explicit acceptance for alert acknowledgement, self-account suspension prevention and calibration deletion's linked-device scope remains; calibration deletion currently reloads the referenced device without repeating its device scope check. |
+
+### Performance scope
+
+| Item | Status | Specific remaining requirement / evidence |
+|---|---|---|
+| P1 scoped realtime fan-out | Partial/static | Subscription/delivery security has tests, but global telemetry/alert topics remain. Per-account/device delivery with invalidated cached authorisation and no database query per message is unfinished. |
+| P2 transactionally maintained latest-state table | Open | No device_latest_state migration/table or complete map/dashboard/AI adoption is present. |
+| P3 server reverse geocoding | Open | Browser Mapbox reverse-geocoding calls remain in app/devices/page.tsx. Server Redis+database cache, rounding/rate limits and selected/displayed-only work remain. |
+| P4 keysets everywhere required | Partial/static | Device directory/live objects have cursors. Telemetry alert path still uses Pageable.unpaged and AdminMapService still uses findAll; complete history/alerts/admin-map keysets remain. |
+| P5 hot-path N+1 removal | Partial/static | Aggregates and batch enrichment exist. Remaining per-row voltage/org/owner lookups require removal and query-count/query-plan acceptance. |
+| P6 scoped Redis read caches | Partial/static | Client memory read reuse and some backend caches exist. Complete session/me/directory/settings Redis invalidation across permission, scope, transfer and session changes is unproved/unfinished. |
+| P7 PostGIS workload and pool sizing | Open | Small-fixture migration/role CI passes. The 1,000-device/30-day workload, EXPLAIN ANALYZE/BUFFERS evidence and index fixes are missing; production pool default is still 30 rather than the specified 10–12. |
+| P8 web delivery budget | Partial/static | Standalone images and scoped read reuse exist. Browser History checks assert one playback request; complete per-page duplicate-request assertions, compression/cache audit, bundle budget and deferred-panel acceptance remain. |
+| P9 measured capacity | Open + external | Protocol/API/WebSocket simulator tooling remains; real 4 GB load and supported vehicle/viewer capacity need the VPS. No production performance budget is claimed. |
+
+### Database scope from the supplied report
+
+| Item | Status | Remaining work / execution boundary |
+|---|---|---|
+| D1 committed migration chain | Tested | Committed V37–V52 and companion configuration files; full PostGIS migration chain passes CI. |
+| D2 migration-backed profile and constraints | Tested | Flyway and ORM validation plus six additional database constraint cases pass CI. |
+| D3 partitioning/retention | Open | Monthly telemetry partitions, capture-time BRIN and configurable raw/summary retention remain. |
+| D4 migration rehearsal | Open + external | Owner-run export/restore tooling, V39/V47 reconciliation and rehearsal record remain; actual restored data requires owner export/staging. |
+| D5 nonblocking index deployment | Open | V45/V46/V48 need verified nonblocking builds or an explicit enforced cutover-window-only plan. |
+| D6 audit-role completion | Partial/static | Security audit append-only/role tests pass. AI/SMS/licence/command audit immutability and removal of future default write grants remain. |
+| D7 4 GB database tuning | Open | Versioned PostgreSQL memory, autovacuum, connection and slow-query settings plus target validation remain. |
+| D8 backups and restore drill | Open + external | Nightly dump, WAL/off-server upload verification, 30 daily/12 monthly retention, drill and failure alerts remain. Scripts can be prepared before server/storage access. |
+| D9 gateway database | Partial/static | Separate database/role bootstrap passes disposable CI. Thirty-day position retention and actual gateway deployment proof remain. |
+| D10 H2/Jackson correction | Tested | H2 excluded from the runtime artifact; intended Jackson mapper version selected and regression-tested. |
+
+### Server, monitoring and release acceptance
+
+- **Server preparation remains partly open before access:** reviewed provisioning/firewall/SSH/fail2ban scripts; 4 GB limits/non-root service profiles; hosted-AI spend-cap configuration; migration-only health-checked deploy/rollback; nginx/TLS/renewal configuration and runbooks. The web standalone image is built/scanned and starts successfully as a non-root user. Server execution remains external: host, named sudo account/key, chosen SSH port, DNS, fresh secrets and storage/provider details.
+- **Observability remains open:** internal ingest/reject/socket/queue-age/command metrics, external checks, backlog/disk/certificate/backup failure delivery and daily silent-device reporting. Existing Actuator support does not establish these operational workflows.
+- **Phase 6:** CI with zero skipped database cases is tested. Restored-data staging, installed-model hardware, the complete populated route × role × account × object × licence action matrix, measured 4 GB load and cutover remain. Latest UI state acceptance is a bounded subset of that full matrix.
+- **Measured performance:** no approved production p95, 500-vehicle map, ingest-to-screen, session latency, map-usability or supported-capacity result exists. Browser layout/response-order fixtures and CI migration checks are not load evidence.
+
+
+
 ## Publication checkpoint · 16 November 2026
 
 - Publishing destination: backendsmarttracker-wq/SmartTracker, with backend/ and web/ components and a fresh repository history. Local source checkouts remain intact. No pull request or production deployment is part of this checkpoint.

@@ -439,4 +439,13 @@ is removed. See docs/WEB_SECURITY.md for environment changes, checks and limitat
   resets its workspace. Selecting another device in the live-map History panel preserves its date controls.
 - Verification: backend 525 passed, zero failures/errors, 8 PostgreSQL/PostGIS checks skipped
   locally and required in CI; strict full-source lint, TypeScript and 22 web unit tests pass.
-  The production standalone build passes; browser checks for these latest state changes are still pending.
+  The production standalone build passes; targeted browser checks for these state changes pass. Full populated role/action acceptance remains open.
+
+
+### Browser acceptance corrections · 16 November 2026
+
+- The AI top-bar button opens through controlled state; first clicks must work before conversation effects finish mounting. Suggestions use theme surfaces and 12.5px text.
+- History Play/Pause, restart, speed, replay and range controls use shared theme tokens. Labels/icons remain readable in both themes; the controls and AI suggestion buttons meet 4.5:1 contrast in the browser checks.
+- Leaflet teardown stops animations and clears map/layer references. CSS zoom animation is disabled to prevent callbacks after route removal; tracked pan/fly operations remain available.
+- Tenant administrators can load the scoped dashboard insights list. Viewer dashboards do not request or show manager-only insights. Foreign account selection and platform-health access remain denied to tenant administrators; detailed action/role acceptance remains open.
+- Latest acceptance: 57 checks passed, including 48 views at six widths in both themes, with zero console/page errors. Scope, account-role switching, delayed response rejection, History links and repeated replay-to-map navigation pass. API/provider fixture boundaries and the complete outstanding production scope are recorded in REMEDIATION-REPORT.md and REMEDIATION-PLAN.md.

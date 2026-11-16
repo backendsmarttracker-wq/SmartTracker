@@ -1,0 +1,300 @@
+{
+  "date": "2026-11-16",
+  "checks": 57,
+  "passed": 57,
+  "failed": 0,
+  "layoutViews": 48,
+  "functionalChecks": 9,
+  "screenshots": 48,
+  "widths": [
+    1440,
+    1366,
+    1024,
+    768,
+    390,
+    360
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "execution": "Chromium against a production standalone build and a disposable embedded backend. Layout and functional checks ran in isolated fixture sessions on the same final build.",
+  "realBackendChecks": "Login, accounts, user roles, directory selection, licence creation/assignment/renewal, dashboard aggregates and tenant-admin insight list.",
+  "controlledResponses": "AI SSE, replay positions, offline camera/events and delayed map-tab responses. External map tiles are deterministic image fixtures; providers and live hardware are not acceptance-tested.",
+  "contrast": "AI suggestion and replay control foreground/background ratios meet 4.5:1 in both themes; this is not a whole-application WCAG audit.",
+  "sourceHashEncoding": "SHA-256 of UTF-8 source normalized to LF",
+  "sourceHashes": [
+    {
+      "path": "web/src/app/app/FleetAiAssistant.tsx",
+      "sha256": "0cf6e738f4e13c55c3381c3686a93e3780149dc8286abb5b6b1d54168b31057c"
+    },
+    {
+      "path": "web/src/app/app/history/page.tsx",
+      "sha256": "0b7cf567a6f75c8d74c57cc20c0bd0227d3b0cda837cd42a0b97922b549e389b"
+    },
+    {
+      "path": "web/src/components/LeafletMap.tsx",
+      "sha256": "e12dfc7e33c9396c1524f69f958e462fba5772a2a393e5dac3da3b1570da91ec"
+    },
+    {
+      "path": "web/src/components/signature/WorkspaceShell.tsx",
+      "sha256": "47348374f11c6333a89e6a74f26a5af0335389dfe160de11ba6d66d9af95872e"
+    },
+    {
+      "path": "web/src/components/signature/map-panels.css",
+      "sha256": "aea182a1b8906d85f8b7267d9aee1fe64ca828d3d64a04478feacfec5d1e7ded"
+    },
+    {
+      "path": "web/src/components/signature/access.ts",
+      "sha256": "d5f59d4adceb1518201dffebf2f2f8a78641e998598c5dbe7468710187ea33cd"
+    },
+    {
+      "path": "web/src/components/signature/Dashboard.tsx",
+      "sha256": "0ecd60e2c81778e55f2f7d8d0833b2a4373416b9dc2b501ab3bbaa77429acc15"
+    },
+    {
+      "path": "web/src/components/signature/useDashboardData.ts",
+      "sha256": "3755f1d75b4b43dfb00a31babd02b56d8284c7ce8efba0090b7372b643ee1ba0"
+    },
+    {
+      "path": "backend/src/main/java/com/trackpro/controller/FleetAiAssistantController.java",
+      "sha256": "0ff632fee96683a3158615b6df0860df2399121a80a261ed1f56007f35a99cd8"
+    },
+    {
+      "path": "backend/src/test/java/com/trackpro/AccountHierarchyIntegrationTest.java",
+      "sha256": "c5269d0ebaa6d85e2c04c376cfaaa6dba8fb77e0a34fb4bd45dfdbecce367811"
+    }
+  ],
+  "results": [
+    {
+      "name": "AI layout 1440 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1440 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1440 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1440 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 1440 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1440 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1440 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1440 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 1366 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1366 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1366 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1366 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 1366 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1366 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1366 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1366 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 1024 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1024 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1024 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1024 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 1024 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 1024 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 1024 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 1024 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 768 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 768 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 768 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 768 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 768 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 768 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 768 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 768 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 390 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 390 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 390 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 390 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 390 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 390 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 390 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 390 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 360 light",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 360 light",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 360 light",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 360 light",
+      "status": "passed"
+    },
+    {
+      "name": "AI layout 360 dark",
+      "status": "passed"
+    },
+    {
+      "name": "History deep link 360 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Camera workspace 360 dark",
+      "status": "passed"
+    },
+    {
+      "name": "Map history selection 360 dark",
+      "status": "passed"
+    },
+    {
+      "name": "AI scope isolation, pending-action reset and restoration",
+      "status": "passed"
+    },
+    {
+      "name": "AI stale response aborted on scope change and empty scope disabled",
+      "status": "passed"
+    },
+    {
+      "name": "Camera delayed response cannot overwrite next selection",
+      "status": "passed"
+    },
+    {
+      "name": "Map delayed tab response cannot overwrite next tab",
+      "status": "passed"
+    },
+    {
+      "name": "History client navigation, autoplay and back link",
+      "status": "passed"
+    },
+    {
+      "name": "AI conversation stays isolated when account and role change",
+      "status": "passed"
+    },
+    {
+      "name": "Viewer dashboard does not request manager-only insights",
+      "status": "passed"
+    },
+    {
+      "name": "Rapid replay-to-map navigation leaves no animation callbacks",
+      "status": "passed"
+    },
+    {
+      "name": "No application console or page errors",
+      "status": "passed"
+    }
+  ]
+}

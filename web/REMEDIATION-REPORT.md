@@ -1,5 +1,27 @@
 # Smart Tracker remediation report
 
+## Browser acceptance and prompt status · 16 November 2026
+
+**Tested:** 57 browser checks passed: 48 views at 1440/1366/1024/768/390/360 px in both themes, plus nine functional/error checks. Final runs have zero application console errors and zero page exceptions. AI suggestion and replay-control contrast meets 4.5:1 in each theme; panel/control bounds and page width checks pass.
+
+Changes found and verified through browser acceptance:
+
+- The top-bar AI button now controls open state directly, avoiding a first-click event-listener race. Suggestions use theme surfaces and readable metadata type.
+- Replay controls use shared theme tokens, visible icons and a clear primary Play/Pause button instead of legacy colour classes that produced white-on-white controls.
+- Leaflet stops tracked animations during teardown and disables the CSS zoom completion path that could run after route removal. Six repeated replay-to-map transitions pass without exceptions.
+- Tenant administrators can read the scoped dashboard insight list. A regression checks own access, foreign-account denial, platform-health denial and viewer denial. Existing detail/action role restrictions remain unchanged and part of the broader role review.
+- Viewer dashboards omit manager-only insight requests/cards. Browser checks verify the request is absent rather than suppressing a forbidden response.
+- Scope/account-role chat isolation, pending-action clearing, cancelled stale replies, empty-scope disabling, camera/tab stale-response isolation, preserved History dates, client navigation, autoplay and return-to-map selection pass.
+
+**Other tested evidence:** strict normal npm lint has zero warnings; production standalone build including type checking passes; 22 web unit tests pass. Backend embedded regression has 534 cases: 526 executed successfully, eight database cases deliberately skipped locally. The latest focused HTTP/account integration suite passes 16 cases. Earlier published revision 3cb8478 passed CI with 533 cases and zero skips, including PostgreSQL/PostGIS; the added regression increases the suite to 534. New source must pass CI before its images count as verified.
+
+**Fixtures and limits:** account/login/licence/directory/dashboard wiring uses the actual isolated backend. AI streams, route points, offline camera events and delayed tab responses are explicit browser fixtures; provider tiles are deterministic images. Real AI, map delivery, media, SMS/hardware, database load and 4 GB capacity are unverified. These 57 checks are a subset of the full populated role/action/licence matrix.
+
+**Static-only review:** the complete production prompt is itemised at the top of REMEDIATION-PLAN.md. Several reliability, performance, retention, audit-role, backup, monitoring and deployment-tooling requirements remain implementable before VPS access. Server execution, restored-data/hardware/provider acceptance and capacity measurements require further owner inputs. Production readiness is not claimed.
+
+Machine-readable evidence, check names and normalized source hashes: ../web/docs/verification/ui-state-acceptance-2026-11-16.json. The 48 screenshots are retained in the local verification workspace. Implementation Prompt and Start Here are synchronized. No PR or production connection/deployment was made.
+
+
 ## Publication checkpoint · 16 November 2026
 
 - Publishing destination: backendsmarttracker-wq/SmartTracker, with backend/ and web/ components and a fresh repository history. Local source checkouts remain intact. No pull request or production deployment is part of this checkpoint.
