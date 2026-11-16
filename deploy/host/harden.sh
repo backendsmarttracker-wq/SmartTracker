@@ -45,7 +45,7 @@ case "$SSH_PORT" in 80|443|5015|5023|5027|5263|8883) echo "SSH_PORT collides wit
 export DEBIAN_FRONTEND=noninteractive
 
 # 1. Packages
-PKGS=(ufw fail2ban unattended-upgrades chrony curl ca-certificates jq rsync)
+PKGS=(ufw fail2ban unattended-upgrades chrony curl ca-certificates jq rsync conntrack rclone)
 missing=()
 for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ ${#missing[@]} -gt 0 ]; then drift "missing packages: ${missing[*]}"; run apt-get update -q; run apt-get install -y -q "${missing[@]}"; fi

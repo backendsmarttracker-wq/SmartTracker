@@ -1,0 +1,6 @@
+[Unit]
+Description=Smart Tracker failure alert for %i
+
+[Service]
+Type=oneshot
+ExecStart=/opt/smarttracker/deploy/monitoring/alert.sh "systemd unit %i failed on %H"
