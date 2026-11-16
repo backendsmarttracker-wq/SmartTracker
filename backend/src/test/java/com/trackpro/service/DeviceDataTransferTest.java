@@ -24,7 +24,7 @@ class DeviceDataTransferTest {
         var source=new DriverManagerDataSource("jdbc:h2:mem:transfer_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa","");
         jdbc=new JdbcTemplate(source);transaction=new TransactionTemplate(new DataSourceTransactionManager(source));
         transfers=new DeviceDataTransfer(new NamedParameterJdbcTemplate(jdbc));
-        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,archived_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE trips(id UUID PRIMARY KEY,device_id UUID,status VARCHAR(32),ended_at TIMESTAMP,stationary_since TIMESTAMP)");
         jdbc.execute("CREATE TABLE alert_rule_state(device_id UUID)");
         device=new DeviceEntity();device.setId(UUID.randomUUID());current=new OrganisationEntity();current.setId(UUID.randomUUID());device.setOrganisation(current);

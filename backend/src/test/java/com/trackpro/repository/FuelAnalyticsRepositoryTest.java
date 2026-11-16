@@ -14,7 +14,7 @@ class FuelAnalyticsRepositoryTest {
     @Test void separatesChangesFromUseAndHonoursScopeAndPeriod() throws Exception {
         try (var connection=DriverManager.getConnection("jdbc:h2:mem:fuel_"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")) {
             var jdbc=new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection,true));
-            jdbc.getJdbcTemplate().execute("CREATE TABLE devices (id UUID, tank_capacity_liters DOUBLE PRECISION,data_visible_from TIMESTAMP)");
+            jdbc.getJdbcTemplate().execute("CREATE TABLE devices (id UUID, tank_capacity_liters DOUBLE PRECISION,data_visible_from TIMESTAMP,archived_at TIMESTAMP WITH TIME ZONE)");
             jdbc.getJdbcTemplate().execute("CREATE TABLE fuel_readings (id UUID, device_id UUID, event_time TIMESTAMP WITH TIME ZONE, received_at TIMESTAMP WITH TIME ZONE, fuel_liters DOUBLE PRECISION)");
             UUID sensor=UUID.randomUUID(),other=UUID.randomUUID(),single=UUID.randomUUID();
             for(var id:List.of(sensor,other,single))jdbc.getJdbcTemplate().update("INSERT INTO devices(id,tank_capacity_liters) VALUES (?,?)",id,100);

@@ -21,7 +21,7 @@ class DashboardSnapshotServiceTest {
     JdbcTemplate jdbc;DashboardSnapshotService service;
     @BeforeEach void setup(){
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:dashboard_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
-        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(32),gateway_device_id UUID,data_visible_from TIMESTAMP,tank_capacity_liters DOUBLE)");
+        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(32),gateway_device_id UUID,data_visible_from TIMESTAMP,tank_capacity_liters DOUBLE,archived_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
         jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,parent_id UUID,status VARCHAR(32))");
         jdbc.execute("CREATE TABLE licence_policies(organisation_id UUID PRIMARY KEY,grace_days INT DEFAULT 0,auto_renew BOOLEAN DEFAULT false,lead_days INT DEFAULT 0,authorised_by UUID,token_version BIGINT,updated_at TIMESTAMP)");

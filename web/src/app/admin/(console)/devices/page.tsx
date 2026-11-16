@@ -965,7 +965,7 @@ export default function DeviceManagerPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Remove this device from inventory?")) return;
+    if (!confirm("Archive this device? It leaves the live fleet and frees its licence and IMEI; its tracking history is kept.")) return;
     if (apiAvailable) {
       await fetch(`/api/admin/devices/${id}`, { method: "DELETE" });
       setDevices(prev => prev.filter(d => d.id !== id));
@@ -1203,7 +1203,7 @@ export default function DeviceManagerPage() {
                           <FiEdit2 size={12} />
                         </button>
                         <button
-                          title="Delete device"
+                          title="Archive device"
                           onClick={() => handleDelete(d.id)}
                           className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors"
                           style={{ color: "#EF4444" }}>

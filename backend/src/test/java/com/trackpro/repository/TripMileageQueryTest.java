@@ -14,7 +14,7 @@ class TripMileageQueryTest {
         try(var connection=DriverManager.getConnection("jdbc:h2:mem:trip_mileage_"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")){
             var jdbc=new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection,true));
             jdbc.getJdbcTemplate().execute("CREATE TABLE trips (id UUID,device_id UUID,started_at TIMESTAMP WITH TIME ZONE,ended_at TIMESTAMP WITH TIME ZONE)");
-            jdbc.getJdbcTemplate().execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP WITH TIME ZONE)");
+            jdbc.getJdbcTemplate().execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP WITH TIME ZONE,archived_at TIMESTAMP WITH TIME ZONE)");
             jdbc.getJdbcTemplate().execute("CREATE TABLE telemetry_events (id UUID,device_id UUID,odometer_m DOUBLE PRECISION,event_time TIMESTAMP WITH TIME ZONE,received_at TIMESTAMP WITH TIME ZONE)");
             UUID device=UUID.randomUUID(),closed=UUID.randomUUID(),active=UUID.randomUUID(),foreign=UUID.randomUUID();Instant from=Instant.parse("2026-11-10T00:00:00Z");
             jdbc.getJdbcTemplate().update("INSERT INTO devices VALUES(?,NULL)",device);

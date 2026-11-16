@@ -71,4 +71,18 @@ class MigrationBackedSchemaTest {
         });
         assertEquals("2026-10-25 01:30:00",rendered);
     }
+    @Test void v58KeepsIdentifiersUniqueAmongLiveDevicesOnlyAndArchivedHistoryIntact(){
+        var account=account();String imei="35"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L));String mac="AA:BB:CC:"+String.format("%02X:%02X:%02X",(int)(Math.random()*255),(int)(Math.random()*255),(int)(Math.random()*255));
+        UUID first=UUID.randomUUID(),second=UUID.randomUUID(),third=UUID.randomUUID();
+        jdbc.update("INSERT INTO devices(id,organisation_id,imei,name,ble_mac_address) VALUES(?,?,?,'Archive fixture',?)",first,account,imei,mac);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO devices(id,organisation_id,imei,name) VALUES(?,?,?,'Duplicate fixture')",UUID.randomUUID(),account,imei));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO devices(id,organisation_id,imei,name,ble_mac_address) VALUES(?,?,?,'Duplicate fixture',?)",UUID.randomUUID(),account,imei+"9",mac.toLowerCase()));
+        jdbc.update("INSERT INTO telemetry_events(id,device_id,event_time,received_at,alert_status,alert_attempts) VALUES(?,?,now(),now(),'SKIPPED',0)",UUID.randomUUID(),first);
+        jdbc.update("UPDATE devices SET archived_at=now(),status='Archived' WHERE id=?",first);
+        jdbc.update("INSERT INTO devices(id,organisation_id,imei,name,ble_mac_address) VALUES(?,?,?,'Replacement fixture',?)",second,account,imei,mac);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO devices(id,organisation_id,imei,name) VALUES(?,?,?,'Second live fixture')",third,account,imei));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM devices WHERE imei=?",Integer.class,imei));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM telemetry_events WHERE device_id=?",Integer.class,first));
+        assertEquals("timestamp with time zone",jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='devices' AND column_name='archived_at'",String.class));
+    }
 }

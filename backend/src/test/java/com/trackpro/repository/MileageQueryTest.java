@@ -19,7 +19,7 @@ class MileageQueryTest {
             var jdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
             jdbc.getJdbcTemplate().execute("CREATE TABLE telemetry_events (id UUID, device_id UUID, odometer_m DOUBLE PRECISION, event_time TIMESTAMP WITH TIME ZONE, received_at TIMESTAMP WITH TIME ZONE)");
             UUID first = UUID.randomUUID(), second = UUID.randomUUID();
-            jdbc.getJdbcTemplate().execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP WITH TIME ZONE)");
+            jdbc.getJdbcTemplate().execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP WITH TIME ZONE,archived_at TIMESTAMP WITH TIME ZONE)");
             jdbc.getJdbcTemplate().update("INSERT INTO devices VALUES(?,NULL),(?,NULL)",first,second);
             Instant start = Instant.parse("2026-11-10T00:00:00Z");
             int[] odometers = {1000, 1500, 100, 300};

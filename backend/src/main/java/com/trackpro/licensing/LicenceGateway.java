@@ -220,7 +220,7 @@ public class LicenceGateway {
     public Page<EligibleDevice> devices(UUID selected,int page,int size,String search){
         if(selected==null)throw new BadRequestException("Select a tenant account");allowed(PlatformCapability.LICENCE_READ,selected);allowed(PlatformCapability.DEVICE_READ,selected);bounds(page,size,search);
         var params=new MapSqlParameterSource("account",selected).addValue("search","%"+search.toLowerCase(Locale.ROOT)+"%").addValue("size",size).addValue("offset",Math.multiplyExact(page,size));
-        String where=" FROM devices WHERE organisation_id=:account AND (lower(name) LIKE :search OR lower(coalesce(vehicle_plate,'')) LIKE :search OR lower(imei) LIKE :search)";
+        String where=" FROM devices WHERE organisation_id=:account AND archived_at IS NULL AND (lower(name) LIKE :search OR lower(coalesce(vehicle_plate,'')) LIKE :search OR lower(imei) LIKE :search)";
         long total=jdbc.queryForObject("SELECT count(*)"+where,params,Long.class);
         var rows=jdbc.query("SELECT id,name,vehicle_plate,imei"+where+" ORDER BY name,id LIMIT :size OFFSET :offset",params,(row,index)->new EligibleDevice(row.getObject("id",UUID.class),row.getString("name"),row.getString("vehicle_plate"),row.getString("imei")));
         return new PageImpl<>(rows,PageRequest.of(page,size),total);

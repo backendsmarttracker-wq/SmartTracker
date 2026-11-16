@@ -1,5 +1,13 @@
 # Smart Tracker — design implementation handoff
 
+## Device archive, licence time and renewal checkpoint · 16 November 2026
+
+| Area | Delivered | Evidence and remaining limits |
+|---|---|---|
+| Device removal | Removing a device (user `DELETE /api/v1/devices/{id}`, admin `DELETE /api/v1/admin/devices/{id}` still 204) now archives it instead of deleting it. Deletion would cascade through telemetry, alerts, fuel, trips and scores. V58 records `archived_at`/`archived_by`, releases the licence seat, removes the device from the directory, live map, dashboard/hub counts and vehicle capacity, stops IMEI resolution and makes IMEI, BLE MAC and fuel-slot identifiers unique among live devices only. A vehicle with attached accessories must have them archived or detached first. The admin console button and confirmation say **Archive** and explain that history is kept. | H2 HTTP tests cover archive, history survival, 404 afterwards, IMEI re-registration and the accessory rule; a PostgreSQL CI case covers the partial unique index. There is no restore action: re-registering the IMEI creates a new live device. Archived history is preserved and visible to trusted reporting (`reporting.devices.archived_at`); an in-app archived-history report remains open. |
+| Licence time | Licence timestamps are timestamptz (V57, existing values read as UTC). JVM, Hibernate JDBC and container zone are pinned to UTC; grace adds exact 24-hour periods. | Exact-expiry, grace-boundary and Europe/London fallback-hour tests pass; PostgreSQL column/session-zone case runs in CI. |
+| Trial and renewal | Trial accounts operate like Active ones for vehicle writes and capacity while still needing finite seats and limits. Automatic renewal skips seats lapsed beyond grace + 1 day, commits attempt markers independently with a 15-minute backoff, and locks licence packs in id order. Root can move tenant stock only within that tenant's branch. Administrators cannot change their own account's status. | Unit, concurrency and HTTP-level regression tests pass. |
+
 ## Pipeline, lifecycle and acceptance checkpoint · 15 November 2026
 
 This checkpoint supersedes earlier status and counts below. Work is local: no PR, push, production connection or deployment. The owner explicitly chose to defer PostgreSQL/PostGIS verification to CI or the new server. No local database server was initialized or started; application tests use disposable embedded fixtures.
