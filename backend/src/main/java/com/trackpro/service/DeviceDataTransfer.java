@@ -15,7 +15,6 @@ public class DeviceDataTransfer {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private org.springframework.context.ApplicationEventPublisher events;
     public DeviceDataTransfer(NamedParameterJdbcTemplate jdbc){this.jdbc=jdbc;}
-    DeviceDataTransfer(NamedParameterJdbcTemplate jdbc,org.springframework.context.ApplicationEventPublisher events){this.jdbc=jdbc;this.events=events;}
     @Transactional(propagation=Propagation.MANDATORY)
     public void prepare(DeviceEntity device,OrganisationEntity target){
         if(device.getOrganisation()!=null&&device.getOrganisation().getId().equals(target.getId()))return;

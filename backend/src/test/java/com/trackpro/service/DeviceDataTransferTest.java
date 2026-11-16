@@ -57,11 +57,11 @@ class DeviceDataTransferTest {
     }
     @Test void transferPublishesACommitBoundEventForLiveCacheClearing(){
         var events=org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
-        var publishing=new DeviceDataTransfer(new NamedParameterJdbcTemplate(jdbc),events);device.setSimNumber("+2348000000000");
+        var publishing=new DeviceDataTransfer(new NamedParameterJdbcTemplate(jdbc));org.springframework.test.util.ReflectionTestUtils.setField(publishing,"events",events);device.setSimNumber("+2348000000000");
         var next=new OrganisationEntity();next.setId(UUID.randomUUID());
         transaction.executeWithoutResult(status->publishing.prepare(device,next));
         org.mockito.Mockito.verify(events).publishEvent(new DeviceTransferred(device.getId(),"+2348000000000",device.getDataVisibleFrom()));
-        transaction.executeWithoutResult(status->publishing.prepare(device,next));
+        device.setOrganisation(next);transaction.executeWithoutResult(status->publishing.prepare(device,next));
         org.mockito.Mockito.verifyNoMoreInteractions(events);
     }
     @Test void committedTransferClearsRetainedTelemetryActivationCorrelationAndCameraGrants(){

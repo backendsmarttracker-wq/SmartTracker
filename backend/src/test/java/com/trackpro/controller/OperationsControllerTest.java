@@ -72,7 +72,7 @@ class OperationsControllerTest {
         verifyNoInteractions(devices);
     }
     FleetRecord calibrationRecord(UUID sensorId){
-        var row=new FleetRecord();row.setRecordType("OPS_CALIBRATION");row.setCreatedBy(user);row.setOrganisation(user.getOrganisation());row.setPayload("{\"deviceId\":\""+sensorId+"\"}");return row;
+        var row=new FleetRecord();row.setRecordType("OPS_CALIBRATION");row.setCreatedBy(user);row.setOrganisation(user.getOrganisation());row.setPayload("{\"deviceId\":\""+sensorId+"\"}");ReflectionTestUtils.setField(row,"id",UUID.randomUUID());return row;
     }
     @Test void deletingCalibrationClearsTheSensorOnlyWhileItIsStillInScope(){
         var sensor=new DeviceEntity();var sensorId=UUID.randomUUID();sensor.setId(sensorId);sensor.setDeviceType("Fuel Sensor");sensor.setOrganisation(user.getOrganisation());sensor.setFuelCalibrationJson("[]");
