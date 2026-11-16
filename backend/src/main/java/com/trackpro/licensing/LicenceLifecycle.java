@@ -10,13 +10,21 @@ import java.util.*;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class LicenceLifecycle {
     private final NamedParameterJdbcTemplate jdbc;private final AccountScopeResolver scopes;private final AccountTree tree;
-    private final UserRepository users;private final LicenceGateway gateway;private final AuditTrail audit;
-    public LicenceLifecycle(NamedParameterJdbcTemplate jdbc,AccountScopeResolver scopes,AccountTree tree,UserRepository users,LicenceGateway gateway,AuditTrail audit){this.jdbc=jdbc;this.scopes=scopes;this.tree=tree;this.users=users;this.gateway=gateway;this.audit=audit;}
+    private final UserRepository users;private final LicenceGateway gateway;private final AuditTrail audit;private final TransactionTemplate independent;
+    /** A failed or unavailable renewal is retried only after this pause, so it cannot monopolise a scan batch. */
+    public static final java.time.Duration RETRY_BACKOFF=java.time.Duration.ofMinutes(15);
+    public LicenceLifecycle(NamedParameterJdbcTemplate jdbc,AccountScopeResolver scopes,AccountTree tree,UserRepository users,LicenceGateway gateway,AuditTrail audit,PlatformTransactionManager transactions){
+        this.jdbc=jdbc;this.scopes=scopes;this.tree=tree;this.users=users;this.gateway=gateway;this.audit=audit;
+        independent=new TransactionTemplate(transactions);independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
     public record Policy(UUID organisationId,int graceDays,boolean autoRenew,int leadDays,boolean canChangeGrace,String trialMode,boolean approvalCurrent){}
     private boolean root(){return users.findById(CurrentUser.userId()).orElseThrow().getRoles().stream().anyMatch(role->role.getName()==RoleName.SUPER_ADMIN);}
     @Transactional(readOnly=true)
@@ -51,14 +59,29 @@ public class LicenceLifecycle {
     public void renewDue(){
         if(!running.compareAndSet(false,true))return;
         try{
+            Instant now=Instant.now();
+            // Lower bound: seats lapsed beyond grace plus a fixed margin are left for an explicit, audited renewal.
+            // Backoff: rows attempted recently are skipped, so a persistently failing seat cannot starve the batch.
             var due=jdbc.query("""
-              SELECT s.device_id,s.expires_at FROM licence_slots s JOIN licence_packs p ON p.id=s.pack_id
+              SELECT s.id,s.device_id,s.expires_at FROM licence_slots s JOIN licence_packs p ON p.id=s.pack_id
               JOIN licence_policies policy ON policy.organisation_id=p.organisation_id
               WHERE policy.auto_renew=true AND p.revoked=false AND s.device_id IS NOT NULL
                 AND s.expires_at<=CAST(:now AS TIMESTAMP WITH TIME ZONE)+(least(policy.lead_days*86400,p.duration_seconds/2)*INTERVAL '1' SECOND)
+                AND s.expires_at>=CAST(:now AS TIMESTAMP WITH TIME ZONE)-((policy.grace_days*86400+:margin)*INTERVAL '1' SECOND)
+                AND (s.auto_renew_attempted_at IS NULL OR s.auto_renew_attempted_at<=:retryBefore)
               ORDER BY s.auto_renew_attempted_at ASC NULLS FIRST,s.expires_at,s.id LIMIT 100
-              """,Map.of("now",LicenceTime.bind(Instant.now())),(r,n)->Map.entry(r.getObject("device_id",UUID.class),LicenceTime.read(r.getObject("expires_at"))));
-            for(var device:due){try{gateway.renewAutomatically(device.getKey(),device.getValue());}catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Automatic renewal unavailable ({})",failure.getClass().getSimpleName());}}
+              """,new MapSqlParameterSource("now",LicenceTime.bind(now)).addValue("margin",LicenceGateway.RENEWAL_LAPSE_MARGIN_SECONDS).addValue("retryBefore",LicenceTime.bind(now.minus(RETRY_BACKOFF))),
+              (r,n)->new Due(r.getObject("id",UUID.class),r.getObject("device_id",UUID.class),LicenceTime.read(r.getObject("expires_at"))));
+            for(var seat:due){
+                try{
+                    // Committed on its own before the attempt, so a rollback below still moves this row to the back.
+                    Integer marked=independent.execute(status->jdbc.update("UPDATE licence_slots SET auto_renew_attempted_at=:now WHERE id=:id AND device_id=:device AND expires_at=:expiry",
+                        new MapSqlParameterSource("now",LicenceTime.bind(Instant.now())).addValue("id",seat.slotId()).addValue("device",seat.deviceId()).addValue("expiry",LicenceTime.bind(seat.expiresAt()))));
+                    if(marked==null||marked==0)continue;
+                    independent.execute(status->gateway.renewAutomatically(seat.deviceId(),seat.expiresAt()));
+                }catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Automatic renewal unavailable ({})",failure.getClass().getSimpleName());}
+            }
         }finally{running.set(false);}
     }
+    private record Due(UUID slotId,UUID deviceId,Instant expiresAt){}
 }

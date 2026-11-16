@@ -152,7 +152,7 @@ class LicenceGatewayTest {
         user.getRoles().iterator().next().setName(RoleName.PLATFORM_ADMIN);assertThrows(AccessDeniedException.class,()->report.list(0,20,""));
     }
     boolean attempt(UUID pack,UUID device){login();try{tx.execute(status->gateway.assign(pack,device,false));return true;}catch(BadRequestException unavailable){return false;}finally{SecurityContextHolder.clearContext();}}
-    LicenceLifecycle lifecycle(){return new LicenceLifecycle(new NamedParameterJdbcTemplate(jdbc),scopes,tree,users,gateway,new AuditTrail(jdbc));}
+    LicenceLifecycle lifecycle(){return new LicenceLifecycle(new NamedParameterJdbcTemplate(jdbc),scopes,tree,users,gateway,new AuditTrail(jdbc),tx.getTransactionManager());}
     void approveAutomatic(int lead){tx.executeWithoutResult(status->lifecycle().save(own,0,true,lead));for(var capability:PlatformCapability.values())when(scopes.forVerifiedActor(actor,capability)).thenReturn(new AccountScopeResolver.Scope(actor,own,true,false,Set.of()));}
     Instant expiresSoon(UUID vehicle){var expiry=Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);jdbc.update("UPDATE licence_slots SET expires_at=? WHERE device_id=?",Timestamp.from(expiry),vehicle);return expiry;}
     @Test void graceIsRootControlledAndRevocationOrDisabledAncestorStillOverridesIt(){
@@ -182,8 +182,8 @@ class LicenceGatewayTest {
     @Test void automaticScanIsBoundedAndWorksWithoutAnHttpSecurityContext(){
         var vehicle=device(own);var pack=issue(2);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);
         SecurityContextHolder.clearContext();
-        // Production scheduler invokes the transactional gateway proxy; this fixture wraps its direct object explicitly.
-        tx.executeWithoutResult(status->lifecycle().renewDue());
+        // The scan opens its own independent transactions for each marker and attempt.
+        lifecycle().renewDue();
         login();assertEquals(expiry.plusSeconds(30L*86400),gateway.consumption(own,0,20,"").getContent().get(0).expiresAt());
     }
     @Test void twoRenewalWorkersCannotConsumeTwoSeatsForTheSameExpiry()throws Exception{
@@ -224,6 +224,69 @@ class LicenceGatewayTest {
             assertEquals(first,LicenceTime.read(jdbc.queryForObject("SELECT expires_at FROM licence_slots WHERE device_id=?",Object.class,vehicle)));
             assertEquals(0,accessible(first));
         }finally{TimeZone.setDefault(previous);}
+    }
+    @Test void automaticRenewalNeverRevivesSeatsLapsedBeyondGraceAndMargin(){
+        var vehicle=device(own);var pack=issue(3);tx.execute(status->gateway.assign(pack,vehicle,false));approveAutomatic(1);
+        var stale=Instant.now().minusSeconds(LicenceGateway.lapseLimitSeconds(0)+3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        jdbc.update("UPDATE licence_slots SET expires_at=? WHERE device_id=?",LicenceTime.bind(stale),vehicle);
+        assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,stale)));
+        lifecycle().renewDue();assertEquals(stale,gateway.consumption(own,0,20,"").getContent().get(0).expiresAt());
+        assertNull(jdbc.queryForObject("SELECT auto_renew_attempted_at FROM licence_slots WHERE device_id=?",Object.class,vehicle));
+        var recent=Instant.now().minusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        jdbc.update("UPDATE licence_slots SET expires_at=? WHERE device_id=?",LicenceTime.bind(recent),vehicle);
+        lifecycle().renewDue();var renewed=gateway.consumption(own,0,20,"").getContent().get(0).expiresAt();
+        assertTrue(renewed.isAfter(Instant.now().plusSeconds(29L*86400)),"lapsed seat inside the window renews from now");
+    }
+    @Test void failingRenewalCommitsItsAttemptMarkerBacksOffAndDoesNotBlockOthers(){
+        UUID pack=issue(4);UUID delegated=tx.execute(status->gateway.delegate(pack,child,2));
+        var failing=device(child);tx.execute(status->gateway.assign(delegated,failing,false));
+        var healthy=device(own);tx.execute(status->gateway.assign(pack,healthy,false));
+        approveAutomatic(1);tx.executeWithoutResult(status->lifecycle().save(child,0,true,1));
+        // The failing seat expires first so it is scanned first.
+        var failingExpiry=Instant.now().plusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        jdbc.update("UPDATE licence_slots SET expires_at=? WHERE device_id=?",LicenceTime.bind(failingExpiry),failing);var healthyExpiry=expiresSoon(healthy);
+        when(tree.active(child)).thenThrow(new IllegalStateException("simulated hierarchy failure"));
+        lifecycle().renewDue();
+        var marker=jdbc.queryForObject("SELECT auto_renew_attempted_at FROM licence_slots WHERE device_id=?",Object.class,failing);
+        assertNotNull(marker,"marker must survive the failed attempt's rollback");
+        assertEquals(failingExpiry,gateway.consumption(child,0,20,"").getContent().get(0).expiresAt());
+        assertEquals(healthyExpiry.plusSeconds(30L*86400),gateway.consumption(own,0,20,"").getContent().get(0).expiresAt());
+        lifecycle().renewDue();
+        assertEquals(LicenceTime.read(marker),LicenceTime.read(jdbc.queryForObject("SELECT auto_renew_attempted_at FROM licence_slots WHERE device_id=?",Object.class,failing)),"recent failures are skipped during backoff");
+        jdbc.update("UPDATE licence_slots SET auto_renew_attempted_at=? WHERE device_id=?",LicenceTime.bind(Instant.now().minus(LicenceLifecycle.RETRY_BACKOFF).minusSeconds(60)),failing);
+        reset(tree);when(tree.subtree(own)).thenReturn(Set.of(own,child));for(UUID id:List.of(own,child,foreign))when(tree.active(id)).thenReturn(true);
+        lifecycle().renewDue();
+        assertEquals(failingExpiry.plusSeconds(30L*86400),gateway.consumption(child,0,20,"").getContent().get(0).expiresAt());
+    }
+    @Test void crossedManualAndAutomaticRenewalsLockPacksInOneOrder()throws Exception{
+        for(int round=0;round<5;round++){
+            jdbc.update("DELETE FROM licence_slots");jdbc.update("DELETE FROM licence_packs");jdbc.update("DELETE FROM licence_policies");
+            UUID first=issue(2);jdbc.update("UPDATE licence_packs SET created_at=? WHERE id=?",LicenceTime.bind(Instant.now().minusSeconds(60)),first);
+            UUID second=issue(2);var automatic=device(own);var manual=device(own);
+            tx.execute(status->gateway.assign(second,automatic,false));tx.execute(status->gateway.assign(second,manual,false));
+            var expiry=expiresSoon(automatic);approveAutomatic(1);
+            // Automatic: current=second, stock=first. Manual: current=second, source=first. Old code locked these in opposite orders.
+            var executor=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);
+            try{
+                var renewal=executor.submit(()->{start.await();return tx.execute(status->gateway.renewAutomatically(automatic,expiry));});
+                var operator=executor.submit(()->{start.await();login();try{return tx.execute(status->gateway.assign(first,manual,true))!=null;}finally{SecurityContextHolder.clearContext();}});
+                start.countDown();
+                assertEquals(Boolean.TRUE,renewal.get(20,TimeUnit.SECONDS));assertEquals(Boolean.TRUE,operator.get(20,TimeUnit.SECONDS));
+            }finally{executor.shutdownNow();}
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM licence_slots WHERE pack_id=? AND device_id IS NULL AND remaining_seconds>0",Integer.class,first));
+        }
+    }
+    @Test void rootCannotMoveOneTenantsStockToAnUnrelatedTenantButCanDistributePlatformInventory(){
+        UUID pack=issue(2);
+        assertThrows(AccessDeniedException.class,()->tx.execute(status->gateway.delegate(pack,foreign,1)));
+        assertEquals(2,gateway.inventory(own,0,20,"").getContent().get(0).available());
+        UUID platform=com.trackpro.service.DefaultTenant.ID;var account=new OrganisationEntity();account.setId(platform);account.setName("Platform fixture");
+        when(accounts.findById(platform)).thenReturn(Optional.of(account));when(tree.active(platform)).thenReturn(true);when(tree.subtree(platform)).thenReturn(Set.of(platform));
+        jdbc.update("INSERT INTO organisations(id,name,status) VALUES(?,?,?)",platform,"Platform fixture","Active");
+        UUID stock=tx.execute(status->gateway.issue(new LicenceGateway.InventoryRequest("BASIC_AI",platform,2,30)));
+        assertNotNull(tx.execute(status->gateway.delegate(stock,foreign,1)));
+        user.getRoles().iterator().next().setName(RoleName.TENANT_ADMIN);
+        assertThrows(AccessDeniedException.class,()->tx.execute(status->gateway.delegate(stock,own,1)));
     }
     @Test void unchangedPolicyCanReapproveAfterTheApprovingSessionChanges(){
         var vehicle=device(own);var pack=issue(2);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);
