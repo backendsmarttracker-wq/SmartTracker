@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-16",
+  "scope": "Integrated revision before push: independent re-run of the UI state suite plus new workflow checks",
+  "execution": "Local isolated backend (local-preview, embedded database, no Redis) and production standalone web build with explicit public configuration; map tiles and AI/replay/camera responses use the existing controlled fixtures",
+  "uiState": {
+    "checks": 57,
+    "passed": 57,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "views": "48 (1440/1366/1024/768/390/360 px, light and dark)"
+  },
+  "newWorkflows": {
+    "checks": 4,
+    "passed": 4,
+    "results": [
+      {
+        "name": "Live map connectivity toggle uses fleet-wide counts",
+        "status": "passed"
+      },
+      {
+        "name": "Immobilise refuses a wrong password and sends no control command",
+        "status": "passed"
+      },
+      {
+        "name": "Archiving a vehicle removes it from the live fleet with a standard dialog",
+        "status": "passed"
+      },
+      {
+        "name": "No application console or page errors",
+        "status": "passed"
+      }
+    ]
+  },
+  "notCovered": [
+    "Correct-password engine control path needs Redis for single-use confirmation tokens; exercised against real Redis by the performance workflow instead",
+    "Provider map rendering, real devices, real providers",
+    "Full populated route x role x account x object x licence matrix"
+  ]
+}

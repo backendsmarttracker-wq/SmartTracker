@@ -68,8 +68,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({org.springframework.transaction.CannotCreateTransactionException.class,
             org.springframework.dao.DataAccessResourceFailureException.class})
     public ResponseEntity<ApiError> databaseUnavailable(Exception ex, HttpServletRequest req) {
-        log.error("Database unavailable for {}", req.getRequestURI(), ex);
-        return error(HttpStatus.SERVICE_UNAVAILABLE, "Database temporarily unavailable. Please retry.", req.getRequestURI(), null);
+        // Covers the relational database and the Redis-backed stores (sessions, rate limits, confirmation tokens).
+        boolean redis=ex instanceof org.springframework.data.redis.RedisConnectionFailureException;
+        log.error("{} unavailable for {}", redis?"Redis":"Database", req.getRequestURI(), ex);
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "A required service is temporarily unavailable. Please retry.", req.getRequestURI(), null);
     }
 
     @ExceptionHandler(Exception.class)

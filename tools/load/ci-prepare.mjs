@@ -45,4 +45,22 @@ for (const device of registered) {
   await call(`/api/v1/licences/${packId}/assign`, 'POST', { deviceId: device.id }, token, true);
   assigned++;
 }
-console.log(JSON.stringify({ account: fleet.id, registered: registered.length, assigned }));
+// Password-confirmed engine control against real Redis: a wrong password is refused, the issued
+// confirmation is accepted once by the control endpoint and cannot be replayed with a new request key.
+async function raw(path, body, headers = {}) {
+  const response = await fetch(api + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers }, body: JSON.stringify(body ?? {}) });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+const target = registered[0].id;
+const wrong = await raw('/api/v1/auth/reauth', { password: 'not-the-owner-password', deviceId: target, action: 'IMMOBILISE' });
+if (wrong.status !== 403) throw new Error(`Wrong password should be refused with 403, got ${wrong.status}`);
+const confirmation = await raw('/api/v1/auth/reauth', { password: process.env.PASSWORD, deviceId: target, action: 'IMMOBILISE' });
+if (confirmation.status !== 200 || !confirmation.body?.token) throw new Error(`Reauth with the correct password failed: ${confirmation.status}`);
+const first = await raw(`/api/v1/devices/${target}/immobilise`, {}, { 'Idempotency-Key': crypto.randomUUID(), 'X-Reauth-Token': confirmation.body.token });
+if (first.status === 403 || first.status >= 500) throw new Error(`Confirmed control was not accepted for evaluation: ${first.status} ${JSON.stringify(first.body)}`);
+const replay = await raw(`/api/v1/devices/${target}/immobilise`, {}, { 'Idempotency-Key': crypto.randomUUID(), 'X-Reauth-Token': confirmation.body.token });
+if (replay.status !== 403) throw new Error(`A used confirmation must not authorise another command, got ${replay.status}`);
+const missingKey = await raw(`/api/v1/devices/${target}/immobilise`, {}, {});
+if (missingKey.status < 400 || missingKey.status >= 500) throw new Error(`Control without confirmation or key must be refused, got ${missingKey.status}`);
+console.log(JSON.stringify({ account: fleet.id, registered: registered.length, assigned,
+  controlChecks: { wrongPassword: wrong.status, confirmedControl: first.status, confirmedControlMessage: first.body?.message ?? null, tokenReplay: replay.status, missingConfirmation: missingKey.status } }));

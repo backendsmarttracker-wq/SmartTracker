@@ -1,5 +1,22 @@
 # Smart Tracker remediation report
 
+## Integration checkpoint · 16 November 2026 (independent takeover)
+
+Independent verification and remediation of the published revision. Work is committed to the authorised repository only; no pull request, deployment or production access.
+
+| Area | Result | Evidence and limits |
+|---|---|---|
+| Prior CI claim | Confirmed | Run 43822005876 (`1688ab7`): all seven jobs green; 534 backend tests, 0 skips. |
+| Browser fixes from the previous checkpoint | Reproduced | 57/57 checks, 48 views, both themes, 0 console/page errors on the integrated build; new archive, connectivity and password-refusal flows 4/4. Correct-password engine control requires Redis and is exercised by the performance workflow. |
+| Ingestion (S1–S4) | Implemented and tested locally | Commit-before-acknowledge MQTT, per-record packet quarantine, event-time latest state, GPS validity, dedicated bounded alert-job queue (V53, V54). |
+| Commands and activation (S5, S6, S9) | Implemented and tested locally | Mandatory idempotency keys, locked dispatch re-verification, stale-attempt recovery, pre-I/O SMS audit, current-SIM activation replies, transfer clean-up (V55). |
+| Licensing and archive (S7, S8, S10) | Implemented and tested locally | Trial operational rule, timestamptz/UTC, bounded deadlock-free renewal, archive instead of delete (V57, V58). |
+| Web (S12, P3) | Implemented; browser subset tested | Shared dialogs, capability gating, connectivity toggle, password-confirmed controls, server paging, server geocoding (V59). |
+| Operations (D3, D5–D9, S11, server) | Implemented; CI validation pending | Migration command, deploy/ stack, nginx/TLS, hardening, firewall guard, backups, monitoring, runbooks, CI deploy-config job, BRIN/retention (V60), DELETE allow-list. |
+| Performance | Tooling ready; measurement pending | CI performance workflow on PostGIS with the production profile; embedded-database preview figures are not valid performance evidence (no migration indexes). |
+
+Integrated local backend: **639 tests, 0 failures, 0 errors, 13 PostgreSQL-only skips**. Web: lint clean, TypeScript clean, 25/25 unit tests, build 157/157. Remaining: scoped realtime fan-out (P1), latest-state table (P2), remaining keysets/N+1/caches, measured PostgreSQL and 4 GB capacity, restored-data staging, hardware and provider acceptance, full populated role/action matrix, and server rollout. See REMEDIATION-PLAN.md.
+
 ## Browser acceptance and prompt status · 16 November 2026
 
 **Tested:** 57 browser checks passed: 48 views at 1440/1366/1024/768/390/360 px in both themes, plus nine functional/error checks. Final runs have zero application console errors and zero page exceptions. AI suggestion and replay-control contrast meets 4.5:1 in each theme; panel/control bounds and page width checks pass.
