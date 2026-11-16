@@ -54,4 +54,21 @@ class MigrationBackedSchemaTest {
         assertNull(jdbc.queryForObject("SELECT authorised_by FROM licence_policies WHERE organisation_id=?",UUID.class,account));
         assertEquals(2,jdbc.queryForObject("SELECT grace_days FROM licence_policies WHERE organisation_id=?",Integer.class,account));
     }
+    @Test void v57StoresLicenceInstantsIndependentlyOfTheSessionZone(){
+        for(String column:java.util.List.of("licence_packs.created_at","licence_slots.expires_at","licence_slots.assigned_at","licence_slots.auto_renew_attempted_at","licence_policies.updated_at","licence_operations.created_at")){
+            var parts=column.split("[.]");
+            assertEquals("timestamp with time zone",jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=? AND column_name=?",String.class,parts[0],parts[1]),column);
+        }
+        var account=account();UUID actor=UUID.randomUUID();jdbc.update("INSERT INTO users(id,email,password_hash,display_name) VALUES(?,?,'not-a-login-hash','Migration fixture')",actor,"migration-"+actor+"@example.test");
+        var instant=java.time.Instant.parse("2026-10-25T01:30:00Z");
+        jdbc.update("INSERT INTO licence_policies(organisation_id,grace_days,auto_renew,lead_days,authorised_by,token_version,updated_at) VALUES(?,0,false,0,?,0,?)",account,actor,instant.atOffset(java.time.ZoneOffset.UTC));
+        // A different session zone changes rendering only, never the stored instant.
+        String rendered=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)connection->{
+            try(var zone=connection.createStatement()){zone.execute("SET TIME ZONE 'Europe/London'");}
+            try(var read=connection.prepareStatement("SELECT to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') FROM licence_policies WHERE organisation_id=?")){
+                read.setObject(1,account);try(var rows=read.executeQuery()){rows.next();return rows.getString(1);}
+            }finally{try(var reset=connection.createStatement()){reset.execute("SET TIME ZONE 'UTC'");}}
+        });
+        assertEquals("2026-10-25 01:30:00",rendered);
+    }
 }

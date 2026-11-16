@@ -114,7 +114,7 @@ public class MaintenanceWorkspaceService {
         if(!scope.permits(id))throw new AccessDeniedException("Account is outside the permitted scope");
         accounts.lockById(tree.root(id)).orElseThrow(()->new NotFoundException("Account not found"));
         var account=accounts.findById(id).orElseThrow(()->new NotFoundException("Account not found"));
-        if(!"Active".equalsIgnoreCase(account.getStatus())||!tree.active(id))throw new AccessDeniedException("Account or an ancestor is not active");
+        if(!com.trackpro.security.AccountStatus.operational(account.getStatus())||!tree.active(id))throw new AccessDeniedException("Account or an ancestor is not active");
         return account;
     }
     private void linked(DeviceEntity device,UUID account){

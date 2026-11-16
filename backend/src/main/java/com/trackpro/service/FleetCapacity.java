@@ -29,7 +29,7 @@ public class FleetCapacity {
         jdbc.queryForList("SELECT id FROM organisations WHERE id IN (:roots) ORDER BY id FOR UPDATE",Map.of("roots",roots),UUID.class);
         String type=kind==null?"":kind.trim().toLowerCase(Locale.ROOT);boolean counted=!type.equals("fuel sensor")&&(!type.equals("dashcam")||gateway==null);
         for(var account:ancestors(destination)){
-            if(!"Active".equalsIgnoreCase(account.status()))throw new BadRequestException("Destination account or an ancestor is not active");
+            if(!com.trackpro.security.AccountStatus.operational(account.status()))throw new BadRequestException("Destination account or an ancestor is not active");
             if(account.limit()<1)throw new BadRequestException("An administrator must configure the account vehicle limit");
             long before=count(account.id(),null),after=count(account.id(),existing)+(counted?quantity:0);
             if(after>account.limit()&&after>before)throw new BadRequestException("Account vehicle capacity reached. Free a slot or ask an administrator to adjust the limit.");

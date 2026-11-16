@@ -178,7 +178,7 @@ public class AdminDeviceService {
                 .orElseThrow(() -> new NotFoundException("Device not found"));
         var org = orgRepository.findById(orgId)
                 .orElseThrow(() -> new NotFoundException("Organisation not found"));
-        if(!"Active".equalsIgnoreCase(org.getStatus()))throw new BadRequestException("Destination account must be active");
+        if(!com.trackpro.security.AccountStatus.operational(org.getStatus()))throw new BadRequestException("Destination account must be active");
         if(d.getGatewayDevice()!=null&&!orgId.equals(d.getGatewayDevice().getOrganisation().getId()))throw new BadRequestException("Move the assigned vehicle and its accessories together");
         capacity.check(d.getId(),orgId,d.getDeviceType(),d.getGatewayDevice()==null?null:d.getGatewayDevice().getId(),1);
         if(d.getOrganisation()==null||!orgId.equals(d.getOrganisation().getId())){

@@ -46,7 +46,7 @@ public class AccountTree {
         while(id!=null){
             if(!visited.add(id)||visited.size()>maximumDepth+1)return false;
             var row=accounts.findById(id).orElse(null);
-            if(row==null||!Set.of("active","trial").contains(String.valueOf(row.getStatus()).toLowerCase(Locale.ROOT)))return false;
+            if(row==null||!AccountStatus.operational(row.getStatus()))return false;
             id=row.getParentId();
         }
         return !visited.isEmpty();
@@ -57,7 +57,7 @@ public class AccountTree {
         while(parent!=null){
             if(!visited.add(parent)||visited.size()>maximumDepth)throw new com.trackpro.exception.BadRequestException("Account depth limit reached");
             var row=accounts.findById(parent).orElseThrow(()->new NotFoundException("Parent account not found"));
-            if(!Set.of("active","trial").contains(String.valueOf(row.getStatus()).toLowerCase(Locale.ROOT)))throw new com.trackpro.exception.BadRequestException("Parent account is not active");
+            if(!AccountStatus.operational(row.getStatus()))throw new com.trackpro.exception.BadRequestException("Parent account is not active");
             root=parent;parent=row.getParentId();
         }
         if(root!=null&&subtree(root).size()>=maximumAccounts)throw new com.trackpro.exception.BadRequestException("Managed account limit reached");
