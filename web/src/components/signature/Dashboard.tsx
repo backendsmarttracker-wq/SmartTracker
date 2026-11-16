@@ -16,7 +16,7 @@ import { pageById } from "./navigation";
 import { useDashboardData } from "./useDashboardData";
 import { useMileageData } from "./useMileageData";
 import { useWorkspace } from "./WorkspaceContext";
-import { canReadModule } from "./access";
+import { canReadModule, canReadFleetInsights } from "./access";
 import {
   read,
   numeric,
@@ -614,8 +614,8 @@ function FleetDashboard() {
       />
     ),
     activity: (
-      <div className="st-grid st-grid-2">
-        <article className="st-card">
+      <div className={`st-grid${canReadFleetInsights(account) ? " st-grid-2" : ""}`}>
+        {canReadFleetInsights(account) && <article className="st-card">
           <div className="st-card-head">
             <h2>Fleet insights</h2>
             <Link href="/app/analytics" className="st-link">
@@ -649,7 +649,7 @@ function FleetDashboard() {
               <p className="st-muted">{fleet.insightsUnavailable ? "Fleet insights are temporarily unavailable." : fleet.loading ? "Loading fleet insights…" : "No active fleet insights."}</p>
             )}
           </div>
-        </article>
+        </article>}
         <article className="st-card">
           <div className="st-card-head">
             <h2>Recent activity</h2>

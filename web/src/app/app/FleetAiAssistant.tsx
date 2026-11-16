@@ -33,11 +33,10 @@ const DEFAULT_STARTERS = [
   "Show fuel anomalies from today.",
 ];
 
-export default function FleetAiAssistant() {
+export default function FleetAiAssistant({ open, onOpenChange }: { open: boolean; onOpenChange: (value: boolean) => void }) {
   const { account, scope } = useWorkspace();
-  const [open, setOpen] = useState(false);
   const identity = JSON.stringify([account.id, [...account.roles].sort(), account.moduleAccess, scope === null ? null : [...scope].sort()]);
-  return <Conversation key={identity} storageKey={`st-ai-chat:${identity}`} open={open} setOpen={setOpen} />;
+  return <Conversation key={identity} storageKey={`st-ai-chat:${identity}`} open={open} setOpen={onOpenChange} />;
 }
 
 function Conversation({ storageKey, open, setOpen }: { storageKey: string; open: boolean; setOpen: (value: boolean) => void }) {
@@ -361,7 +360,7 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
                       key={starter}
                       type="button"
                       onClick={() => ask(starter)}
-                      className="rounded-md border border-[var(--st-line)] bg-[#f8fbfb] px-3 py-2 text-left text-[11px] font-semibold text-[var(--st-ink)] hover:border-[#1a7a75]"
+                      className="st-ai-starter rounded-md border border-[var(--st-line)] bg-[var(--st-soft)] px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--st-ink)] hover:border-[var(--st-blue)]"
                     >
                       {starter}
                     </button>

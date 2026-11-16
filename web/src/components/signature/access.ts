@@ -43,3 +43,8 @@ export function canOpenPage(
   const area = pageModule(page);
   return area === null || canReadModule(account, area);
 }
+
+export function canReadFleetInsights(account: WorkspaceAccount | null) {
+  return Boolean(account?.roles.some((role) => ["SUPER_ADMIN", "ADMIN", "TENANT_ADMIN", "FLEET_MANAGER"].includes(role)))
+    && canReadModule(account, "control");
+}

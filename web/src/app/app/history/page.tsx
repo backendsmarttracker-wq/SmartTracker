@@ -388,7 +388,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           </div>
         )}
         {!!points.length && (
-          <section className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[820px] overflow-hidden rounded-md border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[0_20px_55px_rgba(15,23,42,0.25)] backdrop-blur-md">
+          <section aria-label="Replay controls" className="st-replay-controls absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[820px] overflow-hidden rounded-md border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[0_20px_55px_rgba(15,23,42,0.25)] backdrop-blur-md">
             <div className="flex items-center justify-between border-b border-[var(--st-line)] px-4 py-2 text-[10px] font-bold uppercase text-[var(--st-muted)]">
               <span className="flex items-center gap-2">
                 <span
@@ -407,7 +407,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                 type="button"
                 aria-label={playing ? "Pause playback" : "Play history"}
                 onClick={() => setPlaying((value) => !value)}
-                className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#f24464] text-xl text-white shadow-lg"
+                className="st-replay-control is-primary is-large"
               >
                 {playing ? <FiPause /> : <FiPlay className="ml-1" />}
               </button>
@@ -419,7 +419,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                   setCursor(0);
                   setPlaying(false);
                 }}
-                className="playback-icon"
+                className="st-replay-control"
               >
                 <FiSkipBack />
               </button>
@@ -432,16 +432,17 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                   setCursor(Number(event.target.value));
                   setPlaying(false);
                 }}
-                className="h-2 min-w-0 flex-1 cursor-pointer accent-[#f24464]"
+                className="st-replay-position h-2 min-w-0 flex-1 cursor-pointer"
                 aria-label="Playback position"
               />
               <button
                 type="button"
                 title="Playback speed"
+                aria-label="Playback speed"
                 onClick={() =>
                   setSpeed((value) => (value === 4 ? 0.5 : value * 2))
                 }
-                className="grid h-10 min-w-10 place-items-center rounded-full bg-[#f24464] px-2 text-xs font-extrabold text-white"
+                className="st-replay-control"
               >
                 {speed}x
               </button>
@@ -452,7 +453,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                   setCursor(0);
                   setPlaying(true);
                 }}
-                className="playback-icon bg-[#f24464] text-white"
+                className="st-replay-control"
               >
                 <FiRotateCcw />
               </button>

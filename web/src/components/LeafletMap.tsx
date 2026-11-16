@@ -48,7 +48,8 @@ export default function LeafletMap({
         if (disposed || !container.current) return;
         library.current = L;
         const options = initial.current;
-        map.current = L.map(container.current, { zoomControl: false }).setView(
+        // CSS zoom completion timers can outlive a route. Pan/fly animations remain stoppable.
+        map.current = L.map(container.current, { zoomControl: false, zoomAnimation: false }).setView(
           [options.center[1], options.center[0]],
           options.zoom,
         );
@@ -56,7 +57,7 @@ export default function LeafletMap({
         map.current.on("click", (event) =>
           mapClick.current?.([event.latlng.lng, event.latlng.lat]),
         );
-        observer = new ResizeObserver(() => map.current?.invalidateSize());
+        observer = new ResizeObserver(() => { if (!disposed) map.current?.invalidateSize({ animate: false }); });
         observer.observe(container.current);
         setReady(true);
       })
@@ -67,8 +68,13 @@ export default function LeafletMap({
     return () => {
       disposed = true;
       observer?.disconnect();
+      map.current?.stop();
       map.current?.remove();
       map.current = null;
+      library.current = null;
+      tiles.current = [];
+      routeLayer.current = null;
+      progressLayer.current = null;
       entries.clear();
     };
   }, []);

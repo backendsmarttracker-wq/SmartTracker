@@ -456,3 +456,25 @@
     height: 30px;
   }
 }
+.st-workspace .st-replay-control {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--st-line);
+  border-radius: 50%;
+  color: var(--st-ink);
+  background: var(--st-surface);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.st-workspace .st-replay-control:hover { background: var(--st-blue-soft); }
+.st-workspace .st-replay-control.is-primary {
+  color: #fff;
+  background: var(--st-button);
+  border-color: var(--st-button);
+}
+.st-workspace .st-replay-control.is-primary:hover { filter: brightness(.92); }
+.st-workspace .st-replay-control.is-large { width: 48px; height: 48px; font-size: 20px; }
+.st-replay-position { accent-color: var(--st-blue); }

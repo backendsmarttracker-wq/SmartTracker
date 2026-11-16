@@ -69,6 +69,7 @@ export default function WorkspaceShell({
     [tenants, setTenants] = useState<Tenant[]>([]),
     [scope, setScope] = useState<string[] | null>(null),
     [palette, setPalette] = useState(false),
+    [assistantOpen, setAssistantOpen] = useState(false),
     [query, setQuery] = useState(""),
     [searchRows, setSearchRows] = useState<DataRow[]>([]),
     [searchError, setSearchError] = useState("");
@@ -420,9 +421,7 @@ export default function WorkspaceShell({
             {!admin && canReadModule(account, "control") && (
               <button
                 className="st-button st-ai-trigger"
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent("fleet-ai:ask"))
-                }
+                onClick={() => setAssistantOpen(true)}
                 aria-label="Open AI Assistant"
               >
                 <LuSparkles />
@@ -735,7 +734,7 @@ export default function WorkspaceShell({
           )}
         </main>
         {account && !admin && canReadModule(account, "control") && (
-          <FleetAiAssistant />
+          <FleetAiAssistant open={assistantOpen} onOpenChange={setAssistantOpen} />
         )}
         {palette && (
           <div
