@@ -1,0 +1,11 @@
+[Unit]
+Description=Re-assert the Smart Tracker firewall at boot and hourly
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Persistent=true
+Unit=smarttracker-firewall-guard.service
+
+[Install]
+WantedBy=timers.target
