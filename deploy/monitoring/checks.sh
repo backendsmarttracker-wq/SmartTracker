@@ -7,7 +7,7 @@ set -Euo pipefail
 DEPLOY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib.sh
 . "$DEPLOY_DIR/lib.sh"
-ST_TAG=smarttracker-checks
+export ST_TAG=smarttracker-checks
 STATE=${CHECK_STATE_DIR:-/var/lib/smarttracker/checks}
 DISK_PCT=${DISK_ALERT_PERCENT:-80}
 CERT_DAYS=${CERT_ALERT_DAYS:-21}

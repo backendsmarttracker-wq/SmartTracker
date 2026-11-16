@@ -1,0 +1,4 @@
+# Reviewed false positives only. Each entry is one exact historical finding (commit:file:rule:line).
+# fa83958 deploy/REMAINING.md:28 is prose in the owner-input list that the generic key rule misread;
+# no credential is present and the sentence was reworded in the following commit.
+fa8395836e3466ded14e01ae20b9565b0f8090cb:deploy/REMAINING.md:generic-api-key:28

@@ -40,8 +40,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import base64, os, secrets
+          value = base64.b64encode(secrets.token_bytes(32)).decode()
+          print('::add-mask::' + value)
           with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write('TRACKPRO_TEST_JWT_SECRET=' + base64.b64encode(secrets.token_bytes(32)).decode() + '\n')
+              output.write('TRACKPRO_TEST_JWT_SECRET=' + value + '\n')
           PY
       - name: Full isolated regression and PostgreSQL migration checks
         env:

@@ -44,10 +44,13 @@ jobs:
           for i in $(seq 1 60); do docker exec pg pg_isready -U postgres && break; sleep 2; done
       - name: Generate ephemeral credentials
         run: |
-          python3 - <<'EOF' >> "$GITHUB_ENV"
-          import base64, secrets
-          for name in ['MIGRATOR_PASSWORD','APP_PASSWORD','OWNER_PASSWORD','REDIS_PASSWORD']: print(f"{name}={secrets.token_urlsafe(24)}")
-          print('TRACKPRO_JWT_SECRET='+base64.b64encode(secrets.token_bytes(32)).decode())
+          python3 - <<'EOF'
+          import base64, os, secrets
+          values = {name: secrets.token_urlsafe(24) for name in ['MIGRATOR_PASSWORD','APP_PASSWORD','OWNER_PASSWORD','REDIS_PASSWORD']}
+          values['TRACKPRO_JWT_SECRET'] = base64.b64encode(secrets.token_bytes(32)).decode()
+          for value in values.values(): print(f'::add-mask::{value}')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              for name, value in values.items(): env.write(f'{name}={value}' + chr(10))
           EOF
       - name: Start Redis with authentication
         run: docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine redis-server --requirepass "$REDIS_PASSWORD"
@@ -59,7 +62,7 @@ jobs:
           docker exec pg psql -U postgres -d postgres -c "ALTER ROLE smarttracker_migrator PASSWORD '$MIGRATOR_PASSWORD'" -c "ALTER ROLE smarttracker_app PASSWORD '$APP_PASSWORD'"
           docker exec pg psql -U postgres -d smarttracker -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
       - name: Build the API artifact
-        run: cd backend && ./mvnw -B -q -DskipTests package
+        run: cd backend && bash mvnw -B -q -DskipTests package
       - name: Migrate with the migration command and apply grants
         env:
           TRACKPRO_DB_URL: jdbc:postgresql://127.0.0.1:5432/smarttracker

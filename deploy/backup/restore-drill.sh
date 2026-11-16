@@ -9,7 +9,7 @@ umask 077
 DEPLOY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib.sh
 . "$DEPLOY_DIR/lib.sh"
-ST_TAG=smarttracker-restore-drill
+export ST_TAG=smarttracker-restore-drill
 BACKUP_DIR=${BACKUP_DIR:-$(st_env BACKUP_DIR)}
 BACKUP_DIR=${BACKUP_DIR:-/var/backups/smarttracker}
 SCRATCH="drill_smarttracker_$(date -u +%Y%m%d%H%M%S)_$RANDOM"

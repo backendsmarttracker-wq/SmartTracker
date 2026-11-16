@@ -25,8 +25,8 @@ CI deploy-config job, and retirement of the legacy server-build path.
 
 ## Owner inputs still required
 
-Host, named sudo account and key, SSH port and admin CIDRs, domain and DNS, fresh secrets, S3-compatible
-bucket, alert destination, approved telemetry retention period, installed device models (gateway
+Host, named sudo account and key, SSH port and admin CIDRs, domain and DNS, newly generated service
+credentials, an S3-compatible bucket, alert destination, approved telemetry retention period, installed device models (gateway
 allow-list and ports), hosted AI provider with a spend cap.
 
 ## Coordination notes

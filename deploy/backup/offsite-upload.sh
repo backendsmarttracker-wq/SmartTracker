@@ -9,7 +9,7 @@ umask 077
 DEPLOY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib.sh
 . "$DEPLOY_DIR/lib.sh"
-ST_TAG=smarttracker-offsite
+export ST_TAG=smarttracker-offsite
 BACKUP_DIR=${BACKUP_DIR:-$(st_env BACKUP_DIR)}
 BACKUP_DIR=${BACKUP_DIR:-/var/backups/smarttracker}
 WAL_DIR=${WAL_ARCHIVE_DIR:-$(st_env WAL_ARCHIVE_DIR)}

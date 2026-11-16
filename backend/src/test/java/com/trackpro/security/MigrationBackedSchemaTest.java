@@ -86,7 +86,7 @@ class MigrationBackedSchemaTest {
         jdbc.update("INSERT INTO devices(id,imei,name,organisation_id,data_visible_from) VALUES(?,?,?,?,(now() AT TIME ZONE 'UTC'))",device,"mx-"+device.toString().substring(0,12),"Boundary fixture",account);
         jdbc.update("INSERT INTO mettax_commands(id,device_id,command,message_id,sequence,status,created_at,updated_at) VALUES(?,?,'relay',1,1,'SENT',now() - INTERVAL '1 hour',now())",before,device);
         jdbc.update("INSERT INTO mettax_commands(id,device_id,command,message_id,sequence,status,created_at,updated_at) VALUES(?,?,'relay',1,2,'SENT',now() + INTERVAL '1 minute',now())",after,device);
-        var visible=jdbc.queryForList("SELECT id FROM mettax_commands WHERE device_id=? AND "+com.trackpro.security.DeviceDataBoundary.COMMAND,UUID.class,device);
+        var visible=jdbc.queryForList("SELECT id FROM mettax_commands WHERE device_id=? AND "+com.trackpro.security.DeviceDataBoundary.COMMAND.replace("=device_id","=mettax_commands.device_id").replace("OR created_at>=","OR mettax_commands.created_at>="),UUID.class,device);
         assertEquals(java.util.List.of(after),visible);
     }
     @Test void v53FuelIdentityIsUniquePerDeviceAndV54QueueRejectsUnknownStates(){
