@@ -18,8 +18,17 @@ import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @org.hibernate.annotations.DynamicUpdate
+@jakarta.persistence.EntityListeners(com.trackpro.sms.DeviceSimChangeListener.class)
 @Table(name = "devices")
 public class DeviceEntity {
+    /** SIM number as last loaded or flushed; used to retire SMS correlations when the SIM changes. Not persisted. */
+    @jakarta.persistence.Transient
+    private String persistedSimNumber;
+    @jakarta.persistence.PostLoad
+    @jakarta.persistence.PostPersist
+    void rememberPersistedSimNumber() { persistedSimNumber = simNumber; }
+    public String getPersistedSimNumber() { return persistedSimNumber; }
+    public void markSimNumberPersisted() { persistedSimNumber = simNumber; }
     @Id
     @UuidGenerator
     private UUID id;

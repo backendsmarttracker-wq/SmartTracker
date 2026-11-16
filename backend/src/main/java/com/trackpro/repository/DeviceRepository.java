@@ -53,6 +53,15 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     Page<DeviceEntity> findByOrganisationId(UUID organisationId, Pageable pageable);
     List<DeviceEntity> findByStatusNot(String status);
     long countByStatus(String status);
+    /** Conditional claim: exactly one scheduler instance wins a timed-out PENDING attempt; the new attempt time keeps it out of the next sweep while in flight. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("UPDATE DeviceEntity d SET d.activationAttempts=d.activationAttempts+1,d.activationAttemptedAt=:now WHERE d.id=:id AND d.activationStatus='PENDING' AND d.activationAttempts=:attempts AND d.activationAttemptedAt<:cutoff")
+    int claimActivationRetry(@Param("id") UUID id,@Param("attempts") int attempts,@Param("cutoff") Instant cutoff,@Param("now") Instant now);
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("UPDATE DeviceEntity d SET d.activationStatus='UNREACHABLE' WHERE d.id=:id AND d.activationStatus='PENDING' AND d.activationAttempts=:attempts AND d.activationAttemptedAt<:cutoff")
+    int markActivationUnreachable(@Param("id") UUID id,@Param("attempts") int attempts,@Param("cutoff") Instant cutoff);
     List<DeviceEntity> findByActivationStatusAndActivationAttemptedAtBefore(String activationStatus, Instant before,Pageable pageable);
     Optional<DeviceEntity> findBySimNumber(String simNumber);
     List<DeviceEntity> findByDeviceTypeIgnoreCase(String deviceType);

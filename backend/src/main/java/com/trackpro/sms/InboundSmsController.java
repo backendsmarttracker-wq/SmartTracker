@@ -119,12 +119,16 @@ public class InboundSmsController {
             imei = redis.opsForValue().get(REDIS_PREFIX + from);
         }
 
-        auditService.recordInbound(payload, imei);
-
-        if (imei != null) {
-            activationService.handleActivationReply(imei, text);
-        } else {
-            log.info("Inbound SMS from {} is not an activation reply (no pending IMEI in cache)", from);
+        boolean accepted = false;
+        try {
+            if (imei != null) {
+                accepted = activationService.handleActivationReply(imei, from, text);
+            } else {
+                log.info("Inbound SMS is not an activation reply (no pending correlation)");
+            }
+        } finally {
+            // Only a reply accepted from the device's current SIM is attributed to that device's history.
+            auditService.recordInbound(payload, accepted ? imei : null);
         }
 
         return ResponseEntity.ok().build();
@@ -148,6 +152,8 @@ public class InboundSmsController {
 
         device.setActivationStatus(DeviceActivationStatus.PENDING.name());
         device.setActivationAttempts(0);
+        // The timeout window starts now; a stale attempt time would make the scheduler re-dispatch immediately.
+        device.setActivationAttemptedAt(java.time.Instant.now());
         deviceRepository.save(device);
 
         com.trackpro.service.CommittedEffects.run(()->activationService.initiateCheck(device));

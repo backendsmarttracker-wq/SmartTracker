@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeviceActivationService {
 
     private static final Logger log = LoggerFactory.getLogger(DeviceActivationService.class);
-    private static final String REDIS_PREFIX = "device:activation:pending:";
+    /** Redis correlation key prefix: normalised SIM number to the IMEI with an activation check in flight. */
+    public static final String REDIS_PREFIX = "device:activation:pending:";
 
     private final SmsService smsService;
     private final DeviceRepository deviceRepository;
@@ -92,10 +93,44 @@ public class DeviceActivationService {
         }
     }
 
+    /** Removes a pending reply correlation after commit, e.g. when the SIM changes or the device changes account. */
+    public void forgetPending(String simNumber) {
+        if (simNumber == null || simNumber.isBlank()) return;
+        com.trackpro.service.CommittedEffects.run(() -> forgetPendingNow(simNumber));
+    }
+
+    /** Immediate variant for callers already running after commit (synchronizations cannot be registered there). */
+    public void forgetPendingNow(String simNumber) {
+        if (simNumber == null || simNumber.isBlank()) return;
+        redis.delete(REDIS_PREFIX + phoneNumberNormalizer.normalise(simNumber));
+    }
+
+    /**
+     * Applies a reply only when it comes from the device's current SIM while its activation check is PENDING.
+     * Anything else is ignored (and its stale correlation removed) so a recycled SIM or transferred device cannot
+     * change another account's activation state.
+     *
+     * @return true when the reply was accepted for this device
+     */
     @Transactional
-    public void handleActivationReply(String imei, String rawReplyText) {
-        DeviceEntity device = deviceRepository.findActivationDevice(imei)
-                .orElseThrow(() -> new IllegalArgumentException("Device not found: " + imei));
+    public boolean handleActivationReply(String imei, String sender, String rawReplyText) {
+        DeviceEntity device = deviceRepository.findActivationDevice(imei).orElse(null);
+        if (device == null) {
+            log.warn("Ignoring activation reply: correlated device is no longer registered");
+            forgetPending(sender);
+            return false;
+        }
+        if (!DeviceActivationStatus.PENDING.name().equals(device.getActivationStatus())) {
+            log.warn("Ignoring activation reply for device {}: activation is {}, not PENDING", device.getId(), device.getActivationStatus());
+            forgetPending(sender);
+            return false;
+        }
+        String current = device.getSimNumber() == null || device.getSimNumber().isBlank() ? null : phoneNumberNormalizer.normalise(device.getSimNumber());
+        if (sender == null || current == null || !current.equals(phoneNumberNormalizer.normalise(sender))) {
+            log.warn("Ignoring activation reply for device {}: sender is not the device's current SIM", device.getId());
+            forgetPending(sender);
+            return false;
+        }
 
         DeviceStatusReply reply = parser.parse(rawReplyText, device.getManufacturer());
 
@@ -122,10 +157,8 @@ public class DeviceActivationService {
             log.warn("Device IMEI {} MISCONFIGURED — gpsOk={} signalOk={}", imei, gpsOk, signalOk);
         }
 
-        // Clear Redis pending key
-        if (device.getSimNumber() != null) {
-            com.trackpro.service.CommittedEffects.run(()->redis.delete(REDIS_PREFIX + phoneNumberNormalizer.normalise(device.getSimNumber())));
-        }
+        forgetPending(device.getSimNumber());
+        return true;
     }
 
     private void broadcastActivation(String imei, String status, DeviceStatusReply reply) {
