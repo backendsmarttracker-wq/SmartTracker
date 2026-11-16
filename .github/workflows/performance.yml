@@ -88,6 +88,8 @@ jobs:
           TRACKPRO_JWT_KEY_ID=ci-performance
           TRACKPRO_ALLOWED_ORIGINS=https://perf.example.test
           TRACKPRO_TCP_ENABLED=true
+          TRACKPRO_UPLOADS_PATH=$RUNNER_TEMP/uploads
+          TRACKPRO_METTAX_UPLOAD_DIRECTORY=$RUNNER_TEMP/uploads/mettax
           TRACKPRO_MQTT_ENABLED=false
           TRACKPRO_METTAX_ENABLED=false
           TRACKPRO_DASHCAM_STREAMING_ENABLED=false
