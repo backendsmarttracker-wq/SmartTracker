@@ -184,6 +184,21 @@ jobs:
           grep " $archive$" checksums.txt | sha256sum --check
           tar -xzf "$archive"
           "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "smarttracker-$COMPONENT:${{ github.sha }}"
+      - name: Smoke-test the unprivileged standalone web image
+        if: matrix.component == 'web'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="smarttracker-web:${{ github.sha }}"
+          test "$(docker inspect --format '{{.Config.User}}' "$image")" = '65532:65532'
+          container=$(docker run --detach --rm --publish 127.0.0.1:3300:3000 --env TRACKPRO_API_BASE_URL=http://127.0.0.1:8097 "$image")
+          trap 'docker stop "$container" >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3300/login --output /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo 'Standalone login route did not become available.' >&2
+          exit 1
       - name: Publish immutable image after acceptance and scan
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
