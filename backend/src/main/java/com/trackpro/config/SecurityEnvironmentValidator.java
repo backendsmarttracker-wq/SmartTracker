@@ -17,6 +17,7 @@ public final class SecurityEnvironmentValidator implements EnvironmentPostProces
         boolean prod=profiles.contains("prod"),preview=profiles.contains("local-preview");
         if(prod&&(preview||profiles.contains("dev")||profiles.contains("test")))
             throw new IllegalStateException("prod cannot be combined with local-preview, dev or test");
+        if(profiles.contains(com.trackpro.bootstrap.MigrationCommand.PROFILE)){validateMigrationOnly(env,prod);return;}
         if(preview){
             if(!get(env,"spring.datasource.url").startsWith("jdbc:h2:")||!get(env,"server.address").equals("127.0.0.1"))
                 throw new IllegalStateException("local-preview requires H2 and a loopback server.address");
@@ -43,8 +44,11 @@ public final class SecurityEnvironmentValidator implements EnvironmentPostProces
         required(env,"spring.datasource.url","TRACKPRO_DB_URL");
         required(env,"spring.datasource.username","TRACKPRO_DB_USER");
         required(env,"spring.datasource.password","TRACKPRO_DB_PASSWORD");
-        required(env,"spring.flyway.user","TRACKPRO_DB_MIGRATION_USER");
-        required(env,"spring.flyway.password","TRACKPRO_DB_MIGRATION_PASSWORD");
+        // The API needs migration credentials only when it is explicitly allowed to migrate at startup.
+        if(enabled(env,"spring.flyway.enabled")){
+            required(env,"spring.flyway.user","TRACKPRO_DB_MIGRATION_USER");
+            required(env,"spring.flyway.password","TRACKPRO_DB_MIGRATION_PASSWORD");
+        }
         if(get(env,"spring.datasource.username").equalsIgnoreCase("postgres")||get(env,"spring.datasource.username").equalsIgnoreCase(get(env,"spring.flyway.user")))
             throw new IllegalStateException("TRACKPRO_DB_USER must be a separate non-superuser application role");
         required(env,"spring.data.redis.password","TRACKPRO_REDIS_PASSWORD");
@@ -68,6 +72,17 @@ public final class SecurityEnvironmentValidator implements EnvironmentPostProces
         if(enabled(env,"trackpro.crm.email.enabled")){
             required(env,"trackpro.crm.email.api-key","RESEND_API_KEY");
             required(env,"trackpro.crm.email.webhook-secret","RESEND_WEBHOOK_SECRET");
+        }
+    }
+    /** migrate command: only the database URL and the migration identity; no JWT, broker or provider secrets. */
+    private static void validateMigrationOnly(ConfigurableEnvironment env,boolean prod){
+        if(!get(env,"spring.flyway.url").isEmpty())required(env,"spring.flyway.url","TRACKPRO_DB_URL");
+        else required(env,"spring.datasource.url","TRACKPRO_DB_URL");
+        required(env,"spring.flyway.user","TRACKPRO_DB_MIGRATION_USER");
+        if(prod){
+            required(env,"spring.flyway.password","TRACKPRO_DB_MIGRATION_PASSWORD");
+            if(get(env,"spring.flyway.user").equalsIgnoreCase("postgres"))
+                throw new IllegalStateException("TRACKPRO_DB_MIGRATION_USER must be the dedicated migration role, not the superuser");
         }
     }
     private static boolean enabled(ConfigurableEnvironment env,String name){return "true".equalsIgnoreCase(get(env,name));}
