@@ -190,6 +190,9 @@ services:
       TRACKPRO_TRACCAR_URL: http://traccar:8082
       TRACKPRO_TRACCAR_USER: ${TRACKPRO_TRACCAR_USER:-}
       TRACKPRO_TRACCAR_PASSWORD: ${TRACKPRO_TRACCAR_PASSWORD:-}
+      # Spring relaxed-binding names for trackpro.geocode.mapbox-token / trackpro.security.control-reauth.required
+      TRACKPRO_GEOCODE_MAPBOXTOKEN: ${TRACKPRO_GEOCODE_MAPBOX_TOKEN:-}
+      TRACKPRO_SECURITY_CONTROLREAUTH_REQUIRED: ${TRACKPRO_SECURITY_CONTROL_REAUTH_REQUIRED:-true}
       RESEND_ENABLED: ${RESEND_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
@@ -328,7 +331,7 @@ services:
     tmpfs:
       - /etc/nginx/conf.d:size=1m
       - /var/cache/nginx:size=32m
-      - /var/run:size=1m
+      - /run:size=1m
       - /tmp:size=16m
     ports:
       - "80:80"

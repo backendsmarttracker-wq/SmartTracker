@@ -1,0 +1,8 @@
+# Host-specific additions. Copy to /etc/smarttracker/compose.override.yml; deploy.sh includes it when present.
+# Example: an installed device model served by the gateway on an extra port. Also add the protocol to
+# protocols.enable and <protocol>.port in backend/traccar/traccar.xml, and the port to
+# TRACCAR_EXTRA_PORTS so firewall-guard opens it. See RUNBOOKS.md "Adding a device model".
+services:
+  traccar:
+    ports:
+      - "5001:5001"
