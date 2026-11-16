@@ -20,7 +20,8 @@ public class DashboardSnapshotService {
             AND (lower(coalesce(device_type,''))<>'dashcam' OR gateway_device_id IS NULL))
         """;
     public record Motion(long moving,long idle,long stopped,long inactive){}
-    public record Fleet(long total,long reporting,long online,long offline,long neverReported,Double averageSpeedKph,Double averageVoltageV,Motion motion){}
+    /** onlineNoGps is the subset of online whose latest report has no usable position fix. */
+    public record Fleet(long total,long reporting,long online,long offline,long neverReported,Double averageSpeedKph,Double averageVoltageV,Motion motion,long onlineNoGps){}
     public record Fuel(long vehicles,Double averagePercent,Double totalLitres,long lowFuel){}
     public record Drivers(long total,long scored){}
     public record Activity(UUID id,UUID deviceId,String message,String type,Instant alertTime,boolean acknowledged){}
@@ -36,6 +37,7 @@ public class DashboardSnapshotService {
           SELECT count(*) AS total,
             coalesce(sum(CASE WHEN t.id IS NOT NULL THEN 1 ELSE 0 END),0) AS reporting,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now THEN 1 ELSE 0 END),0) AS online,
+            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND (t.latitude IS NULL OR t.longitude IS NULL OR coalesce(t.satellites,-1)=0) THEN 1 ELSE 0 END),0) AS online_no_gps,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND t.speed_kph>5 THEN 1 ELSE 0 END),0) AS moving,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND t.ignition=true THEN 1 ELSE 0 END),0) AS idle,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND coalesce(t.ignition,false)=false THEN 1 ELSE 0 END),0) AS stopped,
@@ -45,7 +47,7 @@ public class DashboardSnapshotService {
           """.replace("LICENCE_CONTROL",com.trackpro.licensing.ScopedLicenceSql.permits("v","control")),params);
         long total=n(totals,"total"),reporting=n(totals,"reporting"),online=n(totals,"online");
         var fleet=new Fleet(total,reporting,online,reporting-online,total-reporting,d(totals,"average_speed"),d(totals,"average_voltage"),
-                new Motion(n(totals,"moving"),n(totals,"idle"),n(totals,"stopped"),total-online));
+                new Motion(n(totals,"moving"),n(totals,"idle"),n(totals,"stopped"),total-online),n(totals,"online_no_gps"));
         Fuel fuel=null;
         if(permissions.permits("/api/v1/fuel","GET")){
             var f=jdbc.queryForMap(base+"""

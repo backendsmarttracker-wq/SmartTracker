@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc(print=MockMvcPrint.NONE) @ActiveProfiles("test")
 class AccountHierarchyIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean AuthAbuseGuard abuse;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.trackpro.security.ControlReauthTokens reauth;
     @Autowired MockMvc http;@Autowired ObjectMapper mapper;@Autowired OrganisationRepository accounts;@Autowired UserRepository users;@Autowired RoleRepository roles;@Autowired DeviceRepository devices;@Autowired FleetRecordRepository records;@Autowired JwtService jwt;@Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
     @Autowired RealtimeFleetAccess realtime;@Autowired TripRepository trips;
     @Autowired FuelReadingRepository fuelReadings;@Autowired DashcamEventRepository cameraEvents;
@@ -122,7 +123,9 @@ class AccountHierarchyIntegrationTest {
             int written=http.perform(put("/api/v1/devices/"+ids.get(0)).header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("name",marker)))).andReturn().getResponse().getStatus();
             boolean writer=Set.of(RoleName.SUPER_ADMIN,RoleName.TENANT_ADMIN,RoleName.ADMIN,RoleName.FLEET_MANAGER).contains(role);
             assertEquals(writer?200:403,written,role.name());
-            int foreignCommand=http.perform(post("/api/v1/devices/"+ids.get(2)+"/immobilise").header("Authorization",auth).header("Idempotency-Key",UUID.randomUUID())).andReturn().getResponse().getStatus();
+            // Password confirmation is satisfied here so the scope/licence boundary itself is what is asserted.
+            org.mockito.Mockito.when(reauth.consume(org.mockito.ArgumentMatchers.eq("confirmed"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(ids.get(2)),org.mockito.ArgumentMatchers.eq("IMMOBILISE"),org.mockito.ArgumentMatchers.any())).thenReturn(true);
+            int foreignCommand=http.perform(post("/api/v1/devices/"+ids.get(2)+"/immobilise").header("Authorization",auth).header("Idempotency-Key",UUID.randomUUID()).header("X-Reauth-Token","confirmed")).andReturn().getResponse().getStatus();
             assertTrue(foreignCommand==403||foreignCommand==404,role+" must not command an unlicensed or foreign fixture");
         }
     }

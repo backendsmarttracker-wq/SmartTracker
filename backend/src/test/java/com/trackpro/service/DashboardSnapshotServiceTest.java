@@ -29,7 +29,7 @@ class DashboardSnapshotServiceTest {
         jdbc.execute("CREATE TABLE licence_slots(id UUID PRIMARY KEY,pack_id UUID,device_id UUID,expires_at TIMESTAMP)");
         for(var account:List.of(own,foreign))jdbc.update("INSERT INTO organisations VALUES(?,NULL,'active')",account);
 
-        jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,speed_kph DOUBLE,voltage_mv INT,ignition BOOLEAN,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+        jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,speed_kph DOUBLE,voltage_mv INT,ignition BOOLEAN,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,latitude DOUBLE DEFAULT 6.5,longitude DOUBLE DEFAULT 3.4,satellites INT DEFAULT 8)");
         jdbc.execute("CREATE TABLE fuel_readings(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,fuel_level_pct DOUBLE,fuel_liters DOUBLE,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE users(id UUID PRIMARY KEY,organisation_id UUID,enabled BOOLEAN,score_total DOUBLE,total_trips_scored INT)");
         jdbc.execute("CREATE TABLE roles(id UUID PRIMARY KEY,name VARCHAR(32))");jdbc.execute("CREATE TABLE user_roles(user_id UUID,role_id UUID)");
@@ -57,6 +57,11 @@ class DashboardSnapshotServiceTest {
         var result=service.snapshot(null);
         assertEquals(3,result.fleet().total());assertEquals(1,result.fleet().motion().moving());assertEquals(1,result.fleet().motion().stopped());
         assertEquals(1,result.fleet().motion().inactive());assertEquals(15d,result.fleet().averageSpeedKph());
+        assertEquals(2,result.fleet().online());assertEquals(0,result.fleet().onlineNoGps());
+        jdbc.update("UPDATE telemetry_events SET satellites=0 WHERE device_id=?",stopped);
+        assertEquals(1,service.snapshot(null).fleet().onlineNoGps(),"fresh report without a fix counts as online without GPS");
+        jdbc.update("UPDATE telemetry_events SET satellites=0 WHERE device_id=?",other);
+        assertEquals(1,service.snapshot(null).fleet().onlineNoGps(),"foreign vehicles never count");
         assertEquals(25d,result.fuel().totalLitres());assertEquals(1,result.fuel().lowFuel());assertEquals(1L,result.cameras());
         assertEquals(0,result.openAlerts());assertTrue(result.recentActivity().isEmpty());
     }

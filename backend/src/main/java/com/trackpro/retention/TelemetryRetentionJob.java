@@ -29,7 +29,7 @@ public class TelemetryRetentionJob {
             DELETE FROM telemetry_events WHERE id IN (
                 SELECT t.id FROM telemetry_events t
                 WHERE t.event_time < ?
-                  AND t.alert_status NOT IN ('PENDING','RETRY')
+                  AND NOT EXISTS (SELECT 1 FROM telemetry_alert_jobs j WHERE j.event_id=t.id)
                   AND EXISTS (SELECT 1 FROM telemetry_events n WHERE n.device_id=t.device_id AND n.event_time>t.event_time)
                 LIMIT ? FOR UPDATE SKIP LOCKED)
             """;

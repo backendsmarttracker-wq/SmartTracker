@@ -27,11 +27,22 @@ spring:
       port: ${TRACKPRO_REDIS_PORT:6379}
 
 trackpro:
+  geocode:
+    # Server-side reverse geocoding; blank token disables the provider (endpoint returns 204).
+    mapbox-token: ${TRACKPRO_GEOCODE_MAPBOX_TOKEN:}
+    requests-per-second: ${TRACKPRO_GEOCODE_REQUESTS_PER_SECOND:5}
+    burst: ${TRACKPRO_GEOCODE_BURST:10}
+    connect-timeout: PT2S
+    read-timeout: PT3S
+    cache-ttl: P30D
   bootstrap:
     admin:
       enabled: false
       display-name: ${TRACKPRO_BOOTSTRAP_ADMIN_DISPLAY_NAME:Admin}
   security:
+    control-reauth:
+      # Immobilise/mobilise require X-Reauth-Token from POST /api/v1/auth/reauth.
+      required: ${TRACKPRO_CONTROL_REAUTH_REQUIRED:true}
     jwt:
       key-id: ${TRACKPRO_JWT_KEY_ID:current}
       issuer: ${TRACKPRO_JWT_ISSUER:trackpro}
