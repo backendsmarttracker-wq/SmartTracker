@@ -78,7 +78,7 @@ public class DashboardSnapshotService {
                   WHERE LICENCE_FUEL_SENSOR AND LICENCE_FUEL_VEHICLE
                 UNION ALL
                 SELECT v.id,v.id,v.data_visible_from,v.tank_capacity_liters FROM vehicles v
-                WHERE LICENCE_FUEL_VEHICLE AND NOT EXISTS(SELECT 1 FROM scoped s WHERE s.gateway_device_id=v.id AND lower(s.device_type)='fuel sensor')
+                WHERE LICENCE_FUEL_VEHICLE AND v.id NOT IN (SELECT s.gateway_device_id FROM scoped s WHERE lower(s.device_type)='fuel sensor' AND s.gateway_device_id IS NOT NULL)
               ), source_readings(vehicle_id,sensor_id,tank_capacity_liters,id,fuel_level_pct,fuel_liters) AS (
                 SELECT s.vehicle_id,s.sensor_id,s.tank_capacity_liters,f.id,f.fuel_level_pct,f.fuel_liters
                 FROM fuel_sources s LEFT JOIN fuel_readings f ON f.id=(SELECT r.id FROM fuel_readings r

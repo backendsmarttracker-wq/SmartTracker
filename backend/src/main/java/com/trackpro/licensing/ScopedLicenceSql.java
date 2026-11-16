@@ -13,7 +13,10 @@ public final class ScopedLicenceSql {
         SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM licence_ancestry a
           JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
       ), entitlements(id,plan) AS (
-        SELECT DISTINCT d.id,p.plan FROM scoped d JOIN licence_slots s ON (s.device_id=d.id OR s.device_id=d.gateway_device_id)
+        -- A device is licensed by its own slot or its gateway's; equi-joins keep this hashable (an OR join compared every pair).
+        SELECT DISTINCT d.id,p.plan FROM scoped d
+        JOIN (SELECT id AS owner_id,id AS slot_device FROM scoped UNION ALL SELECT id,gateway_device_id FROM scoped WHERE gateway_device_id IS NOT NULL) slot_owner ON slot_owner.owner_id=d.id
+        JOIN licence_slots s ON s.device_id=slot_owner.slot_device
         JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN ('active','trial')
         WHERE p.organisation_id=d.organisation_id AND p.revoked=false AND ACCESS_UNTIL>:licenceNow
           AND NOT EXISTS(SELECT 1 FROM licence_ancestry a WHERE a.device_id=d.id AND

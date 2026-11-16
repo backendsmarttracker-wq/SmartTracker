@@ -27,7 +27,9 @@ public class DeviceLicenceGate {
             UNION ALL
             SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM ancestry a JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
           )
-          SELECT DISTINCT d.id FROM devices d JOIN licence_slots s ON (s.device_id=d.id OR s.device_id=d.gateway_device_id)
+          SELECT DISTINCT d.id FROM devices d
+          JOIN (SELECT id AS owner_id,id AS slot_device FROM devices WHERE id IN (:ids) UNION ALL SELECT id,gateway_device_id FROM devices WHERE id IN (:ids) AND gateway_device_id IS NOT NULL) slot_owner ON slot_owner.owner_id=d.id
+          JOIN licence_slots s ON s.device_id=slot_owner.slot_device
           JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN OPERATIONAL_STATUSES
           WHERE d.id IN (:ids) AND p.organisation_id=d.organisation_id
             AND p.revoked=false AND ACCESS_UNTIL>:now AND p.plan IN (:plans)
