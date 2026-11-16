@@ -68,12 +68,12 @@ public class DeviceController {
     }
 
     @PostMapping("/{id}/immobilise")
-    public java.util.Map<String, Object> immobilise(@PathVariable UUID id,@org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) UUID key) {
-        return deviceControlService.immobilise(id,key==null?UUID.randomUUID():key);
+    public java.util.Map<String, Object> immobilise(@PathVariable UUID id,@org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) String key) {
+        return deviceControlService.immobilise(id,com.trackpro.service.IdempotencyKeys.require(key));
     }
 
     @PostMapping("/{id}/mobilise")
-    public java.util.Map<String, Object> mobilise(@PathVariable UUID id,@org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) UUID key) {
-        return deviceControlService.mobilise(id,key==null?UUID.randomUUID():key);
+    public java.util.Map<String, Object> mobilise(@PathVariable UUID id,@org.springframework.web.bind.annotation.RequestHeader(value="Idempotency-Key",required=false) String key) {
+        return deviceControlService.mobilise(id,com.trackpro.service.IdempotencyKeys.require(key));
     }
 }

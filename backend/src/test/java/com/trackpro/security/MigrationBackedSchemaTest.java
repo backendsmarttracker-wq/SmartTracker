@@ -54,4 +54,22 @@ class MigrationBackedSchemaTest {
         assertNull(jdbc.queryForObject("SELECT authorised_by FROM licence_policies WHERE organisation_id=?",UUID.class,account));
         assertEquals(2,jdbc.queryForObject("SELECT grace_days FROM licence_policies WHERE organisation_id=?",Integer.class,account));
     }
+    @Test void v55LimitsCommandEvidenceAndSupportsConditionalRecovery(){
+        UUID id=UUID.randomUUID(),actor=UUID.randomUUID(),device=UUID.randomUUID();
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO device_command_attempts(id,actor_id,device_id,action,status,created_at,updated_at) VALUES(?,?,?,'IMMOBILISE','REPLAYED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",UUID.randomUUID(),actor,device));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO device_command_attempts(id,actor_id,device_id,action,status,created_at,updated_at) VALUES(?,?,?,'SHUTDOWN','SUBMITTING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",UUID.randomUUID(),actor,device));
+        jdbc.update("INSERT INTO device_command_attempts(id,actor_id,device_id,action,status,created_at,updated_at) VALUES(?,?,?,'CAMERA_RELAY_112','SUBMITTING',CURRENT_TIMESTAMP - INTERVAL '1 hour',CURRENT_TIMESTAMP - INTERVAL '1 hour')",id,actor,device);
+        assertEquals(1,jdbc.update("UPDATE device_command_attempts SET status='UNCONFIRMED' WHERE id=? AND status='SUBMITTING'",id));
+        assertEquals(0,jdbc.update("UPDATE device_command_attempts SET status='UNCONFIRMED' WHERE id=? AND status='SUBMITTING'",id));
+        jdbc.update("UPDATE device_command_attempts SET status='REJECTED' WHERE id=?",id);
+        assertEquals("REJECTED",jdbc.queryForObject("SELECT status FROM device_command_attempts WHERE id=?",String.class,id));
+    }
+    @Test void mettaxCommandBoundaryComparesTimestamptzWithTheUtcTransferBoundary(){
+        var account=account();UUID device=UUID.randomUUID(),before=UUID.randomUUID(),after=UUID.randomUUID();
+        jdbc.update("INSERT INTO devices(id,imei,name,organisation_id,data_visible_from) VALUES(?,?,?,?,(now() AT TIME ZONE 'UTC'))",device,"mx-"+device.toString().substring(0,12),"Boundary fixture",account);
+        jdbc.update("INSERT INTO mettax_commands(id,device_id,command,message_id,sequence,status,created_at,updated_at) VALUES(?,?,'relay',1,1,'SENT',now() - INTERVAL '1 hour',now())",before,device);
+        jdbc.update("INSERT INTO mettax_commands(id,device_id,command,message_id,sequence,status,created_at,updated_at) VALUES(?,?,'relay',1,2,'SENT',now() + INTERVAL '1 minute',now())",after,device);
+        var visible=jdbc.queryForList("SELECT id FROM mettax_commands WHERE device_id=? AND "+com.trackpro.security.DeviceDataBoundary.COMMAND,UUID.class,device);
+        assertEquals(java.util.List.of(after),visible);
+    }
 }

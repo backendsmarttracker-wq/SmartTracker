@@ -38,9 +38,19 @@ public class SmsService {
     /** Safety-sensitive commands cannot be retried after an ambiguous provider failure. */
     public OutboundSmsResult sendOnce(String to,String message,String relatedImei){
         String normalised=normalisePhoneNumber(to);
-        var result=activeProvider.get().send(normalised,message);
-        auditService.recordOutbound(result,message,relatedImei);
+        SmsProvider provider=activeProvider.get();
+        // Correlation evidence is durable before any provider I/O; it is completed (or marked UNCONFIRMED) afterwards.
+        java.util.UUID audit=auditService.beginOutbound(provider.getProviderName(),normalised,message,relatedImei);
+        OutboundSmsResult result;
+        try{result=provider.send(normalised,message);}
+        catch(RuntimeException uncertain){completeQuietly(audit,null);throw uncertain;}
+        completeQuietly(audit,result);
         return result;
+    }
+
+    private void completeQuietly(java.util.UUID audit,OutboundSmsResult result){
+        try{auditService.completeOutbound(audit,result);}
+        catch(RuntimeException unavailable){log.warn("Outbound SMS audit {} could not be completed ({})",audit,unavailable.getClass().getSimpleName());}
     }
 
     public OutboundSmsResult send(String to, String message, String relatedImei) {

@@ -17,7 +17,7 @@ class PostgresSecurityMigrationTest {
         flyway.migrate();assertTrue(flyway.validateWithResult().validationSuccessful);
         try(var connection=DriverManager.getConnection(url,"postgres","");var statement=connection.createStatement()){
             assertEquals(0,flyway.info().pending().length,"Every resolved migration must be applied");
-            var versions=statement.executeQuery("SELECT version FROM flyway_schema_history WHERE success=true ORDER BY installed_rank DESC LIMIT 1");assertTrue(versions.next());assertEquals("52",versions.getString(1));
+            var versions=statement.executeQuery("SELECT version FROM flyway_schema_history WHERE success=true ORDER BY installed_rank DESC LIMIT 1");assertTrue(versions.next());assertEquals("55",versions.getString(1));
             statement.executeUpdate("INSERT INTO security_audit_events(id,event_type,occurred_at,details) VALUES('"+UUID.randomUUID()+"','TEST',CURRENT_TIMESTAMP,'{}')");
             assertThrows(SQLException.class,()->statement.executeUpdate("UPDATE security_audit_events SET details='changed' WHERE event_type='TEST'"));
             assertThrows(SQLException.class,()->statement.executeUpdate("DELETE FROM security_audit_events WHERE event_type='TEST'"));
