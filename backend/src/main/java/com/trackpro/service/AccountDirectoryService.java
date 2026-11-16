@@ -61,6 +61,9 @@ public class AccountDirectoryService {
         if((row.isPlatformDefault()||DefaultTenant.ID.equals(id))&&((request.name()!=null&&!row.getName().equals(request.name()))||(request.status()!=null&&!"Active".equals(request.status()))))throw new BadRequestException("Default fleet account identity and active status are protected");
         if(request.name()!=null){if(request.name().isBlank())throw new BadRequestException("Account name is required");row.setName(request.name().strip());}
         if(request.plan()!=null&&!request.plan().isBlank())row.setPlan(com.trackpro.licensing.LicencePlan.parse(request.plan()).label());
+        // No administrator (root included) may change their own account's status: a self-suspension or churn
+        // would lock out the caller and every descendant; a parent account administrator must make that change.
+        if(request.status()!=null&&!request.status().equals(previousStatus)&&id.equals(scope.ownAccountId()))throw new AccessDeniedException("You cannot change the status of your own account; ask a parent account administrator");
         if(request.status()!=null){if(!STATUSES.contains(request.status()))throw new BadRequestException("Choose a valid account status");row.setStatus(request.status());}
         if(request.vehicleLimit()>0){
             if(!scope.global()&&id.equals(scope.ownAccountId())&&request.vehicleLimit()>row.getVehicleLimit())throw new AccessDeniedException("Your parent account controls this limit");

@@ -54,6 +54,16 @@ class AccountDirectoryServiceTest {
         assertThrows(BadRequestException.class,()->service.update(child,new OrganisationUpdateRequest(null,null,"anything",0)));
         var value=service.update(child,new OrganisationUpdateRequest(null,null,"Suspended",0));assertEquals("Suspended",value.status());verify(sessions).revoke(child);verify(audit).account(actor,child,own,"UPDATE","Suspended");
     }
+    @Test void administratorsCannotSuspendOrChurnTheirOwnAccount(){
+        for(String status:List.of("Suspended","Churned","Trial"))assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.update(own,new OrganisationUpdateRequest(null,null,status,0)),status);
+        // Root (global scope) is covered too: its own account is identified the same way.
+        for(var cap:PlatformCapability.values())when(scopes.resolve(cap)).thenReturn(new AccountScopeResolver.Scope(actor,own,true,false,Set.of()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.update(own,new OrganisationUpdateRequest(null,null,"Suspended",0)));
+        verify(accounts,never()).saveAndFlush(any());verify(sessions,never()).revoke(any());
+        // Re-sending the unchanged status and changing a descendant remain allowed.
+        assertEquals("Active",service.update(own,new OrganisationUpdateRequest(null,null,"Active",0)).status());
+        assertEquals("Suspended",service.update(child,new OrganisationUpdateRequest(null,null,"Suspended",0)).status());
+    }
     @Test void retainedRecordsBlockDeletionAndEmptyDeletionIsAudited(){
         doThrow(new BadRequestException("Account contains records")).when(retention).requireEmpty(child);
         assertThrows(BadRequestException.class,()->service.delete(child));verify(accounts,never()).delete(any());
