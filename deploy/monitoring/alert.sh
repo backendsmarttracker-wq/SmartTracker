@@ -15,7 +15,7 @@ logger -t smarttracker-alert -p user.warning -- "$msg" 2>/dev/null || true
 
 webhook=${ALERT_WEBHOOK_URL:-$(st_env ALERT_WEBHOOK_URL)}
 email=${ALERT_EMAIL_TO:-$(st_env ALERT_EMAIL_TO)}
-command=${ALERT_COMMAND:-$(st_env ALERT_COMMAND)}
+custom_command=${ALERT_COMMAND:-$(st_env ALERT_COMMAND)}
 delivered=no
 
 if [ -n "$webhook" ]; then
@@ -25,8 +25,8 @@ fi
 if [ -n "$email" ] && command -v msmtp >/dev/null 2>&1; then
     if printf 'To: %s\nSubject: Smart Tracker alert\n\n%s\n' "$email" "$msg" | msmtp -t; then delivered=yes; fi
 fi
-if [ -n "$command" ]; then
-    if printf '%s\n' "$msg" | sh -c "$command"; then delivered=yes; fi
+if [ -n "$custom_command" ]; then
+    if printf '%s\n' "$msg" | sh -c "$custom_command"; then delivered=yes; fi
 fi
 if [ "$delivered" = no ]; then
     logger -t smarttracker-alert -p user.err -- "alert delivery failed or not configured: $msg" 2>/dev/null || true
