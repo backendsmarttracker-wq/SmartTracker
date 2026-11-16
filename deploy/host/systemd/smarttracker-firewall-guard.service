@@ -1,0 +1,9 @@
+[Unit]
+Description=Smart Tracker firewall allow-list guard (UFW + DOCKER-USER)
+After=network-online.target docker.service ufw.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/smarttracker-firewall-guard
+Nice=10

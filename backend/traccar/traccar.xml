@@ -1,16 +1,47 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<!--
+  Smart Tracker gateway configuration (mounted read-only by deploy/compose.yml).
+  Database identity comes from the container environment (DATABASE_URL/USER/PASSWORD, its own
+  smarttracker_traccar role and database); no credentials are stored here.
+-->
 <properties>
     <entry key='config.default'>./conf/default.xml</entry>
     <entry key='config.useEnvironmentVariables'>true</entry>
 
+    <!-- Web/API: listens inside the container network for the Smart Tracker API (traccar:8082).
+         The host publishes it on 127.0.0.1:8082 only; administer through an SSH tunnel. -->
     <entry key='web.address'>0.0.0.0</entry>
     <entry key='web.port'>8082</entry>
-    <entry key='web.url'>https://api.smarttracker.cloud</entry>
 
+    <!-- Protocol allow-list: only listed protocols open listeners. Each entry needs a matching
+         <protocol>.port below, a published port (compose.override.yml) and a firewall rule
+         (TRACCAR_EXTRA_PORTS + provider panel). Installed-model placeholders, add only when a
+         model is confirmed in the field:
+           e.g. h02 (5013), gt06 handled natively by the API on 5023, teltonika natively on 5027. -->
+    <entry key='protocols.enable'>jt808,jt1078</entry>
     <entry key='jt808.port'>5015</entry>
     <entry key='jt1078.port'>5263</entry>
 
+    <!-- Close idle device sockets after 15 minutes; mark devices offline after 10 minutes. -->
+    <entry key='server.timeout'>900</entry>
+    <entry key='status.timeout'>600</entry>
+
+    <!-- Unknown identifiers are neither registered nor allowed to hammer the database. -->
+    <entry key='database.registerUnknown'>false</entry>
+    <entry key='database.throttleUnknown'>true</entry>
+    <entry key='database.saveOriginal'>false</entry>
+
+    <!-- No third-party geocoding from the gateway. -->
+    <entry key='geocoder.enable'>false</entry>
+
     <entry key='media.path'>./data/media</entry>
+
+    <entry key='logger.level'>info</entry>
     <entry key='logger.file'>./logs/tracker-server.log</entry>
+    <entry key='logger.rotate'>true</entry>
+    <entry key='logger.rotate.interval'>day</entry>
+
+    <!-- Position/event retention (30 days) is enforced by deploy/traccar/gateway-retention.sh
+         (systemd timer), which never removes a device's current position. -->
 </properties>

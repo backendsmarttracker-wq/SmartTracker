@@ -39,10 +39,8 @@ TRACKPRO_DASHCAM_VIDEO_PORT=5263
 Deploy and open the required ports:
 
 ```bash
-cd /root/smarttrack-backend
-bash deploy.sh
-ufw allow 5015/tcp
-ufw allow 5263/tcp
+sudo /opt/smarttracker/deploy/deploy.sh <git-sha>   # see deploy/RUNBOOKS.md
+# 5015/tcp and 5263/tcp are opened by deploy/host/firewall-guard.sh and the provider panel
 ```
 
 ## One-time gateway account
@@ -50,7 +48,7 @@ ufw allow 5263/tcp
 The Traccar administration service only listens on the VPS loopback interface. Open a tunnel from the Mac:
 
 ```bash
-ssh -L 8082:127.0.0.1:8082 root@VPS_IP_ADDRESS
+ssh -p <SSH_PORT> -L 8082:127.0.0.1:8082 <ADMIN_USER>@<host>
 ```
 
 Open `http://localhost:8082` and create the first administrator using the same email and password configured in `.env`. The administration port remains private because Docker binds it to `127.0.0.1` on the VPS.
@@ -58,7 +56,7 @@ Open `http://localhost:8082` and create the first administrator using the same e
 ## Verification
 
 ```bash
-docker compose -f docker-compose.prod.yml ps
+sudo /opt/smarttracker/deploy/deploy.sh --status
 ss -ltnp | grep -E ':5015|:5263'
 docker logs -f trackpro-traccar | grep -i '868628072025645\|jt808\|jt1078'
 docker logs -f trackpro-backend | grep -i 'dashcam\|868628072025645'

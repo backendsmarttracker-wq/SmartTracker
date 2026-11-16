@@ -1,0 +1,10 @@
+[Unit]
+Description=Smart Tracker monthly restore drill (timer)
+
+[Timer]
+OnCalendar=*-*-08 04:00:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

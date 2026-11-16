@@ -1,0 +1,8 @@
+# Enabled by deploy.sh when METTAX_PORTS_ENABLED=true (and opened by firewall-guard with the same flag).
+services:
+  backend:
+    ports:
+      - "5016:5016"             # MettaX control adapter
+      - "5017:5017"             # requested alert attachments
+      - "5018:5018"             # media and intercom relay
+      - "5270-5289:5270-5289"   # dedicated intercom/broadcast sessions

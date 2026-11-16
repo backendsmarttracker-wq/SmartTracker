@@ -1,0 +1,10 @@
+# Bootstrap mode (NGINX_MODE=bootstrap): HTTP only, used to obtain the first certificate.
+server {
+    listen 80 default_server;
+    server_name ${APP_DOMAIN} ${API_DOMAIN} ${DEVICE_HOSTNAME} _;
+    include /etc/nginx/snippets/acme.conf;
+    location / {
+        default_type text/plain;
+        return 503 "Certificate provisioning in progress\n";
+    }
+}

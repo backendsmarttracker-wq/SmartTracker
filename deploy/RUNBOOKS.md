@@ -1,0 +1,206 @@
+# Smart Tracker operations runbooks
+
+Target: one Hostinger VPS (4 GB RAM, 1–2 vCPU, ~50 GB NVMe), Ubuntu 24.04 LTS minimal, no control panel.
+Everything runs from the repository checkout at `/opt/smarttracker` with secrets in
+`/etc/smarttracker/smarttracker.env` (root, 0600). Images come from CI only:
+`ghcr.io/<repo>/{backend,web}:<git-sha>`. Nothing is built on the server.
+
+| Path | Purpose |
+|---|---|
+| `deploy/compose.yml` | production stack (memory budget in the header) |
+| `deploy/deploy.sh` | release, rollback, status |
+| `deploy/host/` | hardening, firewall guard, unit installer, provider firewall rules |
+| `deploy/backup/` | nightly dumps, WAL/base backups, offsite upload, restore drill |
+| `deploy/monitoring/` | checks and alert delivery |
+| `deploy/traccar/` | gateway retention and connection watchdog |
+| `deploy/db/` | telemetry partition cutover (rehearsal only) |
+
+---
+
+## 1. First-time server bootstrap
+
+Prerequisites from the owner: VPS host, a named sudo account with an SSH key, chosen SSH port,
+admin source CIDRs, the domain, a fresh secret set, an S3-compatible bucket and alert destination.
+
+1. **Base OS** (as the named sudo user): `sudo apt-get update && sudo apt-get -y full-upgrade && sudo reboot`.
+2. **Docker Engine + compose plugin** from Docker's apt repository (pin the repository key; do not pipe
+   remote scripts into a shell). Verify `docker compose version`.
+3. **Deploy key**: create a repository-scoped, read-only ed25519 key on the server:
+   `sudo ssh-keygen -t ed25519 -N '' -C smarttracker-deploy -f /root/.ssh/smarttracker_deploy`.
+   Add the public key to the repository as a **read-only deploy key** (Settings → Deploy keys; leave
+   write access unticked). Add to `/root/.ssh/config`:
+   ```
+   Host github-smarttracker
+     HostName github.com
+     User git
+     IdentityFile /root/.ssh/smarttracker_deploy
+     IdentitiesOnly yes
+   ```
+   Verify the host key fingerprint against GitHub's published fingerprints, then
+   `sudo git clone git@github-smarttracker:<owner>/<repo>.git /opt/smarttracker`.
+4. **Registry token**: create a fine-grained/classic token with `read:packages` only. Log in once:
+   `sudo docker login ghcr.io -u <account>` and paste the token at the prompt (never as an argument).
+5. **Harden** (keep the current SSH session open throughout):
+   `cd /opt/smarttracker/deploy/host && sudo SSH_PORT=<port> ADMIN_USER=<user> ADMIN_ALLOW_IPS="<cidr>" ./harden.sh`.
+   From a second terminal confirm `ssh -p <port> <user>@<host>` works before closing the first.
+   Then configure the provider panel firewall exactly as `host/hostinger-firewall.md`.
+   Re-run with `--check` at any time; exit code 2 means drift.
+6. **Environment**: `sudo install -m 600 -o root -g root /opt/smarttracker/deploy/env.example /etc/smarttracker/smarttracker.env`
+   and fill in values with an editor. Generate secrets with `openssl rand -base64 32`; every identity distinct.
+   `TRACKPRO_ALLOWED_ORIGINS` and `WEB_ALLOWED_ORIGINS` must contain `https://app.<domain>` (see §11).
+7. **Units**: `sudo /opt/smarttracker/deploy/host/install-units.sh` (creates state/backup/log directories,
+   installs timers).
+8. **Database identities** (new cluster only):
+   ```
+   cd /opt/smarttracker/deploy
+   sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env up -d postgres
+   sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env exec -T postgres \
+        psql -U postgres -d postgres -v smarttracker_new_cluster=1 -f - < ../backend/deploy/security/01-bootstrap-roles.sql
+   sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env exec postgres psql -U postgres -d postgres
+   postgres=# \password smarttracker_migrator
+   postgres=# \password smarttracker_app
+   postgres=# \password smarttracker_reporting
+   postgres=# \password smarttracker_traccar
+   ```
+   Paste each password from the env file at the prompt (never on a command line).
+9. **DNS and first certificate**: §8.
+10. **First release**: `sudo /opt/smarttracker/deploy/deploy.sh <git-sha>` (§2).
+11. **Owner account** (once, private input, nothing echoed):
+    `sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm -i backend create-owner --credentials-stdin`
+    then type the email and password lines. The command creates only the protected owner.
+12. **Backups**: configure rclone for root (`sudo rclone config`, S3-compatible remote with credentials limited
+    to the bucket), set `BACKUP_REMOTE`, then run `sudo systemctl start smarttracker-pg-backup smarttracker-offsite-upload`
+    and `sudo /opt/smarttracker/deploy/backup/restore-drill.sh` once. Configure alerts (§13) and test
+    `sudo /opt/smarttracker/deploy/monitoring/alert.sh "test"`.
+
+## 2. Deploy
+
+1. Confirm the CI run for the commit passed every job and published both images.
+2. `cd /opt/smarttracker && sudo git fetch --prune && sudo git checkout --detach <sha>` (deploy scripts and
+   configuration come from the same revision as the images).
+3. `sudo deploy/deploy.sh <sha>`. The script: checks the env file and disk, pulls images, starts the data
+   services, applies the D5 guard, runs the one-shot `migrate` job, applies `02-application-grants.sql` as the
+   migration owner, refreshes services, waits for health and HTTPS smoke checks, and records the tag in
+   `/var/lib/smarttracker/release.state`.
+4. If health checks fail it rolls API/web images back to the previous tag automatically and exits non-zero.
+5. Pending V45/V46/V48 on a large `telemetry_events` (default > 500 000 rows) are refused. Schedule a window,
+   announce it, then `sudo deploy/deploy.sh <sha> --allow-maintenance-migrations`. These builds lock ingest.
+
+Migrations are forward-only and never auto-repaired. A failed migration leaves running services unchanged;
+investigate with `docker compose run --rm migrate` output and the `flyway_schema_history` table. Never run
+Flyway repair or edit history without a reviewed plan (see `backend/docs/DATABASE_ROLES.md`, V13 note).
+
+## 3. Rollback
+
+- `sudo deploy/deploy.sh --rollback` switches API/web to the previously recorded tag. It never touches data.
+- Because schema changes are forward-only, every release must keep the previous application version
+  compatible with the new schema (add columns/tables first; remove only in a later release).
+- If the previous version cannot run on the new schema, restore (§4) is the only rollback: treat as an incident.
+- Check `deploy.sh --status` and `journalctl -t smarttracker-deploy`.
+
+## 4. Restore
+
+1. Stop writers: `docker compose stop backend traccar web`.
+2. Pick the dump (`/var/backups/smarttracker/daily/<date>/` or `rclone copy <remote>/daily/<date> /tmp/restore`).
+   Verify `sha256sum --check SHA256SUMS`.
+3. Rehearse first: `deploy/backup/restore-drill.sh <dump>` (scratch database, auto-dropped).
+4. Restore into a **new** database name, verify, then swap names in a short window:
+   `CREATE DATABASE smarttracker_restore OWNER smarttracker_migrator;`
+   `pg_restore -U postgres -d smarttracker_restore --no-owner --role=smarttracker_migrator <dump>`;
+   run `02-application-grants.sql` against it (after renaming), then
+   `ALTER DATABASE smarttracker RENAME TO smarttracker_before_restore; ALTER DATABASE smarttracker_restore RENAME TO smarttracker;`.
+   Keep the old database until the restored service is verified.
+5. Point-in-time recovery: restore the newest base backup before the target time into a fresh data volume,
+   copy WAL from the spool/remote, set `restore_command` and `recovery_target_time`, start PostgreSQL alone.
+   Rehearse this on a scratch VPS before relying on it.
+6. Start services with `deploy.sh <current sha>` and record the incident.
+
+## 5. Certificate renewal
+
+- The `certbot` service renews every 12 h when due; its deploy hook touches `/etc/letsencrypt/renewal-marker`
+  and nginx reloads within an hour after `nginx -t` passes.
+- Manual: `docker compose run --rm --entrypoint certbot certbot renew --webroot -w /var/www/certbot`,
+  then `docker compose exec nginx nginx -s reload`.
+- `checks.sh certs` alerts at ≤ 21 days. If renewal fails: confirm DNS, port 80 open in both firewalls,
+  and that `NGINX_MODE=tls` still serves `/.well-known/acme-challenge/`.
+
+## 6. Secret rotation
+
+One identity at a time; never reuse a value.
+- **Database role**: `ALTER ROLE ... PASSWORD` via `\password` as `postgres`, update the env file, then
+  `deploy.sh <current sha>` (migrator) or `docker compose up -d backend` / `traccar`.
+- **Redis**: update `REDIS_PASSWORD`, `docker compose up -d redis backend`.
+- **JWT**: move the current key to the previous-keys setting, set a new `TRACKPRO_JWT_SECRET` and
+  `TRACKPRO_JWT_KEY_ID`, redeploy; remove the previous key after the refresh-token lifetime.
+- **Provider keys / webhook secrets / AI key**: rotate at the provider, update the env file, `up -d backend`.
+- **Registry token / deploy key**: create the new one, update, verify a pull/fetch, then revoke the old one.
+- After any rotation run `checks.sh all` and record it.
+
+## 7. Adding a device model
+
+1. Confirm the protocol from the device documentation and a field unit.
+2. Native models (GT06 family 5023, Teltonika 5027) need no gateway change.
+3. Gateway models: add the protocol to `protocols.enable` and `<protocol>.port` in
+   `backend/traccar/traccar.xml` (reviewed commit), publish the port in `/etc/smarttracker/compose.override.yml`
+   (see `compose.override.example.yml`), add it to `TRACCAR_EXTRA_PORTS` in `/etc/smarttracker/firewall.env`,
+   and add the same rule in the provider panel.
+4. Deploy, run `sudo systemctl start smarttracker-firewall-guard`, and confirm a test unit reports.
+
+## 8. DNS and Let's Encrypt on the VPS
+
+Hostinger's bundled SSL applies to its web hosting products, not to a VPS; certificates here come from
+Let's Encrypt via the `certbot` container.
+
+1. DNS A records (and AAAA only if IPv6 is configured end to end) to the VPS address:
+   `app.<domain>` (browser workspace), `api.<domain>` (API/integrations), `gps.<domain>` (devices).
+   Devices are configured with the `gps.` hostname (`DEVICE_HOSTNAME`), never the IP, so the server can move.
+2. Set `NGINX_MODE=bootstrap`, deploy (or `docker compose up -d nginx`), then:
+   ```
+   docker compose run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
+     --cert-name smarttracker -d app.<domain> -d api.<domain> -d gps.<domain> \
+     --email <CERTBOT_EMAIL> --agree-tos --no-eff-email
+   ```
+3. Set `NGINX_MODE=tls`, `docker compose up -d nginx`, verify both hosts in a browser and with
+   `curl -I https://app.<domain>/login`.
+4. HSTS: only after every host serves valid HTTPS, set `HSTS_VALUE=max-age=31536000` and redeploy nginx.
+   Add `includeSubDomains`/preload only when every subdomain is HTTPS-only.
+
+## 9. Incident checklist
+
+1. Record start time; announce internally.
+2. `deploy.sh --status`; `docker compose ps`; `journalctl -t smarttracker-checks -t smarttracker-alert --since -1h`.
+3. Resources: `free -m`, `df -h`, `docker stats --no-stream`. OOM: `journalctl -k | grep -i oom`.
+4. Database: `docker compose exec postgres psql -U postgres -c "select pid,state,wait_event,query_start,left(query,80) from pg_stat_activity where datname='smarttracker'"`.
+5. Devices: `journalctl -t smarttracker-watchdog -n 20`; socket counts per port.
+6. Recent change? Roll back (§3). Data damage? Stop writers, preserve evidence, restore (§4).
+7. Afterwards: timeline, cause, fix, follow-up items.
+
+## 10. Telemetry retention and partitions
+
+- Raw telemetry retention is off until approved: set `TELEMETRY_RETENTION_ENABLED=true` and
+  `TELEMETRY_RETENTION_DAYS` (≥ 30). Bounded nightly batches; queued alert work and each device's newest
+  row are kept.
+- Gateway positions/events: 30 days via `smarttracker-gateway-retention.timer`.
+- Monthly partitioning: `deploy/db/README.md` (rehearsal and window only).
+
+## 11. Browser WebSocket path
+
+The CI-built web image has no `NEXT_PUBLIC_API_BASE_URL`, so browsers open a same-origin socket:
+`wss://app.<domain>/ws/websocket`. nginx proxies `/ws/` on `app.<domain>` to `backend:8080` with
+Upgrade/Connection headers and a one-hour read timeout. The API's `TRACKPRO_ALLOWED_ORIGINS` must include
+`https://app.<domain>` or the handshake is rejected; `deploy.sh` refuses to release otherwise.
+
+## 12. AI provider
+
+The 4 GB profile runs no local model. Configure a hosted OpenAI-compatible endpoint (`FLEET_AI_BASE_URL`,
+`FLEET_AI_MODEL`, `FLEET_AI_API_KEY`) with a hard monthly spend cap in the provider account, keep
+`FLEET_AI_MAX_TOKENS`/concurrency limits low, then set `TRACKPRO_AI_ENABLED=true`. The `local-ai` compose
+profile (llama.cpp) is only for hosts with ≥ 8 GB RAM.
+
+## 13. Monitoring and alerts
+
+`smarttracker-checks.timer` (10 min): disk ≥ 80 %, certificates ≤ 21 days, backup/offsite/drill/WAL
+freshness, container health, device sockets and watchdog liveness. Failing timers call
+`smarttracker-alert@.service`. Configure `ALERT_WEBHOOK_URL` and/or `ALERT_EMAIL_TO` (msmtp with
+`/etc/msmtprc`, mode 600). External uptime checks of `https://app.<domain>/login` and TCP 5023/5015 from
+outside the VPS are still required (not provided here).

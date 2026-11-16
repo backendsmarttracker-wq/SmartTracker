@@ -88,7 +88,7 @@ services:
     profiles: ["mqtt"]
     image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.20}
     restart: unless-stopped
-    user: "1883:1883"
+    user: mosquitto
     read_only: true
     cap_drop: [ALL]
     mem_limit: 30m
@@ -190,6 +190,9 @@ services:
       TRACKPRO_TRACCAR_URL: http://traccar:8082
       TRACKPRO_TRACCAR_USER: ${TRACKPRO_TRACCAR_USER:-}
       TRACKPRO_TRACCAR_PASSWORD: ${TRACKPRO_TRACCAR_PASSWORD:-}
+      # Read by application.yml (trackpro.geocode.mapbox-token, trackpro.security.control-reauth.required)
+      TRACKPRO_GEOCODE_MAPBOX_TOKEN: ${TRACKPRO_GEOCODE_MAPBOX_TOKEN:-}
+      TRACKPRO_CONTROL_REAUTH_REQUIRED: ${TRACKPRO_CONTROL_REAUTH_REQUIRED:-true}
       RESEND_ENABLED: ${RESEND_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
@@ -328,7 +331,7 @@ services:
     tmpfs:
       - /etc/nginx/conf.d:size=1m
       - /var/cache/nginx:size=32m
-      - /var/run:size=1m
+      - /run:size=1m
       - /tmp:size=16m
     ports:
       - "80:80"

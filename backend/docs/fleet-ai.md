@@ -75,7 +75,7 @@ data: {"content":"Truck 12 is..."}
 
 ## Model installation
 
-The production Compose file expects `fleet-ai/models/Qwen3-1.7B-Q4_K_M.gguf`. `deploy.sh` downloads it when absent. To install manually:
+The optional `local-ai` compose profile (hosts with at least 8 GB RAM) expects the model file in `FLEET_AI_MODELS_DIR`; the 4 GB production profile uses a hosted endpoint instead (deploy/RUNBOOKS.md section 12). To install a local model manually:
 
 ```bash
 mkdir -p fleet-ai/models
@@ -88,11 +88,9 @@ Keep the model directory outside Git. Qwen3 4B can be used by changing the model
 ## Production deployment
 
 ```bash
-cd /root/smarttrack-backend
-cp .env.example .env # only on first installation; preserve existing secrets
-bash deploy.sh
-docker compose -f docker-compose.prod.yml ps
-docker logs -f trackpro-llama-cpp
+sudo /opt/smarttracker/deploy/deploy.sh <git-sha>   # see deploy/RUNBOOKS.md
+sudo /opt/smarttracker/deploy/deploy.sh --status
+docker compose --profile local-ai logs -f llama-cpp
 ```
 
 The llama.cpp container is attached only to the internal Docker network and has no public port mapping. The public browser communicates exclusively with the Spring backend.
