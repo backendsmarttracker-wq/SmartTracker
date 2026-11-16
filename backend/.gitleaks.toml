@@ -1,0 +1,10 @@
+title = "Smart Tracker secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "smarttracker-map-provider-token"
+description = "Map provider credential must come from deployment configuration"
+regex = '''\b(?:pk|sk)\.[A-Za-z0-9_-]{20,}'''
+keywords = ["pk.", "sk."]

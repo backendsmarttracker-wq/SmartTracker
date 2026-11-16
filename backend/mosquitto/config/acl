@@ -1,0 +1,15 @@
+# API service account. This name must match TRACKPRO_MQTT_USER.
+user smarttracker-api
+topic read trackpro/ingress/+/gps
+topic read trackpro/ingress/+/fuel
+topic read trackpro/ingress/+/dashcam
+topic write trackpro/devices/+/telemetry
+topic write trackpro/devices/+/fuel
+topic write trackpro/devices/+/alerts
+topic write trackpro/devices/+/location
+
+# Each device account name is its approved IMEI, with its own random password.
+# No device can subscribe, publish another device's identity or send normalised output.
+pattern write trackpro/ingress/%u/gps
+pattern write trackpro/ingress/%u/fuel
+pattern write trackpro/ingress/%u/dashcam

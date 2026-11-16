@@ -1,0 +1,520 @@
+package com.trackpro.telemetry.netty;
+
+import com.trackpro.telemetry.DeviceFrame;
+import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.codec.ByteToMessageDecoder;
+import io.netty.util.AttributeKey;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Detects and decodes the GPS tracker protocols supported by the TCP listener.
+ */
+public class TcpTelemetryDecoder extends ByteToMessageDecoder {
+
+    private static final Logger log = LoggerFactory.getLogger(TcpTelemetryDecoder.class);
+
+    static final AttributeKey<String> IMEI_KEY = AttributeKey.valueOf("tcp.telemetry.imei");
+
+    private static final byte GT06_START1 = 0x78;
+    private static final byte GT06_START2 = 0x78;
+    private static final byte GT06_END1 = 0x0D;
+    private static final byte GT06_END2 = 0x0A;
+
+    @Override
+    protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        if(ProtocolChecks.blocked(ctx)){in.skipBytes(in.readableBytes());return;}
+        if(in.readableBytes()>65536)ProtocolChecks.oversized(ctx,in);
+        while (in.isReadable()) {
+            if(in.readableBytes()<2)return;
+            if(in.getUnsignedByte(in.readerIndex())==0&&in.readableBytes()<4)return;
+            if (looksLikeGt06(in)) {
+                if (!decodeGt06(ctx, in, out)) return;
+                continue;
+            }
+            if (looksLikeTeltonika(in)) {
+                if (!decodeTeltonika(ctx, in, out)) return;
+                continue;
+            }
+            if (looksLikeQueclink(in)) {
+                if (!decodeQueclink(ctx, in, out)) return;
+                continue;
+            }
+
+            byte discarded=in.readByte();
+            if(discarded!='\r'&&discarded!='\n')ProtocolChecks.bad(ctx);
+        }
+    }
+
+    private boolean looksLikeGt06(ByteBuf in) {
+        return in.readableBytes() >= 2
+                && in.getByte(in.readerIndex()) == GT06_START1
+                && in.getByte(in.readerIndex() + 1) == GT06_START2;
+    }
+
+    private boolean decodeGt06(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        if (in.readableBytes() < 10) return false;
+        int start=in.readerIndex();
+        in.markReaderIndex();
+
+        in.skipBytes(2);
+        int packetLen = in.readUnsignedByte();
+        if(packetLen<5){in.skipBytes(in.readableBytes());ProtocolChecks.bad(ctx);return true;}
+        if (in.readableBytes() < packetLen + 2) {
+            in.resetReaderIndex();
+            return false;
+        }
+        if(ProtocolChecks.x25(in,start+2,packetLen-1)!=in.getUnsignedShort(start+packetLen+1)){
+            in.readerIndex(start+packetLen+5);ProtocolChecks.bad(ctx);return true;
+        }
+
+        int protocolNum = in.readUnsignedByte();
+        int dataLen = packetLen - 5;
+        byte[] data = new byte[Math.max(dataLen, 0)];
+        if (dataLen > 0) in.readBytes(data);
+        int serialNo = in.readUnsignedShort();
+        in.readUnsignedShort();
+        byte e1 = in.readByte();
+        byte e2 = in.readByte();
+
+        if (e1 != GT06_END1 || e2 != GT06_END2) {
+            log.warn("GT06 frame end bytes mismatch, dropping frame");
+            ProtocolChecks.bad(ctx);
+            return true;
+        }
+
+        try{switch (protocolNum) {
+            case 0x01 -> handleGt06Login(ctx, data, serialNo);
+            case 0x10, 0x12, 0x22 -> handleGt06Gps(ctx, data, out);
+            case 0x13 -> handleGt06Heartbeat(ctx, data, serialNo, out);
+            case 0x16 -> {
+                var decoded=new java.util.ArrayList<Object>();
+                handleGt06Gps(ctx, data, decoded, true);
+                if(!decoded.isEmpty())out.add(new TelemetryPacket(List.of((DeviceFrame)decoded.get(0)),gt06Response((byte)0x16,serialNo)));
+                log.warn("GT06 alarm frame from IMEI={}", ctx.channel().attr(IMEI_KEY).get());
+            }
+            default -> log.debug("GT06 unknown protocol 0x{} length={}", Integer.toHexString(protocolNum), dataLen);
+        }}catch(java.time.DateTimeException|IndexOutOfBoundsException malformed){ProtocolChecks.bad(ctx);}
+        return true;
+    }
+
+    private void handleGt06Login(ChannelHandlerContext ctx, byte[] data, int serialNo) {
+        String imei = Gt06Decoder.decodeImei(data);
+        if (imei == null) return;
+        ctx.channel().attr(IMEI_KEY).set(imei);
+        log.info("GT06 device login IMEI={}", imei);
+        sendGt06Response(ctx, (byte) 0x01, serialNo);
+    }
+
+    private void handleGt06Heartbeat(ChannelHandlerContext ctx, byte[] data, int serialNo, List<Object> out) {
+        String imei = ctx.channel().attr(IMEI_KEY).get();
+        if (imei == null || data.length == 0) return;
+
+        int terminalInfo = data[0] & 0xFF;
+        Boolean ignition = (terminalInfo & 0x02) != 0;
+        Integer gsmSignal = data.length > 2 ? data[2] & 0xFF : null;
+
+        out.add(new TelemetryPacket(List.of(DeviceFrame.builder()
+                .imei(imei)
+                .eventTime(Instant.now())
+                .ignition(ignition)
+                .powerCut(((terminalInfo >> 3) & 0x07) == 2)
+                .gsmSignal(gsmSignal)
+                .rawPayload(HexFormat.of().formatHex(data))
+                .build()),gt06Response((byte)0x13,serialNo)));
+    }
+
+    private void handleGt06Gps(ChannelHandlerContext ctx, byte[] data, List<Object> out) {
+        handleGt06Gps(ctx, data, out, false);
+    }
+
+    private void handleGt06Gps(ChannelHandlerContext ctx, byte[] data, List<Object> out, boolean alarm) {
+        if (data.length < 18) return;
+        String imei = ctx.channel().attr(IMEI_KEY).get();
+        if (imei == null) {
+            log.warn("GT06 GPS frame received before login");
+            return;
+        }
+
+        Instant eventTime = ZonedDateTime.of(
+                2000 + (data[0] & 0xFF),
+                data[1] & 0xFF,
+                data[2] & 0xFF,
+                data[3] & 0xFF,
+                data[4] & 0xFF,
+                data[5] & 0xFF,
+                0,
+                ZoneOffset.UTC
+        ).toInstant();
+
+        int satellites = data[6] & 0x0F;
+        long latRaw = uint32(data, 7);
+        long lonRaw = uint32(data, 11);
+        double lat = latRaw / 1800000.0;
+        double lon = lonRaw / 1800000.0;
+        int speedKph = data[15] & 0xFF;
+        int flags = ((data[16] & 0xFF) << 8) | (data[17] & 0xFF);
+        double heading = flags & 0x03FF;
+        if ((flags & 0x0400) == 0) lat = -lat;
+        if ((flags & 0x0800) != 0) lon = -lon;
+
+        Boolean powerCut = null;
+        if (alarm && data.length > 18) {
+            int lbsLength = data[18] & 0xFF;
+            int statusOffset = 18 + lbsLength;
+            if (lbsLength == 9 && data.length >= statusOffset + 5) {
+                int terminal = data[statusOffset] & 0xFF;
+                int alarmCode = data[statusOffset + 3] & 0xFF;
+                powerCut = ((terminal >> 3) & 0x07) == 2 || alarmCode == 2;
+            }
+        }
+        out.add(DeviceFrame.builder()
+                .imei(imei)
+                .powerCut(powerCut)
+                .eventTime(eventTime)
+                .latitude(lat)
+                .longitude(lon)
+                .speedKph((double) speedKph)
+                .headingDeg(heading)
+                .satellites(satellites)
+                .ignition((flags & 0x8000) != 0)
+                .rawPayload(HexFormat.of().formatHex(data))
+                .build());
+    }
+
+    private void sendGt06Response(ChannelHandlerContext ctx, byte protocolNum, int serialNo) {
+        ctx.writeAndFlush(io.netty.buffer.Unpooled.wrappedBuffer(gt06Response(protocolNum,serialNo)));
+    }
+    private byte[] gt06Response(byte protocolNum,int serialNo){
+        ByteBuf resp = io.netty.buffer.Unpooled.buffer(10);
+        try {
+        resp.writeByte(0x78);
+        resp.writeByte(0x78);
+        resp.writeByte(0x05);
+        resp.writeByte(protocolNum);
+        resp.writeShort(serialNo);
+        resp.writeShort(crc16(new byte[]{0x05, protocolNum, (byte) (serialNo >> 8), (byte) (serialNo & 0xFF)}));
+        resp.writeByte(0x0D);
+        resp.writeByte(0x0A);
+        byte[] bytes=new byte[10];resp.readBytes(bytes);return bytes;
+        }finally{resp.release();}
+    }
+
+    private boolean looksLikeTeltonika(ByteBuf in) {
+        if (in.readableBytes() < 2) return false;
+        int idx = in.readerIndex();
+        if (in.readableBytes() >= 4 && in.getInt(idx) == 0) return true;
+        int len = in.getUnsignedShort(idx);
+        return len>=8&&len<=32;
+    }
+
+    private boolean decodeTeltonika(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        int idx = in.readerIndex();
+        if (in.readableBytes() >= 4 && in.getInt(idx) == 0) {
+            return decodeTeltonikaAvl(ctx, in, out);
+        }
+        return decodeTeltonikaLogin(ctx, in);
+    }
+
+    private boolean decodeTeltonikaLogin(ChannelHandlerContext ctx, ByteBuf in) {
+        if (in.readableBytes() < 2) return false;
+        in.markReaderIndex();
+        int len = in.readUnsignedShort();
+        if (len < 8 || len > 32) {
+            in.resetReaderIndex();
+            in.skipBytes(1);
+            return true;
+        }
+        if (in.readableBytes() < len) {
+            in.resetReaderIndex();
+            return false;
+        }
+        byte[] imeiBytes = new byte[len];
+        in.readBytes(imeiBytes);
+        String imei = new String(imeiBytes, StandardCharsets.US_ASCII);
+        if (!imei.chars().allMatch(Character::isDigit)){ProtocolChecks.bad(ctx);return true;}
+
+        ctx.channel().attr(IMEI_KEY).set(imei);
+        ctx.writeAndFlush(ctx.alloc().buffer(1).writeByte(0x01));
+        log.info("Teltonika device login IMEI={}", imei);
+        return true;
+    }
+
+    private boolean decodeTeltonikaAvl(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        if (in.readableBytes() < 12) return false;
+        in.markReaderIndex();
+        in.skipBytes(4);
+        int dataLen = in.readInt();
+        if (dataLen <= 0 || dataLen > 4096) {
+            in.skipBytes(in.readableBytes());ProtocolChecks.bad(ctx);
+            return true;
+        }
+        if (in.readableBytes() < dataLen + 4) {
+            in.resetReaderIndex();
+            return false;
+        }
+
+        int checksum=ProtocolChecks.ibm(in,in.readerIndex(),dataLen);
+        ByteBuf payload=in.readSlice(dataLen);
+        long supplied=in.readUnsignedInt();
+        if(checksum!=supplied||ctx.channel().attr(IMEI_KEY).get()==null){ProtocolChecks.bad(ctx);return true;}
+        var decoded=new java.util.ArrayList<DeviceFrame>();
+        try {
+            int codec=payload.readUnsignedByte(),records=payload.readUnsignedByte();
+            if((codec!=0x08&&codec!=0x8e)||records<1||records>100)throw new IllegalArgumentException("Invalid AVL header");
+            for(int i=0;i<records;i++){
+                DeviceFrame frame=decodeTeltonikaRecord(ctx,payload,codec,0,dataLen);
+                if(frame==null)throw new IllegalArgumentException("Incomplete AVL record");
+                decoded.add(frame);
+            }
+            if(payload.readableBytes()!=1||payload.readUnsignedByte()!=records)throw new IllegalArgumentException("Invalid AVL record count");
+            out.add(new TelemetryPacket(decoded,java.nio.ByteBuffer.allocate(4).putInt(records).array()));
+        }catch(IndexOutOfBoundsException|IllegalArgumentException|java.time.DateTimeException malformed){ProtocolChecks.bad(ctx);}
+        return true;
+    }
+
+    private DeviceFrame decodeTeltonikaRecord(ChannelHandlerContext ctx, ByteBuf in, int codec, int dataStart, int dataLen) {
+        if (in.readableBytes() < 24) return null;
+        String imei = ctx.channel().attr(IMEI_KEY).get();
+        if (imei == null) {
+            log.warn("Teltonika AVL frame received before login");
+            imei = "unknown";
+        }
+
+        Instant eventTime = Instant.ofEpochMilli(in.readLong());
+        in.readUnsignedByte();
+        int lonRaw = in.readInt();
+        int latRaw = in.readInt();
+        int altitude = in.readShort();
+        int heading = in.readUnsignedShort();
+        int satellites = in.readUnsignedByte();
+        int gpsSpeed = in.readUnsignedShort();
+
+        TeltonikaIo io = readTeltonikaIo(in, codec);
+        int consumed = in.readerIndex() - dataStart;
+        if (consumed > dataLen) {
+            log.warn("Teltonika AVL record over-read by {} bytes", consumed - dataLen);
+        }
+
+        return DeviceFrame.builder()
+                .imei(imei)
+                .eventTime(eventTime)
+                .latitude(latRaw / 10000000.0)
+                .longitude(lonRaw / 10000000.0)
+                .altitudeM((double) altitude)
+                .speedKph((double) (gpsSpeed > 0 ? gpsSpeed : io.speedKph() == null ? 0 : io.speedKph()))
+                .headingDeg((double) heading)
+                .satellites(satellites)
+                .ignition(io.ignition())
+                .voltageMv(io.voltageMv())
+                .gsmSignal(io.gsmSignal())
+                .odometerM(io.odometerM() != null ? io.odometerM() : io.tripOdometerM())
+                .rawPayload(teltonikaRawPayload(codec, io))
+                .build();
+    }
+
+    private TeltonikaIo readTeltonikaIo(ByteBuf in, int codec) {
+        Integer voltageMv = null;
+        Integer gsmSignal = null;
+        Long odometerM = null;
+        Long tripOdometerM = null;
+        Boolean ignition = null;
+        Boolean movement = null;
+        Integer internalBatteryMv = null;
+        Integer speedKph = null;
+        Map<Long, Long> values = new LinkedHashMap<>();
+
+        readUnsignedIoId(in, codec);
+        long total = readUnsignedIoCount(in, codec);
+        long observed=0;
+        int[] widths = {1, 2, 4, 8};
+        for (int width : widths) {
+            long count = readUnsignedIoCount(in, codec);
+            if(count>in.readableBytes()/(width+(codec==0x8e?2:1)))throw new IllegalArgumentException("Invalid AVL IO count");
+            observed+=count;
+            for (long i = 0; i < count; i++) {
+                long id = readUnsignedIoId(in, codec);
+                long value = readUnsignedValue(in, width);
+                values.put(id, value);
+                if (id == 239) ignition = value == 1;
+                if (id == 240) movement = value == 1;
+                if (id == 66) voltageMv = (int) value;
+                if (id == 67) internalBatteryMv = (int) value;
+                if (id == 21) gsmSignal = (int) value;
+                if (id == 16) odometerM = value;
+                if (id == 199) tripOdometerM = value;
+                if (id == 24) speedKph = (int) value;
+            }
+        }
+
+        if (codec == 0x8E) {
+            long nx = in.readUnsignedShort();
+            if(nx>in.readableBytes()/4)throw new IllegalArgumentException("Invalid AVL variable IO count");
+            observed+=nx;
+            for (long i = 0; i < nx; i++) {
+                in.readUnsignedShort();
+                int len = in.readUnsignedShort();
+                if(len>in.readableBytes())throw new IllegalArgumentException("Invalid AVL IO length");
+                in.skipBytes(len);
+            }
+        }
+        if(total!=observed)throw new IllegalArgumentException("AVL IO total mismatch");
+        if (total == 0) {
+            ignition = ignition == null ? false : ignition;
+        }
+        return new TeltonikaIo(ignition, movement, voltageMv, internalBatteryMv, gsmSignal,
+                odometerM, tripOdometerM, speedKph, values);
+    }
+
+    private String teltonikaRawPayload(int codec, TeltonikaIo io) {
+        return "teltonika-codec=" + Integer.toHexString(codec)
+                + ";movement=" + io.movement()
+                + ";internalBatteryMv=" + io.internalBatteryMv()
+                + ";io=" + io.values();
+    }
+
+    private long readUnsignedIoId(ByteBuf in, int codec) {
+        return codec == 0x8E ? in.readUnsignedShort() : in.readUnsignedByte();
+    }
+
+    private long readUnsignedIoCount(ByteBuf in, int codec) {
+        return codec == 0x8E ? in.readUnsignedShort() : in.readUnsignedByte();
+    }
+
+    private long readUnsignedValue(ByteBuf in, int width) {
+        return switch (width) {
+            case 1 -> in.readUnsignedByte();
+            case 2 -> in.readUnsignedShort();
+            case 4 -> in.readUnsignedInt();
+            case 8 -> in.readLong();
+            default -> 0;
+        };
+    }
+
+    private boolean looksLikeQueclink(ByteBuf in) {
+        return in.readableBytes() > 0 && in.getByte(in.readerIndex()) == '+';
+    }
+
+    private boolean decodeQueclink(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        int end = indexOf(in, (byte) '$');
+        if((end<0&&in.readableBytes()>8192)||(end>=0&&end-in.readerIndex()+1>8192))ProtocolChecks.oversized(ctx,in);
+        if (end < 0) return false;
+        int len = end - in.readerIndex() + 1;
+        byte[] bytes = new byte[len];
+        in.readBytes(bytes);
+        DeviceFrame frame = parseQueclink(new String(bytes, StandardCharsets.US_ASCII));
+        if (frame != null) {
+            ctx.channel().attr(IMEI_KEY).set(frame.imei());
+            out.add(frame);
+        }
+        return true;
+    }
+
+    static DeviceFrame parseQueclink(String message) {
+        if (message == null || message.length()>8192 || !message.endsWith("$") || !(message.startsWith("+RESP:") || message.startsWith("+BUFF:"))) return null;
+        String clean = message.substring(0, message.indexOf('$') >= 0 ? message.indexOf('$') : message.length());
+        String[] fields = clean.split(",", -1);
+        if (fields.length < 14 || fields.length>128 || !fields[0].contains("GTFRI")) {
+            log.debug("Queclink non-location message ignored: {}", fields[0]);
+            return null;
+        }
+
+        String imei = field(fields, 2);
+        Double speed = parseDouble(field(fields, 8));
+        Double heading = parseDouble(field(fields, 9));
+        Double altitude = parseDouble(field(fields, 10));
+        Double lon = parseDouble(field(fields, 11));
+        Double lat = parseDouble(field(fields, 12));
+        Instant eventTime = parseQueclinkTime(field(fields, 13));
+
+        if (imei == null || !imei.matches("[0-9]{10,20}") || lat == null || lon == null || !Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180) return null;
+        return DeviceFrame.builder()
+                .imei(imei)
+                .eventTime(eventTime == null ? Instant.now() : eventTime)
+                .latitude(lat)
+                .longitude(lon)
+                .altitudeM(altitude)
+                .speedKph(speed)
+                .headingDeg(heading)
+                .rawPayload(message)
+                .build();
+    }
+
+    private static String field(String[] fields, int index) {
+        if (index < 0 || index >= fields.length || fields[index].isBlank()) return null;
+        return fields[index].trim();
+    }
+
+    private static Double parseDouble(String value) {
+        if (value == null) return null;
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Instant parseQueclinkTime(String value) {
+        if (value == null || value.length() != 14) return null;
+        try {
+            return LocalDateTime.of(
+                    Integer.parseInt(value.substring(0, 4)),
+                    Integer.parseInt(value.substring(4, 6)),
+                    Integer.parseInt(value.substring(6, 8)),
+                    Integer.parseInt(value.substring(8, 10)),
+                    Integer.parseInt(value.substring(10, 12)),
+                    Integer.parseInt(value.substring(12, 14))
+            ).toInstant(ZoneOffset.UTC);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static long uint32(byte[] data, int offset) {
+        return ((data[offset] & 0xFFL) << 24)
+                | ((data[offset + 1] & 0xFFL) << 16)
+                | ((data[offset + 2] & 0xFFL) << 8)
+                | (data[offset + 3] & 0xFFL);
+    }
+
+    private int indexOf(ByteBuf in, byte value) {
+        for (int i = in.readerIndex(); i < in.writerIndex(); i++) {
+            if (in.getByte(i) == value) return i;
+        }
+        return -1;
+    }
+
+    private static int crc16(byte[] data) {
+        int crc = 0xFFFF;
+        for (byte b : data) {
+            crc ^= b & 0xFF;
+            for (int i = 0; i < 8; i++) {
+                if ((crc & 0x0001) != 0) crc = (crc >>> 1) ^ 0x8408;
+                else crc >>>= 1;
+            }
+        }
+        return (~crc) & 0xFFFF;
+    }
+
+    private record TeltonikaIo(
+            Boolean ignition,
+            Boolean movement,
+            Integer voltageMv,
+            Integer internalBatteryMv,
+            Integer gsmSignal,
+            Long odometerM,
+            Long tripOdometerM,
+            Integer speedKph,
+            Map<Long, Long> values
+    ) {}
+}

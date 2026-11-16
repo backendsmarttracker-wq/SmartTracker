@@ -1,0 +1,30 @@
+package com.trackpro.licensing;
+
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+/** Aggregate entitlement policy over the caller's already-authorised scoped CTE. */
+public final class ScopedLicenceSql {
+    private ScopedLicenceSql(){}
+    public static final String CTES="""
+      , licence_ancestry(device_id,account_id,parent_id,status,depth) AS (
+        SELECT d.id,o.id,o.parent_id,o.status,0 FROM scoped d JOIN organisations o ON o.id=d.organisation_id
+        UNION ALL
+        SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM licence_ancestry a
+          JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
+      ), entitlements(id,plan) AS (
+        SELECT DISTINCT d.id,p.plan FROM scoped d JOIN licence_slots s ON (s.device_id=d.id OR s.device_id=d.gateway_device_id)
+        JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN ('active','trial')
+        WHERE p.organisation_id=d.organisation_id AND p.revoked=false AND ACCESS_UNTIL>:licenceNow
+          AND NOT EXISTS(SELECT 1 FROM licence_ancestry a WHERE a.device_id=d.id AND
+            (lower(a.status) NOT IN ('active','trial') OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
+              (a.depth=32 OR NOT EXISTS(SELECT 1 FROM organisations ancestor WHERE ancestor.id=a.parent_id)))))
+      )
+      """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL);
+    public static String permits(String alias,String module){
+        if(!alias.matches("[a-z]+"))throw new IllegalArgumentException("Internal SQL alias required");
+        var plans=Arrays.stream(LicencePlan.values()).filter(plan->plan.supports(module)).map(plan->"'"+plan.name()+"'").collect(Collectors.joining(","));
+        if(plans.isEmpty())return "false";
+        return "EXISTS(SELECT 1 FROM entitlements entitlement WHERE entitlement.id="+alias+".id AND entitlement.plan IN ("+plans+"))";
+    }
+}

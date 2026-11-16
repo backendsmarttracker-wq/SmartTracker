@@ -1,0 +1,40 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:trackpro;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create
+  flyway:
+    enabled: false
+
+trackpro:
+  scheduling:
+    enabled: false
+  bootstrap:
+    admin:
+      enabled: false
+  security:
+    jwt:
+      issuer: trackpro
+      secret: ${TRACKPRO_TEST_JWT_SECRET}
+      access-token-ttl: PT15M
+      refresh-token-ttl: P7D
+  telemetry:
+    tcp:
+      enabled: false
+    mqtt:
+      enabled: false
+  mettax:
+    enabled: false
+  dashcam:
+    streaming:
+      enabled: false
+  crm:
+    email:
+      enabled: false
+  ai:
+    enabled: false
+  sms:
+    provider: none

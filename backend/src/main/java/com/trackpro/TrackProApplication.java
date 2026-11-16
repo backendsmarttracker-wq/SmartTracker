@@ -1,0 +1,20 @@
+package com.trackpro;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+
+@SpringBootApplication
+@ConfigurationPropertiesScan
+public class TrackProApplication {
+    public static void main(String[] args) {
+        if(args.length>0&&args[0].equals("create-owner")){
+            var command=new SpringApplication(com.trackpro.bootstrap.OwnerCommandConfiguration.class);
+            command.setWebApplicationType(org.springframework.boot.WebApplicationType.NONE);
+            command.setAdditionalProfiles("owner-command");
+            try(var context=command.run(args)){ /* Closing the command context ends all resources. */ }
+            return;
+        }
+        SpringApplication.run(TrackProApplication.class, args);
+    }
+}

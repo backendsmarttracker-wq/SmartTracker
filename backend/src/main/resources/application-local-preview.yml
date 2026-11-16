@@ -1,0 +1,64 @@
+# Isolated browser preview. This profile does not use the configured PostgreSQL database.
+server:
+  address: 127.0.0.1
+  port: 8089
+
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/signature-preview;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+  flyway:
+    enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6380
+      connect-timeout: 500ms
+      timeout: 500ms
+
+trackpro:
+  scheduling:
+    enabled: false
+  bootstrap:
+    admin:
+      enabled: true
+      email: admin@smarttracker.local
+      password: ${SMARTTRACKER_PREVIEW_PASSWORD:Preview123!}
+      display-name: Local Admin
+  security:
+    jwt:
+      issuer: smarttracker-local-preview
+      secret: ${TRACKPRO_JWT_SECRET}
+      access-token-ttl: PT8H
+  telemetry:
+    tcp:
+      enabled: false
+    mqtt:
+      enabled: false
+  mettax:
+    enabled: false
+  dashcam:
+    streaming:
+      enabled: false
+  crm:
+    email:
+      enabled: false
+      api-key: ""
+  ai:
+    enabled: false
+  sms:
+    provider: none
+    termii:
+      api-key: ""
+    africastalking:
+      api-key: ""
+    delivery-status:
+      enabled: false

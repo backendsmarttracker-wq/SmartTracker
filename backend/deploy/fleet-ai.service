@@ -1,0 +1,21 @@
+[Unit]
+Description=SmartTraker Fleet AI llama.cpp server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fleet-ai
+Group=fleet-ai
+EnvironmentFile=-/etc/smarttracker/fleet-ai.env
+ExecStart=/opt/llama.cpp/llama-server -m ${FLEET_AI_MODEL_PATH} --host 127.0.0.1 --port 8000 -c ${FLEET_AI_CONTEXT_SIZE} -t ${FLEET_AI_CPU_THREADS} -tb ${FLEET_AI_BATCH_THREADS} --parallel 1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/fleet-ai/models
+
+[Install]
+WantedBy=multi-user.target

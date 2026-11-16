@@ -1,0 +1,19 @@
+package com.trackpro.alert.service;
+
+import com.trackpro.alert.AlertType;
+
+/** Keys shared with the existing alert-preference form. Unknown kinds never imply opt-in. */
+public final class AlertPreferenceKey {
+    private AlertPreferenceKey(){}
+    public static String of(AlertType type){return switch(type){
+        case OVERSPEED->"overspeed";case HARSH_ACCEL->"acceleration";case HARSH_BRAKE->"braking";case HARSH_CORNERING->"cornering";
+        case LOW_FUEL,FUEL_DRAINAGE->"fuelTheft";case GEOFENCE_ENTER,GEOFENCE_EXIT->"geofence";
+        case LOW_INTERNAL_BATTERY->"deviceLowBattery";case LOW_EXTERNAL_BATTERY->"vehicleBatteryLimit";
+        case GPS_SIGNAL_LOSS,LOW_GPS_SIGNAL->"gpsSignalLoss";case POWER_CUT->"powerCut";case ANTENNA_CUT->"antennaTamper";
+        case CRASH,IMPACT->"crash";case UNEXPECTED_MOVEMENT->"unexpectedMovement";case SOS->"sos";
+        case SERVICE_DUE->"serviceDue";case TEMPERATURE_ALERT->"temperature";case WEIGHT_LOAD_CHANGE->"weightLoad";
+        case IDLE_EXCEEDED->"idling";case IGNITION_ON,IGNITION_OFF,IGNITION_ANOMALY->"ignition";
+        case VIBRATION_SHOCK->"vibrationShock";case DOOR_OPEN->"doorIntrusion";default->null;
+    };}
+    public static String module(AlertType type){return switch(type){case LOW_FUEL,FUEL_DRAINAGE->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
+}

@@ -1,0 +1,56 @@
+CREATE TABLE report_schedules (
+    id UUID PRIMARY KEY,
+    version BIGINT NOT NULL DEFAULT 0,
+    name VARCHAR(200) NOT NULL,
+    area VARCHAR(16) NOT NULL,
+    report_kind VARCHAR(64) NOT NULL,
+    frequency VARCHAR(16) NOT NULL,
+    time_zone VARCHAR(64) NOT NULL,
+    local_time VARCHAR(16) NOT NULL,
+    anchor_day INTEGER NOT NULL,
+    period_days INTEGER NOT NULL,
+    format VARCHAR(8) NOT NULL,
+    channel VARCHAR(16) NOT NULL,
+    recipients_json TEXT NOT NULL,
+    organisation_ids_json TEXT,
+    organisation_id UUID REFERENCES organisations(id),
+    created_by UUID NOT NULL REFERENCES users(id),
+    legacy_record_id UUID UNIQUE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    next_run_at TIMESTAMPTZ,
+    last_run_at TIMESTAMPTZ,
+    last_status VARCHAR(24),
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX idx_report_schedule_due ON report_schedules(active,next_run_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_report_schedule_scope ON report_schedules(organisation_id,created_by,area);
+CREATE TABLE report_delivery_runs (
+    id UUID PRIMARY KEY,
+    version BIGINT NOT NULL DEFAULT 0,
+    schedule_id UUID NOT NULL REFERENCES report_schedules(id),
+    created_by UUID NOT NULL REFERENCES users(id),
+    organisation_id UUID REFERENCES organisations(id),
+    planned_at TIMESTAMPTZ NOT NULL,
+    request_key VARCHAR(80),
+    status VARCHAR(24) NOT NULL,
+    configuration_json TEXT NOT NULL,
+    delivered_recipients_json TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    period_from TIMESTAMPTZ,
+    period_to TIMESTAMPTZ,
+    file_name VARCHAR(160),
+    content_type VARCHAR(128),
+    error VARCHAR(1000),
+    row_count INTEGER,
+    byte_count INTEGER,
+    content BYTEA,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uq_report_run_planned UNIQUE(schedule_id,planned_at),
+    CONSTRAINT uq_report_run_request UNIQUE(schedule_id,request_key)
+);
+CREATE INDEX idx_report_run_queue ON report_delivery_runs(status,started_at);
+CREATE INDEX idx_report_run_schedule ON report_delivery_runs(schedule_id,created_at DESC);

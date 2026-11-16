@@ -1,0 +1,27 @@
+package com.trackpro.security;
+
+import java.sql.*;
+import java.util.*;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Explicit disposable loopback CI database only. Never reads application/.env credentials. */
+@EnabledIfEnvironmentVariable(named="SMARTTRACKER_SECURITY_TEST_JDBC_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/smarttracker_security_test")
+class PostgresSecurityMigrationTest {
+    @Test void fullMigrationChainAndAppendOnlyAuditWorkOnPostgis()throws Exception {
+        String url=System.getenv("SMARTTRACKER_SECURITY_TEST_JDBC_URL");
+        var flyway=Flyway.configure().dataSource(url,"postgres","")
+                .configuration(Map.of("flyway.postgresql.transactional.lock","false")).locations("classpath:db/migration").load();
+        flyway.migrate();assertTrue(flyway.validateWithResult().validationSuccessful);
+        try(var connection=DriverManager.getConnection(url,"postgres","");var statement=connection.createStatement()){
+            assertEquals(0,flyway.info().pending().length,"Every resolved migration must be applied");
+            var versions=statement.executeQuery("SELECT version FROM flyway_schema_history WHERE success=true ORDER BY installed_rank DESC LIMIT 1");assertTrue(versions.next());assertEquals("52",versions.getString(1));
+            statement.executeUpdate("INSERT INTO security_audit_events(id,event_type,occurred_at,details) VALUES('"+UUID.randomUUID()+"','TEST',CURRENT_TIMESTAMP,'{}')");
+            assertThrows(SQLException.class,()->statement.executeUpdate("UPDATE security_audit_events SET details='changed' WHERE event_type='TEST'"));
+            assertThrows(SQLException.class,()->statement.executeUpdate("DELETE FROM security_audit_events WHERE event_type='TEST'"));
+            var count=statement.executeQuery("SELECT count(*) FROM security_audit_events WHERE event_type='TEST'");assertTrue(count.next());assertEquals(1,count.getInt(1));
+        }
+    }
+}

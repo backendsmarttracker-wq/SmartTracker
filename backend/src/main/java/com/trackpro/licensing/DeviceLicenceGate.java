@@ -1,0 +1,41 @@
+package com.trackpro.licensing;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+
+/** Device entitlement is checked after object access; root fleet devices consume seats too. */
+@Service
+public class DeviceLicenceGate {
+    private final NamedParameterJdbcTemplate jdbc;
+    public DeviceLicenceGate(NamedParameterJdbcTemplate jdbc){this.jdbc=jdbc;}
+    public boolean permits(UUID device,String module){
+        return permitted(List.of(device),module).contains(device);
+    }
+    /** Bounded batch policy for map, report and sensor queries; it never grants object access. */
+    public Set<UUID> permitted(Collection<UUID> devices,String module){
+        if(devices==null||devices.size()>200||devices.stream().anyMatch(Objects::isNull))throw new com.trackpro.exception.BadRequestException("Check at most 200 device licences at a time");
+        if(devices.isEmpty())return Set.of();
+        var plans=Arrays.stream(LicencePlan.values()).filter(plan->plan.supports(module)).map(Enum::name).toList();
+        if(plans.isEmpty())return Set.of();
+        var allowed=jdbc.queryForList("""
+          WITH RECURSIVE ancestry(device_id,account_id,parent_id,status,depth) AS (
+            SELECT d.id,o.id,o.parent_id,o.status,0 FROM devices d JOIN organisations o ON o.id=d.organisation_id WHERE d.id IN (:ids)
+            UNION ALL
+            SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM ancestry a JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
+          )
+          SELECT DISTINCT d.id FROM devices d JOIN licence_slots s ON (s.device_id=d.id OR s.device_id=d.gateway_device_id)
+          JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN ('active','trial')
+          WHERE d.id IN (:ids) AND p.organisation_id=d.organisation_id
+            AND p.revoked=false AND ACCESS_UNTIL>:now AND p.plan IN (:plans)
+            AND NOT EXISTS(SELECT 1 FROM ancestry a WHERE a.device_id=d.id AND
+              (lower(a.status) NOT IN ('active','trial') OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
+                (a.depth=32 OR NOT EXISTS(SELECT 1 FROM organisations ancestor WHERE ancestor.id=a.parent_id)))))
+          """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL),Map.of("ids",devices,"now",Timestamp.from(Instant.now()),"plans",plans),UUID.class);
+        return Set.copyOf(allowed);
+    }
+    public void require(UUID device,String module){if(!permits(device,module))throw new AccessDeniedException("This device needs an active licence with "+module+" access");}
+}

@@ -1,0 +1,100 @@
+package com.trackpro.service;
+
+import com.trackpro.dto.device.DeviceCreateRequest;
+import com.trackpro.dto.device.DeviceDto;
+import com.trackpro.dto.device.DeviceUpdateRequest;
+import com.trackpro.exception.BadRequestException;
+import com.trackpro.exception.NotFoundException;
+import com.trackpro.model.DeviceEntity;
+import com.trackpro.repository.DeviceRepository;
+import com.trackpro.repository.UserRepository;
+import com.trackpro.security.CurrentUser;
+import jakarta.transaction.Transactional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+
+@Service
+public class DeviceService {
+    private final DeviceRepository deviceRepository;
+    private final UserRepository userRepository;
+    private final DefaultTenant defaultTenant;
+    private final DeviceDirectoryService directory;
+    private final com.trackpro.licensing.LicenceGateway licences;
+    private final FleetCapacity capacity;
+
+    public DeviceService(DeviceRepository deviceRepository, UserRepository userRepository,DefaultTenant defaultTenant,DeviceDirectoryService directory,com.trackpro.licensing.LicenceGateway licences,FleetCapacity capacity) {
+        this.deviceRepository = deviceRepository;
+        this.userRepository = userRepository;
+        this.defaultTenant=defaultTenant;
+        this.directory=directory;this.licences=licences;this.capacity=capacity;
+    }
+
+    public Page<DeviceDto> listMine(Pageable pageable) {return directory.page(pageable,"",null);}
+    public Page<DeviceDto> searchMine(Pageable pageable,String search,java.util.List<UUID> organisations) {return directory.page(pageable,search,organisations);}
+    @Transactional
+    public DeviceDto createMine(DeviceCreateRequest req) {
+        if (deviceRepository.existsByImei(req.imei())) {
+            throw new BadRequestException("IMEI already registered");
+        }
+        var userId = CurrentUser.userId();
+        var owner = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
+        directory.requireAccount(owner.getOrganisation()==null?DefaultTenant.ID:owner.getOrganisation().getId(),com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+
+        DeviceEntity device = new DeviceEntity();
+        device.setOwner(owner);
+        device.setOrganisation(defaultTenant.forOwner(owner));
+        device.setImei(req.imei());
+        device.setName(req.name());
+        if (req.deviceType() != null && !req.deviceType().isBlank()) device.setDeviceType(req.deviceType().trim());
+        if (req.firmware() != null && !req.firmware().isBlank()) device.setFirmware(req.firmware().trim());
+        if (req.serialNo() != null) device.setSerialNo(req.serialNo().trim());
+        if (req.vehiclePlate() != null) device.setVehiclePlate(req.vehiclePlate().trim());
+        if (req.notes() != null) device.setNotes(req.notes().trim());
+        if ("dashcam".equalsIgnoreCase(device.getDeviceType())) {
+            device.setManufacturer("METTAX");
+            device.setModel("MC202P");
+        }
+        capacity.check(null,device.getOrganisation().getId(),device.getDeviceType(),null,1);
+        return toDto(deviceRepository.save(device));
+    }
+
+    public DeviceDto getMine(UUID id) {
+        return toDto(directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_READ));
+    }
+
+    @Transactional
+    public DeviceDto updateMine(UUID id, DeviceUpdateRequest req) {
+        var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+        device.setName(req.name());
+        return toDto(deviceRepository.save(device));
+    }
+
+    @Transactional
+    public void deleteMine(UUID id) {
+        var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+        licences.release(id);
+        deviceRepository.delete(device);
+    }
+
+    static DeviceDto toDto(DeviceEntity e) {
+        var org = e.getOrganisation();
+        var owner = e.getOwner();
+        return new DeviceDto(
+                e.getId(), e.getImei(), e.getName(),
+                e.getDeviceType(), e.getFirmware(), e.getVehiclePlate(),
+                e.getStatus(), e.getCreatedAt(),
+                org != null ? org.getId() : null,
+                org != null ? org.getName() : null,
+                owner != null ? owner.getDisplayName() : null,
+                e.getObjectIcon() == null || e.getObjectIcon().isBlank() ? "car" : e.getObjectIcon(),
+                e.getBleMacAddress(),
+                e.getGatewayDevice() != null ? e.getGatewayDevice().getId() : null,
+                e.getGatewayDevice() != null ? e.getGatewayDevice().getName() : null,
+                e.getFuelMeasurementRange(),
+                e.getTankCapacityLiters(),
+                e.getSensorBatteryLowMv()
+        );
+    }
+}
