@@ -8,7 +8,7 @@ spring:
     username: ${TRACKPRO_DB_USER}
     password: ${TRACKPRO_DB_PASSWORD}
     hikari:
-      maximum-pool-size: ${TRACKPRO_DB_POOL_MAX_SIZE:30}
+      maximum-pool-size: ${TRACKPRO_DB_POOL_MAX_SIZE:12}
       minimum-idle: ${TRACKPRO_DB_POOL_MIN_IDLE:5}
       connection-timeout: ${TRACKPRO_DB_CONNECTION_TIMEOUT_MS:5000}
       validation-timeout: 3000
@@ -21,10 +21,12 @@ spring:
         jdbc:
           time_zone: UTC
   flyway:
-    enabled: true
+    # Releases migrate with the one-shot `migrate` command. The API starts without migration
+    # credentials unless TRACKPRO_FLYWAY_AT_STARTUP=true is explicitly set.
+    enabled: ${TRACKPRO_FLYWAY_AT_STARTUP:false}
     url: ${TRACKPRO_DB_URL}
-    user: ${TRACKPRO_DB_MIGRATION_USER}
-    password: ${TRACKPRO_DB_MIGRATION_PASSWORD}
+    user: ${TRACKPRO_DB_MIGRATION_USER:}
+    password: ${TRACKPRO_DB_MIGRATION_PASSWORD:}
   data:
     redis:
       host: ${TRACKPRO_REDIS_HOST}

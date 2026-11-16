@@ -8,6 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 @ConfigurationPropertiesScan
 public class TrackProApplication {
     public static void main(String[] args) {
+        if(args.length>0&&args[0].equals(com.trackpro.bootstrap.MigrationCommand.NAME))
+            System.exit(com.trackpro.bootstrap.MigrationCommand.run(args));
         if(args.length>0&&args[0].equals("create-owner")){
             var command=new SpringApplication(com.trackpro.bootstrap.OwnerCommandConfiguration.class);
             command.setWebApplicationType(org.springframework.boot.WebApplicationType.NONE);

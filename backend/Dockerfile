@@ -6,6 +6,14 @@ RUN mvn -q -DskipTests package
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
+# Unprivileged runtime identity; uploads is the only writable application path (a volume in production).
+RUN groupadd --system --gid 10001 smarttracker \
+ && useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin smarttracker \
+ && mkdir -p /app/uploads \
+ && chown 10001:10001 /app/uploads
 COPY --from=build /workspace/target/trackpro-backend-0.1.0.jar /app/app.jar
+ENV TZ=UTC
+USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+# `docker run <image> migrate` runs the one-shot schema migration and exits.
+ENTRYPOINT ["java","-Duser.timezone=UTC","-jar","/app/app.jar"]

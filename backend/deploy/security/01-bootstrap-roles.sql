@@ -54,8 +54,12 @@ GRANT SELECT ON public.spatial_ref_sys TO smarttracker_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO smarttracker_migrator;
 GRANT USAGE ON SCHEMA public TO smarttracker_app;
+-- Future tables: no DELETE by default (D6). 02-application-grants.sql grants DELETE only on the
+-- reviewed list of tables the code deletes from. The REVOKE corrects clusters bootstrapped earlier.
 ALTER DEFAULT PRIVILEGES FOR ROLE smarttracker_migrator IN SCHEMA public
-    GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO smarttracker_app;
+    REVOKE DELETE ON TABLES FROM smarttracker_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE smarttracker_migrator IN SCHEMA public
+    GRANT SELECT,INSERT,UPDATE ON TABLES TO smarttracker_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE smarttracker_migrator IN SCHEMA public
     GRANT USAGE,SELECT ON SEQUENCES TO smarttracker_app;
 

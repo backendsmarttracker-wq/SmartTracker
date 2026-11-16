@@ -6,10 +6,39 @@ DO $$ BEGIN
     END IF;
 END $$;
 
+-- One transaction: DELETE is revoked and re-granted together, so a rerun never opens a window
+-- in which the running API loses a privilege it needs.
+BEGIN;
+
 -- Extension-owned objects are deliberately excluded; the bootstrap administrator grants their reads.
-SELECT format('GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE %I.%I TO smarttracker_app',n.nspname,c.relname)
+-- DELETE is not granted by default (D6). Audit, ledger and history tables stay delete-protected.
+SELECT format('GRANT SELECT,INSERT,UPDATE ON TABLE %I.%I TO smarttracker_app',n.nspname,c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='public' AND c.relkind IN ('r','p','v') AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+\gexec
+SELECT format('REVOKE DELETE ON TABLE %I.%I FROM smarttracker_app',n.nspname,c.relname)
+FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='public' AND c.relkind IN ('r','p','v') AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+\gexec
+-- Tables the API code actually deletes from (verified 16 Nov 2026 by searching repositories, JPA
+-- delete()/deleteBy*/deleteAll calls, @ManyToMany/@ElementCollection join tables and JDBC DELETE).
+-- Rows removed by ON DELETE CASCADE/SET NULL foreign keys need no grant: PostgreSQL runs referential
+-- actions as the table owner. Adding a code path that deletes from another table requires a reviewed
+-- addition here; see docs/DATABASE_ROLES.md.
+SELECT format('GRANT DELETE ON TABLE public.%I TO smarttracker_app',t)
+FROM unnest(ARRAY[
+    'alert_rule_state',                     -- AlertRuleStateStore, DeviceDataTransfer (JDBC)
+    'telemetry_events',                     -- TelemetryRetentionJob bounded retention (D3)
+    'devices','device_user_assignments',    -- DeviceService/AdminDeviceService delete + join table
+    'users','user_roles',                   -- AdminUserService/AccountUserService delete + join table
+    'organisations',                        -- AccountDirectoryService delete (empty accounts only)
+    'platform_admin_grants',                -- PlatformGrantService deleteByUserId
+    'alert_notification_setting_vehicles',  -- @ElementCollection replacement on save
+    'fleet_records',                        -- FleetRecord/Operations/AdminAccess controllers
+    'maintenance_records','expenses','documents','vendors','consigners','elock_devices','tyre_records',
+    'geofences','route_definitions'
+]) AS t
+WHERE to_regclass('public.'||quote_ident(t)) IS NOT NULL
 \gexec
 SELECT format('GRANT USAGE,SELECT ON SEQUENCE %I.%I TO smarttracker_app',n.nspname,c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -38,3 +67,5 @@ SELECT format('REVOKE ALL ON TABLE %I.%I FROM smarttracker_reporting',n.nspname,
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='public' AND c.relkind IN ('r','p','v') AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
 \gexec
+
+COMMIT;

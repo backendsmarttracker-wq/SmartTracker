@@ -1,0 +1,387 @@
+# Smart Tracker production stack for one 4 GB VPS (Ubuntu 24.04, Docker Compose v2).
+#
+# Run only through deploy/deploy.sh (or `docker compose --env-file /etc/smarttracker/smarttracker.env -f compose.yml ...`).
+# Application images are built, scanned and published by CI as ghcr.io/<repo>/{backend,web}:<git-sha>;
+# nothing is built on the server. Every service receives only the variables it needs: the API never
+# receives migration credentials and the migrate job never receives API/provider secrets.
+#
+# Memory budget (4 GB): OS+Docker 400M · PostgreSQL 1G · API 1G · Traccar 512M · web 300M ·
+# Redis 150M · nginx 64M · MQTT 30M (optional) · certbot 64M. The one-shot migrate job (384M)
+# runs before the API is replaced and is covered by the 2 GB swap file.
+#
+# Public listeners: 80/443 (nginx), 5023/5027 (API device ingest), 5015/5263 (Traccar), optional 8883 (MQTT TLS).
+# Everything else is unpublished or bound to 127.0.0.1 only. firewall-guard additionally filters DOCKER-USER.
+
+name: smarttracker
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+    compress: "true"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+services:
+  postgres:
+    <<: *hardening
+    image: ${POSTGRES_IMAGE:-postgis/postgis:15-3.4}
+    restart: unless-stopped
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    shm_size: 256m
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      # Bootstrap administrator for initdb, backups and role administration only. Never used by services.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?set POSTGRES_BOOTSTRAP_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: "--data-checksums --auth-host=scram-sha-256"
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ${WAL_ARCHIVE_DIR:-/var/backups/smarttracker/wal}:/wal-archive
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres -h 127.0.0.1 -q"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 60s
+
+  redis:
+    <<: *hardening
+    image: ${REDIS_IMAGE:-redis:7.4.2-alpine}
+    restart: unless-stopped
+    user: "999:1000"
+    read_only: true
+    cap_drop: [ALL]
+    # The password is written to a tmpfs include file so it never appears in the process arguments.
+    entrypoint: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$$REDISCLI_AUTH\" > /run/redis-auth/auth.conf && exec redis-server /usr/local/etc/redis/redis.conf"]
+    mem_limit: 150m
+    memswap_limit: 150m
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs:
+      - /run/redis-auth:size=1m,mode=0700,uid=999,gid=1000
+      - /tmp:size=8m
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mosquitto:
+    <<: *hardening
+    profiles: ["mqtt"]
+    image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.20}
+    restart: unless-stopped
+    user: "1883:1883"
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 30m
+    memswap_limit: 30m
+    volumes:
+      - ../backend/mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ../backend/mosquitto/config/acl:/mosquitto/config/acl:ro
+      - /etc/smarttracker/mqtt/passwd:/mosquitto/secrets/passwd:ro
+      - /etc/smarttracker/mqtt/tls:/mosquitto/tls:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    ports:
+      # Internet MQTT clients: TLS listener only. 1883 stays on the internal network.
+      - "8883:8883"
+    networks: [data, edge]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8883"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # One-shot schema migration. deploy.sh runs: docker compose run --rm migrate
+  migrate:
+    <<: *hardening
+    profiles: ["release"]
+    image: ghcr.io/${GHCR_REPOSITORY:?set GHCR_REPOSITORY}/backend:${IMAGE_TAG:?set IMAGE_TAG}
+    command: ["migrate"]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
+      TRACKPRO_DB_URL: jdbc:postgresql://postgres:5432/smarttracker
+      TRACKPRO_DB_MIGRATION_USER: smarttracker_migrator
+      TRACKPRO_DB_MIGRATION_PASSWORD: ${TRACKPRO_DB_MIGRATION_PASSWORD:?set TRACKPRO_DB_MIGRATION_PASSWORD}
+    tmpfs:
+      - /tmp:size=64m
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *hardening
+    image: ghcr.io/${GHCR_REPOSITORY:?set GHCR_REPOSITORY}/backend:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 1g
+    memswap_limit: 1g
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx700m -Xss512k -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=96m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
+      TRACKPRO_FLYWAY_AT_STARTUP: "false"
+      TRACKPRO_DB_URL: jdbc:postgresql://postgres:5432/smarttracker
+      TRACKPRO_DB_USER: smarttracker_app
+      TRACKPRO_DB_PASSWORD: ${TRACKPRO_DB_PASSWORD:?set TRACKPRO_DB_PASSWORD}
+      TRACKPRO_DB_POOL_MAX_SIZE: ${TRACKPRO_DB_POOL_MAX_SIZE:-12}
+      TRACKPRO_DB_POOL_MIN_IDLE: ${TRACKPRO_DB_POOL_MIN_IDLE:-4}
+      TRACKPRO_DB_CONNECTION_TIMEOUT_MS: ${TRACKPRO_DB_CONNECTION_TIMEOUT_MS:-5000}
+      TRACKPRO_DB_LEAK_DETECTION_MS: ${TRACKPRO_DB_LEAK_DETECTION_MS:-20000}
+      TRACKPRO_REDIS_HOST: redis
+      TRACKPRO_REDIS_PORT: "6379"
+      TRACKPRO_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      TRACKPRO_ALLOWED_ORIGINS: ${TRACKPRO_ALLOWED_ORIGINS:?set TRACKPRO_ALLOWED_ORIGINS}
+      TRACKPRO_JWT_SECRET: ${TRACKPRO_JWT_SECRET:?set TRACKPRO_JWT_SECRET}
+      TRACKPRO_JWT_KEY_ID: ${TRACKPRO_JWT_KEY_ID:-current}
+      TRACKPRO_JWT_ISSUER: ${TRACKPRO_JWT_ISSUER:-trackpro}
+      TRACKPRO_BOOTSTRAP_ADMIN_ENABLED: "false"
+      TRACKPRO_SERVER_HOST: ${DEVICE_HOSTNAME:?set DEVICE_HOSTNAME}
+      TRACKPRO_DEVICE_SECRET_KEY: ${TRACKPRO_DEVICE_SECRET_KEY:?set TRACKPRO_DEVICE_SECRET_KEY}
+      TRACKPRO_TCP_ENABLED: "true"
+      TRACKPRO_TCP_PORT: "5023"
+      TRACKPRO_TELTONIKA_PORT: "5027"
+      TRACKPRO_RETENTION_TELEMETRY_ENABLED: ${TELEMETRY_RETENTION_ENABLED:-false}
+      TRACKPRO_RETENTION_TELEMETRY_DAYS: ${TELEMETRY_RETENTION_DAYS:-365}
+      SMS_PROVIDER: ${SMS_PROVIDER:-none}
+      SMS_WEBHOOK_SECRET: ${SMS_WEBHOOK_SECRET:-}
+      SMS_DELIVERY_STATUS_ENABLED: ${SMS_DELIVERY_STATUS_ENABLED:-false}
+      TERMII_API_KEY: ${TERMII_API_KEY:-}
+      TERMII_SENDER_ID: ${TERMII_SENDER_ID:-}
+      AT_API_KEY: ${AT_API_KEY:-}
+      AT_USERNAME: ${AT_USERNAME:-}
+      AT_SENDER_ID: ${AT_SENDER_ID:-}
+      TRACKPRO_MQTT_ENABLED: ${TRACKPRO_MQTT_ENABLED:-false}
+      TRACKPRO_MQTT_BROKER: tcp://mosquitto:1883
+      TRACKPRO_MQTT_USER: ${TRACKPRO_MQTT_USER:-}
+      TRACKPRO_MQTT_PASS: ${TRACKPRO_MQTT_PASS:-}
+      TRACKPRO_METTAX_ENABLED: ${TRACKPRO_METTAX_ENABLED:-false}
+      TRACKPRO_METTAX_DEVICE_TIMEZONE: ${TRACKPRO_METTAX_DEVICE_TIMEZONE:-UTC}
+      TRACKPRO_METTAX_UPLOAD_DIRECTORY: /app/uploads/mettax
+      TRACKPRO_DASHCAM_STREAMING_ENABLED: ${TRACKPRO_DASHCAM_STREAMING_ENABLED:-false}
+      TRACKPRO_TRACCAR_URL: http://traccar:8082
+      TRACKPRO_TRACCAR_USER: ${TRACKPRO_TRACCAR_USER:-}
+      TRACKPRO_TRACCAR_PASSWORD: ${TRACKPRO_TRACCAR_PASSWORD:-}
+      RESEND_ENABLED: ${RESEND_ENABLED:-false}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      RESEND_REPLY_TO: ${RESEND_REPLY_TO:-}
+      # AI: hosted OpenAI-compatible endpoint in the 4 GB profile (no local model).
+      TRACKPRO_AI_ENABLED: ${TRACKPRO_AI_ENABLED:-false}
+      FLEET_AI_BASE_URL: ${FLEET_AI_BASE_URL:-}
+      FLEET_AI_MODEL: ${FLEET_AI_MODEL:-}
+      FLEET_AI_API_KEY: ${FLEET_AI_API_KEY:-}
+      FLEET_AI_HEALTH_PATH: ${FLEET_AI_HEALTH_PATH:-/v1/models}
+      FLEET_AI_LOCAL_TEMPLATE_OPTIONS: ${FLEET_AI_LOCAL_TEMPLATE_OPTIONS:-false}
+      FLEET_AI_MAX_TOKENS: ${FLEET_AI_MAX_TOKENS:-160}
+      FLEET_AI_TIMEOUT_SECONDS: ${FLEET_AI_TIMEOUT_SECONDS:-60}
+      FLEET_AI_MAX_CONCURRENT_REQUESTS: ${FLEET_AI_MAX_CONCURRENT_REQUESTS:-2}
+      FLEET_AI_MAX_QUEUE_SIZE: ${FLEET_AI_MAX_QUEUE_SIZE:-5}
+      FLEET_AI_INSIGHTS_SCAN_INTERVAL_MS: ${FLEET_AI_INSIGHTS_SCAN_INTERVAL_MS:-900000}
+    ports:
+      - "5023:5023"             # GT06-family native ingest
+      - "5027:5027"             # Teltonika Codec 8/8E native ingest
+      - "127.0.0.1:8080:8080"   # loopback only: deploy health checks
+    volumes:
+      - document_uploads:/app/uploads
+    tmpfs:
+      - /tmp:size=128m
+    networks: [data, edge]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # The runtime image has no curl; bash /dev/tcp keeps the image minimal.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    stop_grace_period: 40s
+
+  web:
+    <<: *hardening
+    image: ghcr.io/${GHCR_REPOSITORY:?set GHCR_REPOSITORY}/web:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 300m
+    memswap_limit: 300m
+    environment:
+      NODE_ENV: production
+      TZ: UTC
+      NODE_OPTIONS: "--max-old-space-size=192"
+      TRACKPRO_API_BASE_URL: http://backend:8080
+      SMARTTRACKER_ALLOWED_ORIGINS: ${WEB_ALLOWED_ORIGINS:?set WEB_ALLOWED_ORIGINS}
+    tmpfs:
+      - /tmp:size=32m
+      - /app/.next/cache:size=64m,uid=65532,gid=65532
+    networks: [edge]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # Distroless image: no shell, so the check uses the bundled node runtime.
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  traccar:
+    <<: *hardening
+    image: ${TRACCAR_IMAGE:-traccar/traccar:6.14.5-alpine}
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    cap_drop: [ALL]
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    working_dir: /opt/traccar
+    # Explicit heap: the image default (1 GB) does not fit the 4 GB profile.
+    entrypoint: ["java", "-Xms128m", "-Xmx384m", "-Xss512k", "-XX:+ExitOnOutOfMemoryError", "-Duser.timezone=UTC", "-Djava.net.preferIPv4Stack=true"]
+    command: ["-jar", "tracker-server.jar", "conf/traccar.xml"]
+    environment:
+      TZ: UTC
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://postgres:5432/smarttracker_traccar
+      DATABASE_USER: smarttracker_traccar
+      DATABASE_PASSWORD: ${TRACCAR_DB_PASSWORD:?set TRACCAR_DB_PASSWORD}
+    volumes:
+      - ../backend/traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      - traccar_data:/opt/traccar/data
+      - ${TRACCAR_LOG_DIR:-/var/log/smarttracker/traccar}:/opt/traccar/logs
+    ports:
+      - "5015:5015"             # JT/T808 telemetry and control
+      - "5263:5263"             # JT/T1078 video ingress
+      - "127.0.0.1:8082:8082"   # admin UI/API: loopback only (SSH tunnel)
+      # Further installed-model ports: add them in compose.override.yml (see RUNBOOKS.md "Adding a device model").
+    networks: [data, edge]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8082/api/server || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    stop_grace_period: 30s
+
+  nginx:
+    <<: *hardening
+    image: ${NGINX_IMAGE:-nginx:1.27.3-alpine}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE, DAC_OVERRIDE]
+    mem_limit: 64m
+    memswap_limit: 64m
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      DEVICE_HOSTNAME: ${DEVICE_HOSTNAME:?set DEVICE_HOSTNAME}
+      TLS_CERT_NAME: ${TLS_CERT_NAME:-smarttracker}
+      HSTS_VALUE: ${HSTS_VALUE:-}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      # NGINX_MODE=bootstrap serves HTTP/ACME only (before the first certificate); tls is the normal mode.
+      - ./nginx/templates/${NGINX_MODE:-tls}:/etc/nginx/templates:ro
+      - ./nginx/entrypoint.d/40-reload-on-renewal.sh:/docker-entrypoint.d/40-reload-on-renewal.sh:ro
+      - certbot_www:/var/www/certbot:ro
+      - certbot_certs:/etc/letsencrypt:ro
+    tmpfs:
+      - /etc/nginx/conf.d:size=1m
+      - /var/cache/nginx:size=32m
+      - /var/run:size=1m
+      - /tmp:size=16m
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/.well-known/nginx-health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  certbot:
+    <<: *hardening
+    image: ${CERTBOT_IMAGE:-certbot/certbot:v3.0.1}
+    restart: unless-stopped
+    mem_limit: 64m
+    memswap_limit: 64m
+    # Renewal loop. The deploy hook touches a marker that nginx's reload watcher picks up.
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --quiet --webroot -w /var/www/certbot --deploy-hook 'touch /etc/letsencrypt/renewal-marker'; sleep 12h & wait $${!}; done"]
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_certs:/etc/letsencrypt
+      - certbot_logs:/var/log/letsencrypt
+    networks: [edge]
+
+  # Optional local model (NOT for the 4 GB profile). Requires >= 8 GB RAM.
+  llama-cpp:
+    <<: *hardening
+    profiles: ["local-ai"]
+    image: ${LLAMA_CPP_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 3g
+    command: ["-m", "/models/${FLEET_AI_MODEL_FILE:-model.gguf}", "--host", "0.0.0.0", "--port", "8000", "-c", "4096", "--parallel", "1"]
+    volumes:
+      - ${FLEET_AI_MODELS_DIR:-/opt/smarttracker/models}:/models:ro
+    networks: [data]
+
+volumes:
+  postgres_data:
+  redis_data:
+  document_uploads:
+  traccar_data:
+  mosquitto_data:
+  mosquitto_log:
+  certbot_www:
+  certbot_certs:
+  certbot_logs:
+
+networks:
+  # Databases and caches: no route to the internet and nothing published.
+  data:
+    internal: true
+  # Reverse proxy, device listeners and outbound provider traffic.
+  edge: {}
