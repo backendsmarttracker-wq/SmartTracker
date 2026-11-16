@@ -28,13 +28,13 @@ public class DeviceLicenceGate {
             SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM ancestry a JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
           )
           SELECT DISTINCT d.id FROM devices d JOIN licence_slots s ON (s.device_id=d.id OR s.device_id=d.gateway_device_id)
-          JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN ('active','trial')
+          JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN OPERATIONAL_STATUSES
           WHERE d.id IN (:ids) AND p.organisation_id=d.organisation_id
             AND p.revoked=false AND ACCESS_UNTIL>:now AND p.plan IN (:plans)
             AND NOT EXISTS(SELECT 1 FROM ancestry a WHERE a.device_id=d.id AND
-              (lower(a.status) NOT IN ('active','trial') OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
+              (lower(a.status) NOT IN OPERATIONAL_STATUSES OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
                 (a.depth=32 OR NOT EXISTS(SELECT 1 FROM organisations ancestor WHERE ancestor.id=a.parent_id)))))
-          """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL),Map.of("ids",devices,"now",Timestamp.from(Instant.now()),"plans",plans),UUID.class);
+          """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL).replace("OPERATIONAL_STATUSES",com.trackpro.security.AccountStatus.OPERATIONAL_SQL),Map.of("ids",devices,"now",Timestamp.from(Instant.now()),"plans",plans),UUID.class);
         return Set.copyOf(allowed);
     }
     public void require(UUID device,String module){if(!permits(device,module))throw new AccessDeniedException("This device needs an active licence with "+module+" access");}

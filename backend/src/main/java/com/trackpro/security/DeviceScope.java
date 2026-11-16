@@ -26,7 +26,7 @@ public class DeviceScope {
         var selected=new LinkedHashSet<UUID>(requested);
         for(UUID id:selected){
             if(id==null||!scope.permits(id)||!accounts.existsById(id))throw new AccessDeniedException("Selected account is unavailable");
-            if(capability.write()&&(!accounts.findById(id).map(account->"Active".equalsIgnoreCase(account.getStatus())).orElse(false)||!tree.active(id)))throw new AccessDeniedException("Selected account or an ancestor is not active");
+            if(capability.write()&&(!accounts.findById(id).map(account->AccountStatus.operational(account.getStatus())).orElse(false)||!tree.active(id)))throw new AccessDeniedException("Selected account or an ancestor is not active");
         }
         return new Selection(scope.userId(),false,false,Collections.unmodifiableSet(selected));
     }

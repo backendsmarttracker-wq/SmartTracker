@@ -45,7 +45,7 @@ public class AccountScopeResolver {
         boolean writer=admin||manager&&(capability==PlatformCapability.DEVICE_MANAGE||capability==PlatformCapability.SUPPORT_OPERATE);
         if(capability.write()&&!writer)return new Scope(actor,own,false,false,Set.of());
         if(own==null)return new Scope(actor,null,false,!capability.write(),Set.of());
-        if(!Set.of("active","trial").contains(String.valueOf(user.getOrganisation().getStatus()).toLowerCase(Locale.ROOT))||!tree.active(own))return new Scope(actor,own,false,false,Set.of());
+        if(!AccountStatus.operational(user.getOrganisation().getStatus())||!tree.active(own))return new Scope(actor,own,false,false,Set.of());
         return new Scope(actor,own,false,false,admin?tree.subtree(own):Set.of(own));
     }
 }
