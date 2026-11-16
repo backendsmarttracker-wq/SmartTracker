@@ -40,7 +40,7 @@ class TelemetryRetentionJobTest {
 
     @Test void keepsQueuedAlertWorkAndEachDevicesNewestRow(){
         String sql=TelemetryRetentionJob.DELETE_BATCH;
-        assertTrue(sql.contains("alert_status NOT IN ('PENDING','RETRY')"));
+        assertTrue(sql.contains("NOT EXISTS (SELECT 1 FROM telemetry_alert_jobs j WHERE j.event_id=t.id)"));
         assertTrue(sql.contains("n.event_time>t.event_time"));
         assertTrue(sql.contains("SKIP LOCKED"));
     }

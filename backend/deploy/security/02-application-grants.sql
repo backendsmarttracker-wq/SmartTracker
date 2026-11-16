@@ -29,6 +29,7 @@ SELECT format('GRANT DELETE ON TABLE public.%I TO smarttracker_app',t)
 FROM unnest(ARRAY[
     'alert_rule_state',                     -- AlertRuleStateStore, DeviceDataTransfer (JDBC)
     'telemetry_events',                     -- TelemetryRetentionJob bounded retention (D3)
+    'telemetry_alert_jobs',                 -- TelemetryAlertJobs removes finished jobs (V54)
     'devices','device_user_assignments',    -- DeviceService/AdminDeviceService delete + join table
     'users','user_roles',                   -- AdminUserService/AccountUserService delete + join table
     'organisations',                        -- AccountDirectoryService delete (empty accounts only)
