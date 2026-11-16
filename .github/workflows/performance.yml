@@ -86,7 +86,7 @@ jobs:
           TRACKPRO_REDIS_PASSWORD=$REDIS_PASSWORD
           TRACKPRO_JWT_SECRET=$TRACKPRO_JWT_SECRET
           TRACKPRO_JWT_KEY_ID=ci-performance
-          TRACKPRO_ALLOWED_ORIGINS=http://127.0.0.1:8080
+          TRACKPRO_ALLOWED_ORIGINS=https://perf.example.test
           TRACKPRO_TCP_ENABLED=true
           TRACKPRO_MQTT_ENABLED=false
           TRACKPRO_METTAX_ENABLED=false
@@ -116,7 +116,7 @@ jobs:
           node tools/load/device-simulator.mjs --host 127.0.0.1 --devices "$DEVICES" --interval 10 --duration 300 --mix 0.5 --records 1 --out perf/simulator.json > perf/simulator.log 2>&1 &
           sim=$!
           sleep 20
-          EMAIL=perf-owner@example.test PASSWORD="$OWNER_PASSWORD" node tools/load/ws-latency.mjs --api http://127.0.0.1:8080 --origin http://127.0.0.1:8080 --sessions 10 --devices 100 --duration 240 --out perf/realtime.json > perf/realtime.log 2>&1 &
+          EMAIL=perf-owner@example.test PASSWORD="$OWNER_PASSWORD" node tools/load/ws-latency.mjs --api http://127.0.0.1:8080 --origin https://perf.example.test --sessions 10 --devices 100 --duration 240 --out perf/realtime.json > perf/realtime.log 2>&1 &
           ws=$!
           k6 run -q -e API=http://127.0.0.1:8080 -e EMAIL=perf-owner@example.test -e PASSWORD="$OWNER_PASSWORD" -e VUS=30 -e DURATION=4m -e THINK_SECONDS=2 \
             --summary-export perf/api.json tools/load/k6-api.js > perf/api.log 2>&1 || echo "k6 budgets exceeded (recorded in perf/api.json)"
