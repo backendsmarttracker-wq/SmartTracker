@@ -18,7 +18,7 @@ class FleetReadScopeTest {
     final Map<UUID,DeviceEntity> entities=new HashMap<>();JdbcTemplate jdbc;FleetReadScope service;
     @BeforeEach void setup(){
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:read_scope_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
-        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(40),gateway_device_id UUID,data_visible_from TIMESTAMP)");jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
+        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(40),gateway_device_id UUID,data_visible_from TIMESTAMP,archived_at TIMESTAMP WITH TIME ZONE)");jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
         when(scopes.resolve(null)).thenReturn(new DeviceScope.Selection(actor,false,false,Set.of(own)));when(scopes.resolve(List.of())).thenReturn(new DeviceScope.Selection(actor,false,false,Set.of()));
         when(devices.findScopedDirectoryRows(anyCollection(),anyBoolean(),anyBoolean(),any(),anyCollection())).thenAnswer(call->((Collection<UUID>)call.getArgument(0)).stream().map(entities::get).toList());
         service=new FleetReadScope(scopes,devices,licences,new NamedParameterJdbcTemplate(jdbc));

@@ -19,6 +19,12 @@ import org.hibernate.annotations.UuidGenerator;
 @Entity
 @org.hibernate.annotations.DynamicUpdate
 @jakarta.persistence.EntityListeners(com.trackpro.sms.DeviceSimChangeListener.class)
+// Archived devices (V58) keep their history rows but every entity query (IMEI resolution, lists,
+// repository findById) excludes them, so the IMEI can be registered again. A filter (unlike a
+// class-level SQL restriction) does not apply to load-by-key or to-one associations, so historical
+// telemetry, alerts, fuel and trips still resolve their archived device.
+@org.hibernate.annotations.FilterDef(name = "liveDevices", autoEnabled = true, defaultCondition = "archived_at IS NULL")
+@org.hibernate.annotations.Filter(name = "liveDevices")
 @Table(name = "devices")
 public class DeviceEntity {
     /** SIM number as last loaded or flushed; used to retire SMS correlations when the SIM changes. Not persisted. */
@@ -49,7 +55,8 @@ public class DeviceEntity {
     @JoinColumn(name = "organisation_id")
     private OrganisationEntity organisation;
 
-    @Column(nullable = false, unique = true, length = 32)
+    // Unique among live devices only: PostgreSQL enforces this with V58's partial index.
+    @Column(nullable = false, length = 32)
     private String imei;
 
     @Column(nullable = false, length = 120)
@@ -140,6 +147,8 @@ public class DeviceEntity {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name="data_visible_from") private Instant dataVisibleFrom;
+    @Column(name="archived_at") private Instant archivedAt;
+    @Column(name="archived_by") private UUID archivedBy;
     public Instant getDataVisibleFrom(){return dataVisibleFrom;}public void setDataVisibleFrom(Instant value){dataVisibleFrom=value;}
 
     public UUID getId() { return id; }
@@ -242,4 +251,7 @@ public class DeviceEntity {
     public void setApnConfigured(boolean apnConfigured) { this.apnConfigured = apnConfigured; }
 
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getArchivedAt() { return archivedAt; }
+    public UUID getArchivedBy() { return archivedBy; }
+    public void archive(UUID actor, Instant at) { archivedAt = at; archivedBy = actor; }
 }

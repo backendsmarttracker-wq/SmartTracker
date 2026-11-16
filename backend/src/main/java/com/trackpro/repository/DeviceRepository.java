@@ -12,6 +12,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
+    /** Live devices only: routed through a query so the archived-device filter applies (V58). */
+    @Override
+    @Query("SELECT d FROM DeviceEntity d WHERE d.id=:id")
+    Optional<DeviceEntity> findById(@Param("id") UUID id);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DeviceEntity d WHERE d.imei=:imei")
     Optional<DeviceEntity> findActivationDevice(@Param("imei") String imei);

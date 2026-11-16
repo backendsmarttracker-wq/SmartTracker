@@ -256,12 +256,12 @@ public class AdminDeviceService {
         if(!user.isEnabled()||!defaultRoot&&(user.getOrganisation()==null||!user.getOrganisation().getId().equals(account)))throw new BadRequestException("Choose an active user in the device account");
     }
 
+    /** Archives (never deletes) so telemetry, alerts, fuel and trip history survive; see DeviceArchival. */
     @Transactional
     public void delete(UUID id) {
         DeviceEntity d = deviceRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Device not found"));
-        licences.release(id);
-        deviceRepository.delete(d);
+        DeviceArchival.archive(deviceRepository,licences,d);
     }
 
     private void updateCommandPassword(DeviceEntity device, String password) {

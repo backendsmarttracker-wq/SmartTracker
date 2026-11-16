@@ -71,11 +71,11 @@ public class DeviceService {
         return toDto(deviceRepository.save(device));
     }
 
+    /** Archives (never deletes) so telemetry, alerts, fuel and trip history survive; see DeviceArchival. */
     @Transactional
     public void deleteMine(UUID id) {
         var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
-        licences.release(id);
-        deviceRepository.delete(device);
+        DeviceArchival.archive(deviceRepository,licences,device);
     }
 
     static DeviceDto toDto(DeviceEntity e) {

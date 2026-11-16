@@ -16,7 +16,7 @@ class FuelSensorWorkspaceServiceTest {
     JdbcTemplate jdbc;FuelSensorWorkspaceService service;final UUID account=UUID.randomUUID(),one=UUID.randomUUID(),two=UUID.randomUUID(),foreign=UUID.randomUUID();
     @BeforeEach void setup(){
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:fuel_workspace_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
-        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP)");jdbc.execute("CREATE TABLE fuel_readings(id UUID PRIMARY KEY,device_id UUID,event_time TIMESTAMP,received_at TIMESTAMP,fuel_level_pct DOUBLE,fuel_liters DOUBLE,temperature_c DOUBLE,tank_id VARCHAR(32),raw_level INT,sensor_battery_mv INT,sensor_mac VARCHAR(17))");
+        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP,archived_at TIMESTAMP WITH TIME ZONE)");jdbc.execute("CREATE TABLE fuel_readings(id UUID PRIMARY KEY,device_id UUID,event_time TIMESTAMP,received_at TIMESTAMP,fuel_level_pct DOUBLE,fuel_liters DOUBLE,temperature_c DOUBLE,tank_id VARCHAR(32),raw_level INT,sensor_battery_mv INT,sensor_mac VARCHAR(17))");
         for(var id:List.of(one,two,foreign))jdbc.update("INSERT INTO devices(id) VALUES(?)",id);
         service=new FuelSensorWorkspaceService(directory,licences,new NamedParameterJdbcTemplate(jdbc));
     }

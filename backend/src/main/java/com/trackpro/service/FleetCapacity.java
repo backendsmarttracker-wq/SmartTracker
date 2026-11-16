@@ -41,7 +41,7 @@ public class FleetCapacity {
             WITH RECURSIVE branch(id,depth) AS (
               SELECT id,0 FROM organisations WHERE id=:account
               UNION ALL SELECT o.id,b.depth+1 FROM organisations o JOIN branch b ON o.parent_id=b.id WHERE b.depth<32
-            ) SELECT count(*) FROM devices d WHERE d.organisation_id IN (SELECT id FROM branch)
+            ) SELECT count(*) FROM devices d WHERE d.organisation_id IN (SELECT id FROM branch) AND d.archived_at IS NULL
               AND lower(trim(coalesce(d.device_type,'')))<>'fuel sensor'
               AND (lower(trim(coalesce(d.device_type,'')))<>'dashcam' OR d.gateway_device_id IS NULL)
             """+omit,params,Long.class);

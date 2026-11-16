@@ -31,9 +31,10 @@ public class DeviceScope {
         return new Selection(scope.userId(),false,false,Collections.unmodifiableSet(selected));
     }
     public static String predicate(){
+        // Archived devices (V58) never belong to a live fleet scope.
         return """
-          (:globalScope=true OR d.organisation_id IN (:accountIds) OR (:personalScope=true AND
-            (d.owner_user_id=:actor OR EXISTS(SELECT 1 FROM device_user_assignments du WHERE du.device_id=d.id AND du.user_id=:actor))))
+          (d.archived_at IS NULL AND (:globalScope=true OR d.organisation_id IN (:accountIds) OR (:personalScope=true AND
+            (d.owner_user_id=:actor OR EXISTS(SELECT 1 FROM device_user_assignments du WHERE du.device_id=d.id AND du.user_id=:actor)))))
           """;
     }
 }

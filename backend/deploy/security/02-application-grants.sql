@@ -56,8 +56,10 @@ GRANT SELECT,UPDATE ON device_quarantine_gate TO smarttracker_app;
 CREATE SCHEMA IF NOT EXISTS reporting AUTHORIZATION smarttracker_migrator;
 REVOKE ALL ON SCHEMA reporting FROM PUBLIC;
 GRANT USAGE ON SCHEMA reporting TO smarttracker_reporting;
+-- Archived devices (V58) stay visible for trusted historical reporting; archived_at distinguishes them.
+-- The column is appended last so CREATE OR REPLACE VIEW remains valid on an existing view.
 CREATE OR REPLACE VIEW reporting.devices AS
-    SELECT id,organisation_id,name,vehicle_plate,device_type,status FROM public.devices;
+    SELECT id,organisation_id,name,vehicle_plate,device_type,status,archived_at FROM public.devices;
 CREATE OR REPLACE VIEW reporting.telemetry AS
     SELECT id,device_id,event_time,received_at,latitude,longitude,speed_kph,ignition FROM public.telemetry_events;
 CREATE OR REPLACE VIEW reporting.fuel AS
