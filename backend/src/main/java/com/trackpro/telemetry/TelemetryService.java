@@ -77,6 +77,8 @@ public class TelemetryService {
     private final ConcurrentMap<UUID, CachedVoltage> vehicleVoltageCache = new ConcurrentHashMap<>();
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired(required = false) private TelemetryRejectionLog rejectionLog;
+    /** Newest report per device for fleet-wide reads; maintained under the ingestion lock in this transaction. */
+    @Autowired(required = false) private DeviceLatestStateStore latestState;
     @Autowired private com.trackpro.repository.TelemetryAlertJobRepository alertJobs;
 
     @Autowired
@@ -167,6 +169,7 @@ public class TelemetryService {
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());
         telemetryRepository.save(event);
+        if(latestState!=null)latestState.record(event);
         // Only newer valid positions make a record historical: heartbeats and other position-less frames stamped
         // with server time must not demote the next real fix whose device time is slightly older.
         boolean historical=device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());

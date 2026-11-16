@@ -30,6 +30,8 @@ class DashboardSnapshotServiceTest {
         for(var account:List.of(own,foreign))jdbc.update("INSERT INTO organisations VALUES(?,NULL,'active')",account);
 
         jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,speed_kph DOUBLE,voltage_mv INT,ignition BOOLEAN,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,latitude DOUBLE DEFAULT 6.5,longitude DOUBLE DEFAULT 3.4,satellites INT DEFAULT 8)");
+        // Readers use the ingestion-maintained latest-state table; here it is derived from the seeded history with the same ordering.
+        jdbc.execute("CREATE VIEW device_latest_state AS SELECT t.device_id,t.id AS event_id,t.event_time,t.received_at,t.latitude,t.longitude,t.speed_kph,t.satellites,t.ignition,t.voltage_mv FROM telemetry_events t WHERE t.id=(SELECT l.id FROM telemetry_events l WHERE l.device_id=t.device_id ORDER BY l.event_time DESC,l.received_at DESC,l.id DESC FETCH FIRST 1 ROW ONLY)");
         jdbc.execute("CREATE TABLE fuel_readings(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,fuel_level_pct DOUBLE,fuel_liters DOUBLE,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE users(id UUID PRIMARY KEY,organisation_id UUID,enabled BOOLEAN,score_total DOUBLE,total_trips_scored INT)");
         jdbc.execute("CREATE TABLE roles(id UUID PRIMARY KEY,name VARCHAR(32))");jdbc.execute("CREATE TABLE user_roles(user_id UUID,role_id UUID)");

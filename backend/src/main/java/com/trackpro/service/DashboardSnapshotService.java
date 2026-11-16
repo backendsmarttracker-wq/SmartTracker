@@ -52,19 +52,20 @@ public class DashboardSnapshotService {
         var permissions=access.snapshot(scope.actor()).orElseThrow(()->new UnauthorizedException("Account unavailable"));
         if(!permissions.permits("/api/v1/dashboard/snapshot","GET"))throw new org.springframework.security.access.AccessDeniedException("Dashboard unavailable");
         String base=SCOPED+VEHICLES;
-        // One index probe per vehicle (LATERAL); a scalar-subquery join let PostgreSQL hash the whole telemetry table (measured 3.5 s at 1 M rows).
-        var totals=jdbc.queryForMap(latest(base+"""
+        // Latest report per vehicle comes from device_latest_state (one row per device). Searching telemetry history per request
+        // measured 3.5 s per call at 1 M positions on PostgreSQL and exhausted the connection pool.
+        var totals=jdbc.queryForMap(base+"""
           SELECT count(*) AS total,
-            coalesce(sum(CASE WHEN t.id IS NOT NULL THEN 1 ELSE 0 END),0) AS reporting,
+            coalesce(sum(CASE WHEN t.device_id IS NOT NULL THEN 1 ELSE 0 END),0) AS reporting,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now THEN 1 ELSE 0 END),0) AS online,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND (t.latitude IS NULL OR t.longitude IS NULL OR coalesce(t.satellites,-1)=0) THEN 1 ELSE 0 END),0) AS online_no_gps,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND t.speed_kph>5 THEN 1 ELSE 0 END),0) AS moving,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND t.ignition=true THEN 1 ELSE 0 END),0) AS idle,
             coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND coalesce(t.ignition,false)=false THEN 1 ELSE 0 END),0) AS stopped,
             avg(t.speed_kph) AS average_speed,avg(t.voltage_mv)/1000.0 AS average_voltage
-          FROM vehicles v LEFT JOIN telemetry_events t ON t.id=(SELECT e.id FROM telemetry_events e
-            WHERE e.device_id=v.id AND LICENCE_CONTROL AND (v.data_visible_from IS NULL OR e.event_time>=v.data_visible_from) ORDER BY e.event_time DESC,e.received_at DESC,e.id DESC FETCH FIRST 1 ROW ONLY)
-          """.replace("LICENCE_CONTROL",com.trackpro.licensing.ScopedLicenceSql.permits("v","control")),"telemetry_events","t","e","e.id,e.received_at,e.latitude,e.longitude,e.satellites,e.speed_kph,e.ignition,e.voltage_mv"),params);
+          FROM vehicles v LEFT JOIN device_latest_state t ON t.device_id=v.id AND LICENCE_CONTROL
+            AND (v.data_visible_from IS NULL OR t.event_time>=v.data_visible_from)
+          """.replace("LICENCE_CONTROL",com.trackpro.licensing.ScopedLicenceSql.permits("v","control")),params);
         long total=n(totals,"total"),reporting=n(totals,"reporting"),online=n(totals,"online");
         var fleet=new Fleet(total,reporting,online,reporting-online,total-reporting,d(totals,"average_speed"),d(totals,"average_voltage"),
                 new Motion(n(totals,"moving"),n(totals,"idle"),n(totals,"stopped"),total-online),n(totals,"online_no_gps"));

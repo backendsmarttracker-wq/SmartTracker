@@ -11,5 +11,13 @@ SELECT gen_random_uuid(), d.id, ts, ts + interval '2 seconds',
 FROM devices d
 CROSS JOIN generate_series(now() at time zone 'UTC' - (:'days' || ' days')::interval, now() at time zone 'UTC' - interval '10 minutes', (:'interval_minutes' || ' minutes')::interval) AS ts
 WHERE d.name = 'Load vehicle';
+-- Seeded rows bypass ingestion, so refresh the maintained latest-state rows the same way V61 backfills them.
+INSERT INTO device_latest_state(device_id,event_id,event_time,received_at,latitude,longitude,speed_kph,heading_deg,satellites,ignition,voltage_mv,gps_fix)
+SELECT DISTINCT ON (t.device_id) t.device_id,t.id,t.event_time,t.received_at,t.latitude,t.longitude,t.speed_kph,t.heading_deg,t.satellites,t.ignition,t.voltage_mv,t.gps_fix
+FROM telemetry_events t ORDER BY t.device_id,t.event_time DESC,t.received_at DESC,t.id DESC
+ON CONFLICT (device_id) DO UPDATE SET event_id=EXCLUDED.event_id,event_time=EXCLUDED.event_time,received_at=EXCLUDED.received_at,latitude=EXCLUDED.latitude,
+  longitude=EXCLUDED.longitude,speed_kph=EXCLUDED.speed_kph,heading_deg=EXCLUDED.heading_deg,satellites=EXCLUDED.satellites,ignition=EXCLUDED.ignition,
+  voltage_mv=EXCLUDED.voltage_mv,gps_fix=EXCLUDED.gps_fix;
 ANALYZE telemetry_events;
+ANALYZE device_latest_state;
 SELECT count(*) AS seeded_rows FROM telemetry_events;

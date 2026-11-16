@@ -35,7 +35,11 @@ const latencies = [], stats = { opened: 0, connected: 0, errors: 0, frames: 0, u
 const frame = (command, headers, body = '') => `${command}\n${Object.entries(headers).map(([k, v]) => `${k}:${v}`).join('\n')}\n\n${body}\0`;
 
 async function open() {
-  const { ticket } = await json('/api/v1/realtime/ticket', { method: 'POST', headers: auth });
+  let ticket;
+  for (let attempt = 1; !ticket; attempt++) {
+    try { ({ ticket } = await json('/api/v1/realtime/ticket', { method: 'POST', headers: auth })); }
+    catch (error) { stats.ticketFailures = (stats.ticketFailures || 0) + 1; if (attempt >= 10) throw error; await new Promise((resolve) => setTimeout(resolve, 2000 * attempt)); }
+  }
   const socket = new WebSocket(api.replace(/^http/, 'ws') + '/ws/websocket', { headers: { Origin: origin } });
   socket.addEventListener('open', () => { stats.opened++; socket.send(frame('CONNECT', { 'accept-version': '1.2', 'heart-beat': '0,0', Authorization: `Bearer ${ticket}` })); });
   socket.addEventListener('message', (event) => {

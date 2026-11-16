@@ -76,6 +76,15 @@ class TelemetryIngestReliabilityTest {
         assertEquals("PENDING",queue(telemetry.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(d.getId()).orElseThrow()));
     }
 
+    @Test void ingestionMaintainsTheLatestStateRowAndLateBufferedRecordsDoNotOverwriteIt(){
+        var d=tracker();Instant newer=Instant.now().minusSeconds(30).truncatedTo(java.time.temporal.ChronoUnit.SECONDS),older=newer.minusSeconds(600);
+        ingestion.ingestPacket(List.of(fix(d,newer,6.70).build()));
+        ingestion.ingestPacket(List.of(fix(d,older,6.10).build()));
+        assertEquals(2,stored(d));
+        assertEquals(6.70,jdbc.queryForObject("SELECT latitude FROM device_latest_state WHERE device_id=?",Double.class,d.getId()),1e-9);
+        assertEquals(jdbc.queryForObject("SELECT id FROM telemetry_events WHERE device_id=? ORDER BY event_time DESC,received_at DESC,id DESC FETCH FIRST 1 ROW ONLY",UUID.class,d.getId()),
+                jdbc.queryForObject("SELECT event_id FROM device_latest_state WHERE device_id=?",UUID.class,d.getId()));
+    }
     @Test void anInvalidFixIsStoredForRulesButNeverMovesTheLatestPosition(){
         var d=tracker();Instant valid=Instant.now().minusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.SECONDS),lost=valid.plusSeconds(60);
         ingestion.ingestPacket(List.of(fix(d,valid,6.50).build(),fix(d,lost,0.01).satellites(0).gpsFix(false).build()));
