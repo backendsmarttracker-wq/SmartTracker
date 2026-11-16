@@ -1,0 +1,12 @@
+[Unit]
+Description=Smart Tracker monthly restore drill
+After=docker.service
+Requires=docker.service
+OnFailure=smarttracker-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/smarttracker/deploy/backup/restore-drill.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

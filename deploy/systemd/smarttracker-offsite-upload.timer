@@ -1,0 +1,10 @@
+[Unit]
+Description=Smart Tracker offsite backup upload and verification (timer)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

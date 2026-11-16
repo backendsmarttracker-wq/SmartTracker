@@ -1,0 +1,10 @@
+[Unit]
+Description=Smart Tracker nightly database backup (timer)
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
