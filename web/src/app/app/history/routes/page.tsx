@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FiCheck, FiEdit3, FiMap, FiPlus, FiRotateCcw, FiSave, FiTrash2, FiX } from "react-icons/fi";
+import { useConfirm } from "@/components/signature/ConfirmDialog";
 
 const RouteCanvas = dynamic(() => import("@/components/RouteCanvas"), { ssr: false });
 type Coordinate = [number, number];
@@ -10,6 +11,7 @@ type Device = { id: string; name?: string; imei?: string; vehiclePlate?: string 
 type SavedRoute = { id: string; name: string; description?: string; startName?: string; endName?: string; geometryJson: string; distanceM?: number; deviceId?: string; deviceName?: string; active: boolean; createdAt: string };
 
 export default function RoutesPage() {
+  const [askConfirm, confirmDialog] = useConfirm();
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [selectedId, setSelectedId] = useState("");
@@ -68,7 +70,7 @@ export default function RoutesPage() {
   }
 
   async function removeRoute(route: SavedRoute) {
-    if (!window.confirm(`Delete ${route.name}?`)) return;
+    if (!(await askConfirm({ title: "Delete route", message: `Delete ${route.name}?`, confirmLabel: "Delete route" }))) return;
     const res = await fetch(`/api/routes/${route.id}`, { method: "DELETE" });
     if (!res.ok) {
       setError("Route could not be deleted.");
@@ -80,6 +82,7 @@ export default function RoutesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-4 lg:overflow-hidden">
+      {confirmDialog}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="text-[10px] font-bold uppercase tracking-widest text-[#1A7A75]">Trips</div><h1 className="mt-1 text-xl font-extrabold text-[#0D4A47]">Route creation</h1><p className="mt-1 text-xs text-[#64748b]">Draw reusable routes and assign them to vehicles.</p></div>
         <button type="button" onClick={drawing ? () => setDrawing(false) : beginRoute} className="flex h-9 items-center gap-2 rounded-md bg-[#0D8A80] px-4 text-xs font-bold text-white">{drawing ? <FiX /> : <FiPlus />}{drawing ? "Cancel drawing" : "Create route"}</button>

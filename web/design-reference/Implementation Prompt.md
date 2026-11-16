@@ -173,7 +173,8 @@ with the mock's in-memory logic. Every page in the mock maps to one route below.
   hidden scrollbar, sticky header and keyboard focus, no paging; rows do not extend the page).
 
 7. Live map (map fills the page; panels float with 12px gaps)
-- Vehicle list 340px, left: title + count, status-mode toggle (motion/connectivity), Filter and
+- Vehicle list 340px, left: title + fleet-wide count, status-mode toggle (motion/connectivity; summary
+  counts come from the scoped server aggregate, never from the loaded page), Filter and
   sort popover (List Vehicles/Devices, Sort Last report/Plate/Speed, Group, Fuel sensor fitted,
   camera fitted), List settings popover (tenant, show stale, coordinates, plate labels),
   search, status summary (label above count) with share bar. Rows have two lines:
@@ -192,7 +193,8 @@ with the mock's in-memory logic. Every page in the mock maps to one route below.
 - Right tool dock 64px (foldable): Geofences, POIs, Trips | Details, Replay, Immobilize, Fuel,
   Video (disabled with a reason until a vehicle is selected).
 - Drawers 360px: Vehicle details (Overview / Sensors / Device tabs), Remote control
-  (Immobilize / Enable engine → password confirm; sent to the vehicle's device), Fuel (24h-30d),
+  (Immobilize / Enable engine → password confirm via POST /api/auth/reauth, then one command with a
+  per-action Idempotency-Key and the single-use X-Reauth-Token; sent to the vehicle's device), Fuel (24h-30d),
   Trips (search, period, filters incl. shortest trip km and minimum duration, rules, tiles,
   Trips / By day / By vehicle, export menu, per-trip replay/export), Geofences, POIs.
 - Replay (also History page): panel with period (1h–30d or custom), six stats, stop/drive
@@ -449,3 +451,14 @@ is removed. See docs/WEB_SECURITY.md for environment changes, checks and limitat
 - Leaflet teardown stops animations and clears map/layer references. CSS zoom animation is disabled to prevent callbacks after route removal; tracked pan/fly operations remain available.
 - Tenant administrators can load the scoped dashboard insights list. Viewer dashboards do not request or show manager-only insights. Foreign account selection and platform-health access remain denied to tenant administrators; detailed action/role acceptance remains open.
 - Latest acceptance: 57 checks passed, including 48 views at six widths in both themes, with zero console/page errors. Scope, account-role switching, delayed response rejection, History links and repeated replay-to-map navigation pass. API/provider fixture boundaries and the complete outstanding production scope are recorded in REMEDIATION-REPORT.md and REMEDIATION-PLAN.md.
+
+
+### Workflow, paging and geocoding corrections · 16 November 2026
+
+- Vehicle edit/archive: the web proxy forwards the user session; the backend enforces DEVICE_MANAGE in scope. Edit and Archive appear only for roles that can manage devices. Delete is presented as "Archive vehicle" in the shared confirmation dialog; recorded history is preserved.
+- Engine control: immobilise/enable requires re-entering the current password. The backend issues a 120-second, single-use confirmation bound to user, vehicle and action and rejects control requests without it (configurable for legacy mobile clients). One Idempotency-Key is generated per user action and reused on retries; the camera relay route forwards the client's key.
+- Shared dialogs: browser confirm/alert prompts are replaced by the shared Signature confirmation dialog across the map, admin devices, saved routes, schedules, scheduled reports, vehicle groups and camera relay.
+- Live list: motion (Moving, Idle, Stopped, Inactive) and connectivity (Online, Online · No GPS, Offline, Inactive) modes. Counts are fleet-wide from the scoped dashboard snapshot (fleet.onlineNoGps); page counts are shown only as a labelled fallback.
+- Reverse geocoding: browsers never call the map provider for addresses. GET /api/geocode/reverse proxies an authenticated backend lookup that rounds to 4 decimals (~11 m), caches in Redis and the geocode_cache table, rate-limits provider calls, and returns 204 when the provider is not configured. Only the selected or open vehicle is resolved; the client de-duplicates rounded coordinates.
+- Paging: fleet-ledger, driver, vehicle-state and record GET proxies request one bounded server page (size ≤ 200, allow-listed sort) instead of looping or hard-coding 100 rows. Record kinds without backend search hide the search box.
+- Theme: the top-bar pill is the only theme control. Admin access proxy accepts only the existing profile/reset operations; the unused client organisations proxy was removed. Support email is support@smarttracker.cloud everywhere; the login form side has a visually hidden page heading.

@@ -1,0 +1,40 @@
+/** Coordinates are rounded to 4 decimals (~11 m), matching the server cache key. */
+export function geocodeKey(lat: unknown, lon: unknown) {
+  if (lat == null || lon == null || lat === "" || lon === "") return null;
+  const latitude = Number(lat), longitude = Number(lon);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
+}
+
+type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+/**
+ * De-duplicates reverse-geocode lookups: one request per rounded coordinate,
+ * shared by concurrent callers and remembered (including "no address") for the session.
+ */
+export function createReverseGeocoder(fetcher: Fetcher, capacity = 500) {
+  const results = new Map<string, Promise<string | null>>();
+  return function lookup(lat: unknown, lon: unknown): Promise<string | null> {
+    const key = geocodeKey(lat, lon);
+    if (!key) return Promise.resolve(null);
+    const cached = results.get(key);
+    if (cached) return cached;
+    const [latitude, longitude] = key.split(",");
+    const pending = fetcher(`/api/geocode/reverse?lat=${latitude}&lon=${longitude}`)
+      .then(async (response) => {
+        if (response.status === 204 || !response.ok) {
+          // Transient failures may be retried later; a definite "no address" is remembered.
+          if (response.status !== 204) results.delete(key);
+          return null;
+        }
+        const data = await response.json().catch(() => null) as { label?: unknown } | null;
+        return typeof data?.label === "string" && data.label.trim() ? data.label : null;
+      })
+      .catch(() => { results.delete(key); return null; });
+    results.set(key, pending);
+    if (results.size > capacity) results.delete(results.keys().next().value as string);
+    return pending;
+  };
+}
+
+export const reverseGeocode = createReverseGeocoder((url) => fetch(url, { cache: "no-store", credentials: "same-origin" }));

@@ -54,8 +54,8 @@ export function LegalPage({
           <h2 className="text-xl font-black">Questions?</h2>
           <p className="mt-3 text-sm leading-7 text-white/75">
             Contact Smart Tracker Telematics at{" "}
-            <a href="mailto:hello@smarttracker.io" className="font-bold text-[#B2D4D2] hover:text-white">
-              hello@smarttracker.io
+            <a href="mailto:support@smarttracker.cloud" className="font-bold text-[#B2D4D2] hover:text-white">
+              support@smarttracker.cloud
             </a>
             .
           </p>

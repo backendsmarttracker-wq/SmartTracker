@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { proxyUser } from "@/lib/userBackend";
+import { ledgerPageQuery } from "@/lib/ledgerPaging";
 
-export async function GET() {
-  return proxyUser("/api/v1/vendors?size=100&sort=name,asc");
+export async function GET(request: Request) {
+  const query = ledgerPageQuery(new URL(request.url).searchParams, "vendors", "name,asc", 100);
+  if (!query) return NextResponse.json({ message: "Choose a valid page and a page size of at most 200" }, { status: 400 });
+  return proxyUser(`/api/v1/vendors?${query}`);
 }
 
 export async function POST(req: Request) {

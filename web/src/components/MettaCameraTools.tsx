@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import CameraRecordingPlayer from "@/components/CameraRecordingPlayer";
 import { CameraAudioPlayer, type CameraAudioChunk } from "@/lib/cameraAudio";
+import { useConfirm } from "@/components/signature/ConfirmDialog";
 
 type Field = { name: string; type: string; hint: string; defaultValue: string };
 type Capability = { key: string; label: string; messageId: number; fields: Field[] };
@@ -13,6 +14,9 @@ type Status = { serverDefaults?: { host: string; mediaPort: number; attachmentPo
 
 export default function MettaCameraTools({ deviceId }: { deviceId: string }) {
   const base = `/api/dashcams/${encodeURIComponent(deviceId)}/mettax`;
+  const [askConfirm, confirmDialog] = useConfirm();
+  // One idempotency key per logical command; a retry of the same command and arguments reuses it.
+  const commandKey = useRef<{ signature: string; key: string } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [commands, setCommands] = useState<Command[]>([]);
   const [events, setEvents] = useState<CameraEvent[]>([]);
@@ -53,12 +57,15 @@ export default function MettaCameraTools({ deviceId }: { deviceId: string }) {
   const value = (field: Field) => values[field.name] ?? (field.name === "host" ? status?.serverDefaults?.host || "api.smarttracker.cloud" : field.name === "tcpPort" && ["live", "playback"].includes(selected) ? String(status?.serverDefaults?.mediaPort || 5018) : field.name === "tcpPort" && selected === "attachments" ? String(status?.serverDefaults?.attachmentPort || 5017) : field.defaultValue);
   async function send(event: React.FormEvent) {
     event.preventDefault(); if (!action || sending) return;
-    if (action.key === "relay" && !window.confirm("Send the relay command to this camera? It may control the vehicle circuit. The server will check that the vehicle is stopped.")) return;
+    if (action.key === "relay" && !(await askConfirm({ title: "Send relay command", message: "Send the relay command to this camera? It may control the vehicle circuit. The server will check that the vehicle is stopped.", confirmLabel: "Send relay command" }))) return;
     setError(""); setNotice(""); setSending(true);
     const args = Object.fromEntries(action.fields.map(field => [field.name, value(field)]));
+    const signature = JSON.stringify([deviceId, action.key, args]);
+    if (commandKey.current?.signature !== signature) commandKey.current = { signature, key: crypto.randomUUID() };
     try {
-      const response = await fetch(`${base}/commands`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command: action.key, arguments: args }) });
+      const response = await fetch(`${base}/commands`, { method: "POST", headers: { "content-type": "application/json", "Idempotency-Key": commandKey.current.key }, body: JSON.stringify({ command: action.key, arguments: args }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.message || "Camera command failed");
+      commandKey.current = null;
       if (action.key === "live") activeChannels.current.add(Number(args.channel));
       if (action.key === "liveControl" && args.control === "0") activeChannels.current.delete(Number(args.channel));
       if (action.key === "playback") setPlayback(previous => ({ channel: Number(args.channel), attempt: (previous?.attempt ?? 0) + 1 }));
@@ -125,7 +132,7 @@ export default function MettaCameraTools({ deviceId }: { deviceId: string }) {
   async function readPeripheral() {
     try { const response = await fetch(`${base}/data/${Number(values.channel || "1")}`, { cache: "no-store" }); if (!response.ok) throw new Error("Peripheral data unavailable"); setPeripheral(JSON.stringify(await response.json(), null, 2)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Peripheral data unavailable"); }
   }
-  return <div className="space-y-5">
+  return <div className="space-y-5">{confirmDialog}
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Camera tools</h2><p className="mt-1 text-sm text-slate-600">{status?.connected ? "Camera connected · MettaX " + status.version : "Waiting for the camera’s advanced connection"}</p></div><Link href="/app/cctv" className="rounded-lg border px-4 py-2 text-sm">Back to live cameras</Link></header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">{notice}</p>}

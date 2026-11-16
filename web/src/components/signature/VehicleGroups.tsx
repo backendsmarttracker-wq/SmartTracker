@@ -7,12 +7,14 @@ import { pageById } from "./navigation";
 import { useWorkspace } from "./WorkspaceContext";
 import { type DataRow } from "./data";
 import styles from "./ScheduledReports.module.css";
+import { useConfirm } from "./ConfirmDialog";
 type Group = DataRow & { id: string; name: string; active: boolean; payload: { vehicles?: string[] } };
 export default function VehicleGroups() {
   const { account } = useWorkspace();
   const canWrite = account.roles.includes("SUPER_ADMIN") || (account.moduleAccess ? account.moduleAccess.control === "WRITE" : account.roles.some((role) => ["ADMIN", "FLEET_MANAGER"].includes(role)));
   const [editing, setEditing] = useState<Group | null>(null), [open, setOpen] = useState(false), [name, setName] = useState(""), [vehicles, setVehicles] = useState(""), [active, setActive] = useState(true), [error, setError] = useState(""), [formError, setFormError] = useState(""), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0), [notice, setNotice] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [askConfirm, confirmDialog] = useConfirm();
   useEffect(() => { if (open) dialog.current?.showModal(); else dialog.current?.close(); }, [open]);
   const columns = useMemo<Column[]>(() => [{ key: "name", label: "Group" }, { key: "payload.vehicles", label: "Vehicles", render: (row) => { const values = (row.payload as Group["payload"])?.vehicles; return Array.isArray(values) && values.length ? values.join(", ") : "No vehicles assigned"; } }, { key: "active", label: "Status", render: (row) => row.active ? "Active" : "Inactive" }, { key: "updatedAt", label: "Updated", render: (row) => row.updatedAt ? new Date(String(row.updatedAt)).toLocaleDateString() : "—" }], []);
   function show(row?: DataRow) { const group = row as Group | undefined; setEditing(group ?? null); setName(group?.name ?? ""); setVehicles((group?.payload.vehicles ?? []).join(", ")); setActive(group?.active ?? true); setFormError(""); setOpen(true); }
@@ -26,13 +28,13 @@ export default function VehicleGroups() {
     finally { setBusy(false); }
   }
   async function remove(row: DataRow) {
-    if (!window.confirm(`Delete “${row.name}”? Vehicles remain registered.`)) return;
+    if (!(await askConfirm({ title: "Delete vehicle group", message: `Delete “${row.name}”? Vehicles remain registered.`, confirmLabel: "Delete group" }))) return;
     try { const response = await fetch(`/api/fleet-records/vehicle-group/${row.id}`, { method: "DELETE" }); if (!response.ok) { const body = await response.json().catch(() => null); throw Error(body?.message ?? "The group could not be deleted."); } setRevision((value) => value + 1); setNotice("Vehicle group deleted."); setError(""); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "The group could not be deleted."); }
   }
   return <>
     <PageHeader page={pageById("groups")!} tenant={false} onRefresh={() => setRevision((value) => value + 1)} actions={canWrite ? <button className="st-button st-primary" onClick={() => show()}><FiPlus />Add group</button> : undefined} />
-    {error && <p className="st-error" role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
+    {error && <p className="st-error" role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}{confirmDialog}
     <DataTable id="vehicle-groups" endpoint="/api/fleet-records/vehicle-group" columns={columns} scoped={false} refreshKey={revision} onEdit={canWrite ? show : undefined} onDelete={canWrite ? (row) => void remove(row) : undefined} />
     <dialog ref={dialog} className={styles.dialog} onCancel={(event) => { if (busy) event.preventDefault(); else setOpen(false); }} onClose={() => setOpen(false)}>
       <header><h2>{editing ? "Edit vehicle group" : "Add vehicle group"}</h2><button className="st-icon-button" aria-label="Close group form" disabled={busy} onClick={() => setOpen(false)}><FiX /></button></header>

@@ -48,3 +48,11 @@ export function canReadFleetInsights(account: WorkspaceAccount | null) {
   return Boolean(account?.roles.some((role) => ["SUPER_ADMIN", "ADMIN", "TENANT_ADMIN", "FLEET_MANAGER"].includes(role)))
     && canReadModule(account, "control");
 }
+
+/** Mirrors the server's DEVICE_MANAGE writer rule; the backend remains the authority. */
+export function canManageDevices(account: WorkspaceAccount | null) {
+  if (!account) return false;
+  if (account.roles.includes("SUPER_ADMIN")) return true;
+  const writer = account.roles.some((role) => ["PLATFORM_ADMIN", "ADMIN", "TENANT_ADMIN", "FLEET_MANAGER"].includes(role));
+  return writer && (!account.moduleAccess || account.moduleAccess.control === "WRITE");
+}

@@ -5,6 +5,7 @@ import DataTable, { type Column } from "./DataTable";
 import { pageById } from "./navigation";
 import { rowsFrom, type DataRow } from "./data";
 import styles from "./ScheduledReports.module.css";
+import { useConfirm } from "./ConfirmDialog";
 import { FiX } from "react-icons/fi";
 
 type Schedule = DataRow & { id: string; name: string; reportKind: string; reportTitle: string; frequency: string; timeZone: string; nextRunLocal: string; nextRunAt: string | null; periodDays: number; format: string; channel: string; recipients: string[]; active: boolean; version: number };
@@ -33,6 +34,7 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
   const [editing, setEditing] = useState<Schedule | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false), [formError, setFormError] = useState("");
   const [history, setHistory] = useState<Schedule | null>(null), [runs, setRuns] = useState<Run[]>([]), [runPage, setRunPage] = useState(0), [runPages, setRunPages] = useState(0), [historyError, setHistoryError] = useState(""), [historyLoading, setHistoryLoading] = useState(false), [busy, setBusy] = useState("");
   const [legacy, setLegacy] = useState<DataRow[]>([]), [legacyId, setLegacyId] = useState<string | null>(null);
+  const [askConfirm, confirmDialog] = useConfirm();
   const formDialog = useRef<HTMLDialogElement>(null), historyDialog = useRef<HTMLDialogElement>(null);
   const target = useCallback((path: string) => `/api/report-schedules/${path}?area=${area}`, [area]);
   useEffect(() => {
@@ -70,7 +72,7 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
     finally { setBusy(""); }
   }
   async function remove(row: DataRow) {
-    if (!window.confirm(`Remove “${row.name}”? Existing report files will be retained.`)) return;
+    if (!(await askConfirm({ title: "Remove schedule", message: `Remove “${row.name}”? Existing report files will be retained.`, confirmLabel: "Remove schedule" }))) return;
     try { const response = await fetch(target(String(row.id)), { method: "DELETE" }); if (!response.ok) { const body = await response.json().catch(() => null); throw Error(body?.message ?? "Schedule could not be removed."); } setRevision((value) => value + 1); setNotice("Schedule removed."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Schedule could not be removed."); }
   }
@@ -85,6 +87,7 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
   ], [metadata?.canWrite, busy, area]);
   const field = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => current ? { ...current, [key]: value } : current);
   return <>
+    {confirmDialog}
     <PageHeader page={page} tenant={false} onRefresh={() => { setError(""); setRevision((value) => value + 1); }} actions={metadata?.canWrite ? <button className="st-button st-primary" disabled={!metadata.reports.length} onClick={() => edit()}>Add schedule</button> : undefined} />
     {error && <p role="alert" className="st-error">{error}</p>}{notice && <p role="status" className={styles.notice}>{notice}</p>}
     <section className={styles.info}>Reports use a rolling period ending at the scheduled run. Next run times below use your browser’s time zone; recurrence follows the schedule’s selected time zone.</section>

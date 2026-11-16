@@ -44,6 +44,7 @@ export default function DataTable({
   refreshKey = 0,
   rowActions,
   cacheReads = false,
+  searchable = true,
 }: {
   id: string;
   endpoint: string;
@@ -61,6 +62,8 @@ export default function DataTable({
   refreshKey?: number;
   rowActions?: (row: DataRow) => RowAction[];
   cacheReads?: boolean;
+  /** Hide the search box when the server endpoint cannot search. */
+  searchable?: boolean;
 }) {
   const { account, scope } = useWorkspace();
   const cacheContext = scopedReadKey(account, scoped ? scope : null, endpoint);
@@ -342,7 +345,7 @@ export default function DataTable({
             </>
           ) : (
             <>
-              <label className="st-search">
+              {searchable && <label className="st-search">
                 <FiSearch />
                 <input
                   aria-label="Search table"
@@ -354,7 +357,7 @@ export default function DataTable({
                     setPicked([]);
                   }}
                 />
-              </label>
+              </label>}
               <div className="st-toolbar-right">
                 <details className="st-column-picker">
                   <summary className="st-button">

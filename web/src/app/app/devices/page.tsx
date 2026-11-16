@@ -31,12 +31,14 @@ import MapFuelPanel from "@/components/signature/MapFuelPanel";
 import MapTripsPanel from "@/components/signature/MapTripsPanel";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
-import { canReadModule } from "@/components/signature/access";
+import { canManageDevices, canReadModule } from "@/components/signature/access";
+import ConfirmDialog from "@/components/signature/ConfirmDialog";
 import LiveStreamModal from "@/components/LiveStreamModal";
 import type { MarkerData } from "@/components/MapboxMap";
 import { redirectIfUnauthorized } from "@/lib/clientSession";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 import { objectIconImage } from "@/lib/objectIcons";
+import { geocodeKey, reverseGeocode } from "@/lib/reverseGeocode";
 
 const MapboxMap = dynamic(() => import("@/components/MapboxMap"), {
   ssr: false,
@@ -81,6 +83,68 @@ const STATUS_FILTERS = [
   { key: "stopped", label: "Stopped", color: "#F24464" },
   { key: "offline", label: "Inactive", color: "#6d28d9" },
 ] as const;
+
+const CONNECTIVITY_FILTERS = [
+  { key: "online", label: "Online", color: "#147638" },
+  { key: "nogps", label: "Online · No GPS", color: "#9a5405" },
+  { key: "disconnected", label: "Offline", color: "#F24464" },
+  { key: "never", label: "Inactive", color: "#6d28d9" },
+] as const;
+
+type StatusMode = "motion" | "connectivity";
+type StatusFilterKey =
+  | (typeof STATUS_FILTERS)[number]["key"]
+  | (typeof CONNECTIVITY_FILTERS)[number]["key"];
+type StatusCounts = Record<StatusFilterKey, number>;
+
+/** Connectivity: Online, Online · No GPS (reporting without a fix), Offline, Inactive (never reported). */
+function connectivityKey(
+  telem: DeviceRow | null,
+): (typeof CONNECTIVITY_FILTERS)[number]["key"] {
+  if (!telem || latestTime(telem) == null) return "never";
+  if (!isRecentlyReporting(telem)) return "disconnected";
+  if (
+    telem.latitude == null ||
+    telem.longitude == null ||
+    Number(telem.satellites ?? -1) === 0
+  )
+    return "nogps";
+  return "online";
+}
+
+function statusMatches(telem: DeviceRow | null, key: StatusFilterKey) {
+  if (key === "all") return true;
+  return STATUS_FILTERS.some((item) => item.key === key)
+    ? statKey(telem) === key
+    : connectivityKey(telem) === key;
+}
+
+type FleetSnapshot = {
+  total?: number;
+  online?: number;
+  offline?: number;
+  neverReported?: number;
+  onlineNoGps?: number;
+  motion?: { moving?: number; idle?: number; stopped?: number; inactive?: number };
+};
+
+function snapshotCounts(fleet: FleetSnapshot): StatusCounts | null {
+  const motion = fleet.motion;
+  if (typeof fleet.total !== "number" || !motion) return null;
+  const n = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+  const noGps = n(fleet.onlineNoGps);
+  return {
+    all: fleet.total,
+    moving: n(motion.moving),
+    idle: n(motion.idle),
+    stopped: n(motion.stopped),
+    offline: n(motion.inactive),
+    online: Math.max(0, n(fleet.online) - noGps),
+    nogps: noGps,
+    disconnected: n(fleet.offline),
+    never: n(fleet.neverReported),
+  };
+}
 
 function statKey(
   telem: DeviceRow | null,
@@ -307,8 +371,7 @@ function coords(telem: DeviceRow | null) {
 }
 
 function addressKey(telem: DeviceRow | null) {
-  if (telem?.latitude == null || telem?.longitude == null) return null;
-  return `${Number(telem.latitude).toFixed(5)},${Number(telem.longitude).toFixed(5)}`;
+  return geocodeKey(telem?.latitude, telem?.longitude);
 }
 
 function locationLine(
@@ -432,7 +495,7 @@ function VehicleDetailsModal({
   telem: DeviceRow | null;
   address: string;
   onClose: () => void;
-  onControl: (device: DeviceRow, action: "immobilise" | "mobilise") => void;
+  onControl?: (device: DeviceRow, action: "immobilise" | "mobilise") => void;
 }) {
   const [fuel, setFuel] = useState<DeviceRow | null>(null);
   const [alerts, setAlerts] = useState<DeviceRow[]>([]);
@@ -594,7 +657,7 @@ function VehicleDetailsModal({
             />
           </div>
 
-          <section>
+          {onControl && <section>
             <h3 className="text-xs font-extrabold uppercase text-[#536987]">
               Remote vehicle control
             </h3>
@@ -619,7 +682,7 @@ function VehicleDetailsModal({
                 <FiUnlock /> Restore engine
               </button>
             </div>
-          </section>
+          </section>}
 
           <section>
             <h3 className="text-xs font-extrabold uppercase text-[#536987]">
@@ -851,14 +914,17 @@ function VehicleStatusSummary({
   counts,
   active,
   onChange,
+  mode,
 }: {
-  counts: Record<(typeof STATUS_FILTERS)[number]["key"], number>;
-  active: (typeof STATUS_FILTERS)[number]["key"];
-  onChange: (key: (typeof STATUS_FILTERS)[number]["key"]) => void;
+  counts: StatusCounts;
+  active: StatusFilterKey;
+  onChange: (key: StatusFilterKey) => void;
+  mode: StatusMode;
 }) {
+  const items = mode === "motion" ? STATUS_FILTERS.filter((item) => item.key !== "all") : CONNECTIVITY_FILTERS;
   return (
     <div className="st-live-status">
-      {STATUS_FILTERS.filter((item) => item.key !== "all").map((item) => (
+      {items.map((item) => (
         <button
           key={item.key}
           type="button"
@@ -1361,8 +1427,9 @@ function FleetPage() {
   const [vehiclePanelOpen, setVehiclePanelOpen] = useState(true);
   const [pins, setPins] = useState<string[]>([]);
   const [fuelOpen, setFuelOpen] = useState(false);
-  const [activeStatus, setActiveStatus] =
-    useState<(typeof STATUS_FILTERS)[number]["key"]>("all");
+  const [activeStatus, setActiveStatus] = useState<StatusFilterKey>("all");
+  const [statusMode, setStatusMode] = useState<StatusMode>("motion");
+  const [fleetCounts, setFleetCounts] = useState<{ key: string; counts: StatusCounts } | null>(null);
   useEffect(() => {
     const id = params.get("vehicle"),
       status = params.get("status");
@@ -1420,35 +1487,60 @@ function FleetPage() {
 
   const notify = (msg: string) => setToast(msg);
 
+  const canControl = canManageDevices(account);
+  const [control, setControl] = useState<{ device: DeviceRow; action: "immobilise" | "mobilise"; key: string } | null>(null);
+  const [controlPassword, setControlPassword] = useState("");
+  const [controlBusy, setControlBusy] = useState(false);
+  const [controlError, setControlError] = useState("");
   const handleAssetControl = useCallback(
-    async (device: DeviceRow, action: "immobilise" | "mobilise") => {
-      const verb = action === "immobilise" ? "immobilise" : "restore";
-      const warning =
-        action === "immobilise"
-          ? `Immobilise ${shortName(device)}? Only continue after confirming the asset is safely parked.`
-          : `Send the engine restore command to ${shortName(device)}?`;
-      if (!window.confirm(warning)) return;
-      const response = await fetch(
-        `/api/devices/${encodeURIComponent(device.id)}/control`,
-        {
-          method: "POST",
-          // Keep this logical submission identifiable through authentication retries.
-          headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-          body: JSON.stringify({ action }),
-        },
-      );
-      if (await redirectIfUnauthorized(response)) return;
-      const result = (await response.json().catch(() => null)) as {
-        message?: string;
-      } | null;
-      notify(
-        response.ok
-          ? (result?.message ?? `${verb} command sent`)
-          : (result?.message ?? `Could not ${verb} this asset`),
-      );
+    (device: DeviceRow, action: "immobilise" | "mobilise") => {
+      // One idempotency key per user action; retries from the dialog reuse it.
+      setControl({ device, action, key: crypto.randomUUID() });
+      setControlPassword("");
+      setControlError("");
     },
     [],
   );
+  const closeControl = () => { if (controlBusy) return; setControl(null); setControlPassword(""); setControlError(""); };
+  async function submitControl() {
+    if (!control || controlBusy) return;
+    const { device, action, key } = control;
+    const verb = action === "immobilise" ? "immobilise" : "restore";
+    if (!controlPassword) { setControlError("Enter your password to continue."); return; }
+    setControlBusy(true);
+    setControlError("");
+    try {
+      const reauth = await fetch("/api/auth/reauth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: controlPassword, deviceId: String(device.id), action: action.toUpperCase() }),
+      });
+      if (await redirectIfUnauthorized(reauth)) return;
+      const confirmation = (await reauth.json().catch(() => null)) as { token?: string; message?: string } | null;
+      if (!reauth.ok || !confirmation?.token) {
+        setControlError(confirmation?.message ?? "Your password could not be confirmed.");
+        return;
+      }
+      const response = await fetch(`/api/devices/${encodeURIComponent(device.id)}/control`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": key, "X-Reauth-Token": confirmation.token },
+        body: JSON.stringify({ action }),
+      });
+      if (await redirectIfUnauthorized(response)) return;
+      const result = (await response.json().catch(() => null)) as { message?: string } | null;
+      if (!response.ok) {
+        setControlError(result?.message ?? `Could not ${verb} this asset.`);
+        return;
+      }
+      setControl(null);
+      setControlPassword("");
+      notify(result?.message ?? `${verb[0].toUpperCase()}${verb.slice(1)} command sent`);
+    } catch {
+      setControlError("The command could not be sent. Try again.");
+    } finally {
+      setControlBusy(false);
+    }
+  }
 
   const load = useCallback(async (showSpinner = false) => {
     request.current?.abort();
@@ -1612,47 +1704,25 @@ function FleetPage() {
     return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(interval); };
   }, [activePanelTab, selected, scopeKey, tabKey]);
 
+  // Reverse geocoding runs server-side and only for the selected/open vehicle.
+  const geocodeTargets = useMemo(() => {
+    const ids = [...new Set([selected, detailsDeviceId].filter((id): id is string => Boolean(id)))];
+    return ids
+      .map((id) => telemetry[id] ?? null)
+      .filter((point) => point && !point.address && !point.lastAddress)
+      .map((point) => ({ key: addressKey(point), lat: point?.latitude, lon: point?.longitude }))
+      .filter((item): item is { key: string; lat: number; lon: number } => Boolean(item.key));
+  }, [selected, detailsDeviceId, telemetry]);
   useEffect(() => {
-    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-    if (!token) return;
-
-    const pending = devices
-      .map((d) => {
-        const t = telemetry[d.id] ?? null;
-        const key = addressKey(t);
-        return key && !addresses[key]
-          ? { key, lat: Number(t?.latitude), lng: Number(t?.longitude) }
-          : null;
-      })
-      .filter((item): item is { key: string; lat: number; lng: number } =>
-        Boolean(item),
-      );
-
-    if (pending.length === 0) return;
-
     let cancelled = false;
-    pending.slice(0, 6).forEach(async ({ key, lat, lng }) => {
-      try {
-        const res = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${token}&types=address,poi,place,locality,neighborhood&limit=1`,
-          { cache: "force-cache" },
-        );
-        const data = await res.json();
-        const place = data?.features?.[0]?.place_name;
-        if (!cancelled && place) {
-          setAddresses((prev) =>
-            prev[key] ? prev : { ...prev, [key]: place },
-          );
-        }
-      } catch {
-        // Keep coordinate fallback when reverse geocoding is unavailable.
-      }
+    geocodeTargets.forEach(({ key, lat, lon }) => {
+      if (addresses[key]) return;
+      void reverseGeocode(lat, lon).then((label) => {
+        if (!cancelled && label) setAddresses((prev) => (prev[key] ? prev : { ...prev, [key]: label }));
+      });
     });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [addresses, devices, telemetry]);
+    return () => { cancelled = true; };
+  }, [addresses, geocodeTargets]);
 
   const handleShare = (e: React.MouseEvent, d: DeviceRow) => {
     e.stopPropagation();
@@ -1680,28 +1750,61 @@ function FleetPage() {
     ? (devices.find((d) => d.id === detailsDeviceId) ?? null)
     : null;
 
-  const statusCounts = useMemo(() => {
-    const counts = {
+  const pageCounts = useMemo(() => {
+    const counts: StatusCounts = {
       all: devices.length,
       moving: 0,
       idle: 0,
       stopped: 0,
       offline: 0,
+      online: 0,
+      nogps: 0,
+      disconnected: 0,
+      never: 0,
     };
     devices.forEach((d) => {
-      counts[statKey(telemetry[d.id] ?? null)] += 1;
+      const point = telemetry[d.id] ?? null;
+      counts[statKey(point)] += 1;
+      counts[connectivityKey(point)] += 1;
     });
     return counts;
   }, [devices, telemetry]);
+  // Fleet-wide counts come from the scoped server aggregate; page counts are only a fallback.
+  const fleetWide = fleetCounts?.key === scopeKey ? fleetCounts.counts : null;
+  const statusCounts = fleetWide ?? pageCounts;
+  useEffect(() => {
+    const controller = new AbortController();
+    let inFlight = false;
+    const loadCounts = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const ids = JSON.parse(scopeKey) as string[] | null;
+        if (ids?.length === 0) return;
+        const query = new URLSearchParams();
+        ids?.forEach((id) => query.append("organisationId", id));
+        const response = await fetch(`/api/dashboard/snapshot?${query}`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const data = (await response.json().catch(() => null)) as { fleet?: FleetSnapshot } | null;
+        const counts = data?.fleet ? snapshotCounts(data.fleet) : null;
+        if (counts && !controller.signal.aborted) setFleetCounts({ key: scopeKey, counts });
+      } catch {
+        // Keep the page counts when the aggregate is unavailable.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const initial = window.setTimeout(() => { void loadCounts(); }, 0);
+    const interval = window.setInterval(() => { void loadCounts(); }, 30000);
+    return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(interval); };
+  }, [scopeKey]);
 
   const visibleDevices = useMemo(() => {
     const query = vehicleSearch.trim().toLowerCase();
     return devices
       .filter((d) => {
         const telem = telemetry[d.id] ?? null;
-        const statusMatches =
-          activeStatus === "all" || statKey(telem) === activeStatus;
-        if (!statusMatches) return false;
+        if (!statusMatches(telem, activeStatus)) return false;
         if (!query) return true;
         const haystack = [
           d.name,
@@ -1856,9 +1959,27 @@ function FleetPage() {
             addresses[addressKey(telemetry[detailsDevice.id] ?? null) ?? ""],
           )}
           onClose={() => setDetailsDeviceId(null)}
-          onControl={handleAssetControl}
+          onControl={canControl ? handleAssetControl : undefined}
         />
       )}
+      <ConfirmDialog
+        open={control !== null}
+        title={control?.action === "immobilise" ? "Immobilise vehicle" : "Enable engine"}
+        message={control ? (control.action === "immobilise"
+          ? `Immobilise ${shortName(control.device)}? Only continue after confirming the vehicle is safely parked. The command is sent to the vehicle's device.`
+          : `Send the engine restore command to ${shortName(control.device)}'s device?`) : ""}
+        confirmLabel={control?.action === "immobilise" ? "Immobilise" : "Enable engine"}
+        busyLabel="Sending…"
+        busy={controlBusy}
+        error={controlError}
+        onConfirm={() => void submitControl()}
+        onClose={closeControl}
+      >
+        <label className="st-field">
+          <span>Your password</span>
+          <input className="st-input" type="password" autoComplete="current-password" required value={controlPassword} onChange={(event) => setControlPassword(event.target.value)} />
+        </label>
+      </ConfirmDialog>
       <div className="st-live-canvas">
         <MapboxMap
           markers={markers}
@@ -1877,7 +1998,7 @@ function FleetPage() {
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
               <button type="button" onClick={() => setActiveStatus("all")}>
                 <strong>Fleet</strong>
-                <span>{devices.length}</span>
+                <span>{statusCounts.all}</span>
               </button>
               <div>
                 <button
@@ -1906,7 +2027,7 @@ function FleetPage() {
                           )
                         }
                       >
-                        {STATUS_FILTERS.map((item) => (
+                        {[...STATUS_FILTERS, ...CONNECTIVITY_FILTERS].map((item) => (
                           <option key={item.key} value={item.key}>
                             {item.label}
                           </option>
@@ -1932,14 +2053,27 @@ function FleetPage() {
                 placeholder="Search fleet"
               />
             </label>
+            <div className="st-live-mode" role="group" aria-label="Status mode">
+              {(["motion", "connectivity"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={statusMode === mode}
+                  onClick={() => { setStatusMode(mode); setActiveStatus("all"); }}
+                >
+                  {mode === "motion" ? "Motion" : "Connectivity"}
+                </button>
+              ))}
+            </div>
             <VehicleStatusSummary
               counts={statusCounts}
               active={activeStatus}
               onChange={setActiveStatus}
+              mode={statusMode}
             />
             <div className="st-pagination" aria-label="Fleet pages">
               <button className="st-button st-small" disabled={loading || cursors.length === 1} onClick={() => setCursors((current) => current.slice(0, -1))}>Previous</button>
-              <small>Page {cursors.length} · counts on this page</small>
+              <small>Page {cursors.length}{fleetWide ? "" : " · counts on this page"}</small>
               <button className="st-button st-small" disabled={loading || !nextCursor} onClick={() => { if (nextCursor) setCursors((current) => [...current, nextCursor]); }}>Next</button>
             </div>
           </div>

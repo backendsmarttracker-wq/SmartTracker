@@ -478,3 +478,35 @@
 .st-workspace .st-replay-control.is-primary:hover { filter: brightness(.92); }
 .st-workspace .st-replay-control.is-large { width: 48px; height: 48px; font-size: 20px; }
 .st-replay-position { accent-color: var(--st-blue); }
+.st-live-list-head > .st-live-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--st-soft);
+}
+.st-live-mode > button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--st-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.st-live-mode > button[aria-pressed="true"] {
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-weight: 600;
+  box-shadow: var(--st-shadow);
+}
+.st-live-mode > button:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+.st-live-status > button > span {
+  text-align: center;
+  line-height: 1.25;
+}

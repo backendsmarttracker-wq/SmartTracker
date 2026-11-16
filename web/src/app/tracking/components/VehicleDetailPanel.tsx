@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import Link from "next/link";
 import { Vehicle, VehicleStatus } from "../data/mockVehicles";
 import {
   FiX,
@@ -109,14 +110,14 @@ export default function VehicleDetailPanel({
           <FiNavigation size={14} />
           {isFollowing ? "Following" : "Track Live"}
         </button>
-        <button
-          onClick={() => alert(`Trip history for ${vehicle.plate} will open here.`)}
+        <Link
+          href="/app/history"
           className="flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-semibold transition-colors"
           style={{ background: "rgba(0,188,212,0.12)", color: "#00bcd4" }}
         >
           <FiMap size={14} />
           Trip History
-        </button>
+        </Link>
       </div>
     </div>
   );

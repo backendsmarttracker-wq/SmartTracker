@@ -111,8 +111,10 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
           </ul>
         </div>
       </section>
-      <section className={styles.formSide} aria-label="Account sign-in">
+      <section className={styles.formSide} aria-labelledby="login-page-title">
         <div className={styles.card}>
+          {/* Visually hidden: the design has no visible form heading, but every viewport needs a page heading. */}
+          <h1 id="login-page-title" className="sr-only">Sign in to Smart Tracker</h1>
           <p className={styles.intro}>Access your fleet dashboard.</p>
           {error && (
             <p className={styles.error} role="alert" id="login-error">

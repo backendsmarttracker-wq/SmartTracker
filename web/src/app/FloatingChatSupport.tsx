@@ -53,7 +53,7 @@ export default function FloatingChatSupport() {
             </Link>
 
             <a
-              href="mailto:hello@smarttracker.io"
+              href="mailto:support@smarttracker.cloud"
               className="flex items-center gap-3 rounded-md border border-gray-200 p-3 transition hover:border-[#1A7A75] hover:bg-[#E8F4F3]"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E8F4F3] text-[#0D4A47]">
@@ -61,7 +61,7 @@ export default function FloatingChatSupport() {
               </span>
               <span>
                 <span className="block text-sm font-black text-[#0D4A47]">Email us</span>
-                <span className="block text-xs text-gray-500">hello@smarttracker.io</span>
+                <span className="block text-xs text-gray-500">support@smarttracker.cloud</span>
               </span>
             </a>
 

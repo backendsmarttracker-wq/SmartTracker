@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { FiSearch, FiPlus, FiX, FiTrash2, FiSlash, FiCheckCircle, FiRefreshCw, FiChevronDown, FiChevronUp, FiZap, FiEdit2 } from "react-icons/fi";
 import { Device } from "@/admin/data/mockData";
 import { OBJECT_ICON_OPTIONS, objectIconLabel, objectIconSvg, normaliseObjectIcon, type ObjectIconKey } from "@/lib/objectIcons";
+import { useConfirm } from "@/components/signature/ConfirmDialog";
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
   Online:     { bg: "#22C55E1a", color: "#22C55E" },
@@ -828,6 +829,7 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
 }
 
 export default function DeviceManagerPage() {
+  const [askConfirm, confirmDialog] = useConfirm();
   const [devices, setDevices] = useState<DeviceEx[]>([]);
   const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
   const [users, setUsers] = useState<{ id: string; displayName: string; email: string }[]>([]);
@@ -965,7 +967,7 @@ export default function DeviceManagerPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Remove this device from inventory?")) return;
+    if (!(await askConfirm({ title: "Remove device", message: "Remove this device from inventory?", confirmLabel: "Remove device" }))) return;
     if (apiAvailable) {
       await fetch(`/api/admin/devices/${id}`, { method: "DELETE" });
       setDevices(prev => prev.filter(d => d.id !== id));
@@ -1028,6 +1030,7 @@ export default function DeviceManagerPage() {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       {showModal && (
         <AddDeviceModal
           onClose={() => setShowModal(false)}

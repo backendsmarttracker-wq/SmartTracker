@@ -104,8 +104,8 @@ export default function Footer() {
             <h4 className="text-white font-bold text-sm mb-4">Contact</h4>
             <ul className="space-y-3 text-sm" style={{ color: '#B2D4D2' }}>
               <li>
-                <a href="mailto:hello@smarttracker.io" className="hover:text-white transition-colors" style={{ color: 'inherit' }}>
-                  hello@smarttracker.io
+                <a href="mailto:support@smarttracker.cloud" className="hover:text-white transition-colors" style={{ color: 'inherit' }}>
+                  support@smarttracker.cloud
                 </a>
               </li>
               <li>+234 800 SMART TRACK</li>
