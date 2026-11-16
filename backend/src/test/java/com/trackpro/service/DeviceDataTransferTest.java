@@ -55,4 +55,25 @@ class DeviceDataTransferTest {
         assertEquals("IN_PROGRESS",jdbc.queryForObject("SELECT status FROM trips",String.class));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM alert_rule_state",Integer.class));
     }
+    @Test void transferPublishesACommitBoundEventForLiveCacheClearing(){
+        var events=org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        var publishing=new DeviceDataTransfer(new NamedParameterJdbcTemplate(jdbc),events);device.setSimNumber("+2348000000000");
+        var next=new OrganisationEntity();next.setId(UUID.randomUUID());
+        transaction.executeWithoutResult(status->publishing.prepare(device,next));
+        org.mockito.Mockito.verify(events).publishEvent(new DeviceTransferred(device.getId(),"+2348000000000",device.getDataVisibleFrom()));
+        transaction.executeWithoutResult(status->publishing.prepare(device,next));
+        org.mockito.Mockito.verifyNoMoreInteractions(events);
+    }
+    @Test void committedTransferClearsRetainedTelemetryActivationCorrelationAndCameraGrants(){
+        var mqtt=org.mockito.Mockito.mock(com.trackpro.telemetry.MqttOutboundPublisher.class);var activation=org.mockito.Mockito.mock(com.trackpro.sms.DeviceActivationService.class);var files=org.mockito.Mockito.mock(com.trackpro.mettax.MettaFiles.class);
+        var effects=new DeviceTransferEffects(provider(mqtt),provider(activation),provider(files));
+        org.mockito.Mockito.doThrow(new IllegalStateException("broker down")).when(mqtt).clearRetained(device.getId(),"telemetry");
+        effects.transferred(new DeviceTransferred(device.getId(),"+2348000000000",Instant.now()));
+        org.mockito.Mockito.verify(mqtt).clearRetained(device.getId(),"telemetry");
+        org.mockito.Mockito.verify(activation).forgetPendingNow("+2348000000000");org.mockito.Mockito.verify(files).revoke(device.getId());
+    }
+    @SuppressWarnings("unchecked") static <T> org.springframework.beans.factory.ObjectProvider<T> provider(T value){
+        var provider=(org.springframework.beans.factory.ObjectProvider<T>)org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(value);return provider;
+    }
 }

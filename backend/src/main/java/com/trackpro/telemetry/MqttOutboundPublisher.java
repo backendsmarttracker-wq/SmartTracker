@@ -93,6 +93,29 @@ public class MqttOutboundPublisher {
     }
   }
 
+  /**
+   * Publishes an empty retained payload, which removes the broker's retained message for this topic. Callers invoke
+   * it after their transaction commits (for example after an ownership transfer); it enqueues immediately.
+   */
+  public void clearRetained(UUID device, String kind) {
+    if (!properties.mqtt().enabled() || client.isEmpty()) return;
+    MqttMessage empty = new MqttMessage(new byte[0]);
+    empty.setQos(1);
+    empty.setRetained(true);
+    try {
+      worker.execute(
+          () -> {
+            try {
+              client.get().publish(properties.mqtt().topicPrefix() + "/" + device + "/" + kind, empty);
+            } catch (Exception ex) {
+              log.warn("Retained MQTT message could not be cleared for device {}: {}", device, ex.getMessage());
+            }
+          });
+    } catch (RejectedExecutionException ex) {
+      log.warn("MQTT notification queue unavailable; retained message not cleared for device {}", device);
+    }
+  }
+
   @PreDestroy
   public void close() {
     worker.shutdownNow();

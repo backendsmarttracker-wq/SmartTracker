@@ -71,4 +71,22 @@ class OperationsControllerTest {
         assertThrows(BadRequestException.class,()->OperationsController.validateCalibration(mapper.readTree("[[0,0],[4095,120]]"),payload));
         verifyNoInteractions(devices);
     }
+    FleetRecord calibrationRecord(UUID sensorId){
+        var row=new FleetRecord();row.setRecordType("OPS_CALIBRATION");row.setCreatedBy(user);row.setOrganisation(user.getOrganisation());row.setPayload("{\"deviceId\":\""+sensorId+"\"}");return row;
+    }
+    @Test void deletingCalibrationClearsTheSensorOnlyWhileItIsStillInScope(){
+        var sensor=new DeviceEntity();var sensorId=UUID.randomUUID();sensor.setId(sensorId);sensor.setDeviceType("Fuel Sensor");sensor.setOrganisation(user.getOrganisation());sensor.setFuelCalibrationJson("[]");
+        var rowId=UUID.randomUUID();when(records.findById(rowId)).thenReturn(Optional.of(calibrationRecord(sensorId)));
+        when(devices.findByIdAndOwnerOrOrganisation(sensorId,id,orgId)).thenReturn(Optional.of(sensor));
+        controller.delete("calibration",rowId);assertNull(sensor.getFuelCalibrationJson());verify(devices).save(sensor);
+    }
+    @Test void deletingAnOldAccountsCalibrationNeverClearsATransferredSensor(){
+        var newOwner=new OrganisationEntity();newOwner.setId(UUID.randomUUID());
+        var sensor=new DeviceEntity();var sensorId=UUID.randomUUID();sensor.setId(sensorId);sensor.setDeviceType("Fuel Sensor");sensor.setOrganisation(newOwner);sensor.setFuelCalibrationJson("[{\"level\":0,\"liters\":0}]");
+        var rowId=UUID.randomUUID();var row=calibrationRecord(sensorId);when(records.findById(rowId)).thenReturn(Optional.of(row));
+        when(devices.findById(sensorId)).thenReturn(Optional.of(sensor));
+        when(devices.findByIdAndOwnerOrOrganisation(sensorId,id,orgId)).thenReturn(Optional.empty());
+        controller.delete("calibration",rowId);
+        assertNotNull(sensor.getFuelCalibrationJson());verify(devices,never()).save(any());verify(records).delete(row);
+    }
 }

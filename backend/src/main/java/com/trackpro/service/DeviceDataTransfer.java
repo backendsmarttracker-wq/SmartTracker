@@ -12,7 +12,10 @@ import org.springframework.transaction.annotation.*;
 @Service
 public class DeviceDataTransfer {
     private final NamedParameterJdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private org.springframework.context.ApplicationEventPublisher events;
     public DeviceDataTransfer(NamedParameterJdbcTemplate jdbc){this.jdbc=jdbc;}
+    DeviceDataTransfer(NamedParameterJdbcTemplate jdbc,org.springframework.context.ApplicationEventPublisher events){this.jdbc=jdbc;this.events=events;}
     @Transactional(propagation=Propagation.MANDATORY)
     public void prepare(DeviceEntity device,OrganisationEntity target){
         if(device.getOrganisation()!=null&&device.getOrganisation().getId().equals(target.getId()))return;
@@ -21,5 +24,7 @@ public class DeviceDataTransfer {
         device.setDataVisibleFrom(boundary);
         jdbc.update("UPDATE trips SET status='COMPLETED',ended_at=:boundary,stationary_since=NULL WHERE device_id=:id AND status='IN_PROGRESS'",Map.of("boundary",Timestamp.from(boundary),"id",device.getId()));
         jdbc.update("DELETE FROM alert_rule_state WHERE device_id=:id",Map.of("id",device.getId()));
+        // Live caches and correlations outside the database are cleared only after this transfer commits.
+        if(events!=null)events.publishEvent(new DeviceTransferred(device.getId(),device.getSimNumber(),boundary));
     }
 }

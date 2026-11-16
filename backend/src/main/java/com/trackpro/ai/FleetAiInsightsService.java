@@ -100,7 +100,7 @@ public class FleetAiInsightsService {
     public InsightDto detail(UUID id) {
         FleetToolRegistry.FleetScope scope = tools.currentScope();
         var rights=moduleAccess(scope.userId());
-        return repository.findById(id).filter(item->!visibility.visible(List.of(item),scope.organisationIds()).isEmpty()).filter(item->allowedCategory(item.getCategory(),false,rights)).map(this::toDto)
+        return repository.findById(id).filter(item->ownedByCurrentScope(item,scope.organisationIds())).filter(item->!visibility.visible(List.of(item),scope.organisationIds()).isEmpty()).filter(item->allowedCategory(item.getCategory(),false,rights)).map(this::toDto)
                 .orElseThrow(() -> new com.trackpro.exception.NotFoundException("Insight not found"));
     }
 
@@ -108,7 +108,7 @@ public class FleetAiInsightsService {
     public InsightDto acknowledge(UUID id) {
         if(com.trackpro.security.CurrentUser.principal().roles().stream().noneMatch(java.util.Set.of("SUPER_ADMIN","ADMIN","TENANT_ADMIN","FLEET_MANAGER")::contains))throw new org.springframework.security.access.AccessDeniedException("A manager role is required to acknowledge insights");
         FleetToolRegistry.FleetScope scope = tools.currentScope();
-        FleetInsight insight = repository.findById(id).filter(item->!visibility.visible(List.of(item),scope.organisationIds()).isEmpty())
+        FleetInsight insight = repository.findById(id).filter(item->ownedByCurrentScope(item,scope.organisationIds())).filter(item->!visibility.visible(List.of(item),scope.organisationIds()).isEmpty())
                 .orElseThrow(() -> new com.trackpro.exception.NotFoundException("Insight not found"));
         if(!allowedCategory(insight.getCategory(),true,moduleAccess(scope.userId())))throw new org.springframework.security.access.AccessDeniedException("Write access to this insight's module is required");
         if ("ACTIVE".equals(insight.getStatus())) {
@@ -120,6 +120,18 @@ public class FleetAiInsightsService {
             cache.clear();
         }
         return toDto(insight);
+    }
+
+    /**
+     * The insight itself must belong to an account (or personal fleet) in the caller's current scope, matching the
+     * dashboard's canonical query. A visible vehicle alone is not enough: after a transfer the previous account's
+     * insights about that vehicle stay with the previous account.
+     */
+    private boolean ownedByCurrentScope(FleetInsight item,List<UUID> selected){
+        var selection=visibility.scope(selected);
+        if(selection.global())return true;
+        if(item.getOrganisationId()!=null)return selection.accounts().contains(item.getOrganisationId());
+        return selection.personal()&&selection.actor()!=null&&selection.actor().equals(item.getUserId());
     }
 
     public FleetInsightEngine.ScanHealth health() { return engine.health(); }

@@ -149,7 +149,8 @@ public class TelemetryController {
         UUID userId = CurrentUser.userId();
         DeviceAlert alert = alertRepository.findById(alertId)
                 .orElseThrow(() -> new NotFoundException("Alert not found"));
-        assertOwnsDevice(alert.getDevice().getId());
+        // Acknowledging changes shared alert state, so it needs device write scope, not read scope.
+        directory.require(alert.getDevice().getId(),com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
         var user = userRepository.findById(userId).orElseThrow();
         alertRepository.acknowledge(alertId, user, java.time.Instant.now());
         return Map.of("acknowledged", true, "alertId", alertId);

@@ -86,7 +86,9 @@ public class OperationsController {
         if(schema.id().equals("roles")&&users.countByAccessProfileId(id)>0)throw new BadRequestException("Remove user assignments before deleting this role profile");
         if(schema.id().equals("calibration")) {
             var deviceId=readPayload(row).path("deviceId").asText("");
-            if(!deviceId.isBlank())devices.findById(UUID.fromString(deviceId)).ifPresent(device -> {device.setFuelCalibrationJson(null);devices.save(device);});
+            // Only clear the sensor's live calibration while it is still in the caller's scope and in the record's account;
+            // deleting an old account's profile must not wipe a transferred sensor's calibration for its new owner.
+            if(!deviceId.isBlank())calibrationTarget(UUID.fromString(deviceId),user,row).ifPresent(device -> {device.setFuelCalibrationJson(null);devices.save(device);});
         }
         audit(user,"DELETE",schema,row);records.delete(row);recordsChanged();
     }
@@ -185,6 +187,12 @@ public class OperationsController {
     }
     private OperationsSchemas.Schema definition(String module){var value=OperationsSchemas.ALL.get(module);if(value==null)throw new NotFoundException("Module not found");if(List.of("roles","modules").contains(module)&&!root())throw new AccessDeniedException("Root administrator access required");return value;}
     private UserEntity user(){return users.findById(CurrentUser.userId()).orElseThrow(()->new NotFoundException("User not found"));}
+    private java.util.Optional<DeviceEntity> calibrationTarget(UUID deviceId,UserEntity user,FleetRecord record){
+        UUID account=user.getOrganisation()==null?null:user.getOrganisation().getId();
+        var device=root()?devices.findById(deviceId):devices.findByIdAndOwnerOrOrganisation(deviceId,user.getId(),account==null?new UUID(0,0):account);
+        return device.filter(candidate->root()||candidate.getOrganisation()==null||candidate.getOrganisation().getId().equals(account))
+                .filter(candidate->record.getOrganisation()==null?candidate.getOrganisation()==null:candidate.getOrganisation()!=null&&candidate.getOrganisation().getId().equals(record.getOrganisation().getId()));
+    }
     private boolean root(){return CurrentUser.principal().roles().contains("SUPER_ADMIN");}
     private void requireWriter(){if(CurrentUser.principal().roles().stream().noneMatch(List.of("SUPER_ADMIN","ADMIN","FLEET_MANAGER")::contains))throw new AccessDeniedException("Your role cannot change operational records");}
     private List<FleetRecord> accessible(UserEntity user,String type){return root()&&!type.equals("OPS_MAINT_DEFAULTS")?records.findByRecordTypeOrderByUpdatedAtDesc(type):user.getOrganisation()==null?records.findByOrganisationIsNullAndCreatedByIdAndRecordTypeOrderByUpdatedAtDesc(user.getId(),type):records.findByOrganisationIdAndRecordTypeOrderByUpdatedAtDesc(user.getOrganisation().getId(),type);}
