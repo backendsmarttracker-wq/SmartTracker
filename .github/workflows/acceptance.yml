@@ -1,0 +1,199 @@
+name: Production acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgis:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_DB: smarttracker_security_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55439:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d smarttracker_security_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Generate ephemeral test signing material
+        run: |
+          python3 - <<'PY'
+          import base64, os, secrets
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('TRACKPRO_TEST_JWT_SECRET=' + base64.b64encode(secrets.token_bytes(32)).decode() + '\n')
+          PY
+      - name: Full isolated regression and PostgreSQL migration checks
+        env:
+          SMARTTRACKER_TESTCONTAINERS: 'true'
+          SMARTTRACKER_SECURITY_TEST_JDBC_URL: jdbc:postgresql://127.0.0.1:55439/smarttracker_security_test
+        run: >-
+          bash mvnw -B
+          test
+      - name: Require database acceptance evidence
+        run: python3 scripts/verify-database-test-evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-acceptance
+          path: |
+            backend/target/surefire-reports/
+            backend/target/database-verification-summary.json
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm install --ignore-scripts
+      - run: node --test tests/*.test.mjs
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint -- --max-warnings=0
+      - name: Production build without runtime secrets
+        env:
+          TRACKPRO_API_BASE_URL: http://127.0.0.1:8080
+          SMARTTRACKER_ALLOWED_ORIGINS: https://smarttracker.cloud,https://www.smarttracker.cloud
+        run: npm run build
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verified Gitleaks CLI and full-history scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=8.30.1
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
+          curl --fail --silent --show-error --location --retry 3 "$base/gitleaks_${version}_linux_x64.tar.gz" -o scanner.tar.gz
+          curl --fail --silent --show-error --location --retry 3 "$base/gitleaks_${version}_checksums.txt" -o checksums.txt
+          mv scanner.tar.gz "gitleaks_${version}_linux_x64.tar.gz"
+          grep " gitleaks_${version}_linux_x64.tar.gz$" checksums.txt | sha256sum --check
+          tar -xzf "gitleaks_${version}_linux_x64.tar.gz"
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks/gitleaks" git . --log-opts=--all --redact=100 --ignore-gitleaks-allow --no-banner
+  backend-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Runtime inventory
+        run: bash mvnw -B dependency:list -DincludeScope=runtime -DoutputFile=target/runtime-dependencies.txt
+      - name: OSV high and critical gate
+        run: python3 scripts/audit-dependencies.py --inventory target/runtime-dependencies.txt --output target/dependency-audit.json --fail-high
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit
+          path: backend/target/dependency-audit.json
+  web-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm install --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=high
+  images:
+    needs: [isolated-security, web, secrets, backend-dependencies, web-dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, web]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build image from verified revision
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: docker build --tag "smarttracker-$COMPONENT:${{ github.sha }}" "$COMPONENT"
+      - name: Verify scanner and scan image
+        env:
+          COMPONENT: ${{ matrix.component }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=0.76.2
+          mkdir -p "$RUNNER_TEMP/trivy"
+          cd "$RUNNER_TEMP/trivy"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${version}"
+          archive="trivy_${version}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" -o "$archive"
+          curl --fail --silent --show-error --location --retry 3 "$base/trivy_${version}_checksums.txt" -o checksums.txt
+          grep " $archive$" checksums.txt | sha256sum --check
+          tar -xzf "$archive"
+          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "smarttracker-$COMPONENT:${{ github.sha }}"
+      - name: Publish immutable image after acceptance and scan
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMPONENT: ${{ matrix.component }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/$COMPONENT:${{ github.sha }}"
+          docker tag "smarttracker-$COMPONENT:${{ github.sha }}" "$image"
+          docker push "$image"
+          docker logout ghcr.io
