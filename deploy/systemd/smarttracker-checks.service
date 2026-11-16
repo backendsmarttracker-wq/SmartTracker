@@ -1,0 +1,9 @@
+[Unit]
+Description=Smart Tracker host checks (disk, certificates, backups, containers, sockets)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/smarttracker/deploy/monitoring/checks.sh all
+SuccessExitStatus=1
+TimeoutStartSec=5min
