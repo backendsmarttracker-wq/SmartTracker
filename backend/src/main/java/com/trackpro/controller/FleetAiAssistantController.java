@@ -53,7 +53,7 @@ public class FleetAiAssistantController {
     public List<String> suggestions() { return assistant.suggestions(); }
 
     @GetMapping("/insights")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','FLEET_MANAGER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','TENANT_ADMIN','FLEET_MANAGER')")
     public FleetAiInsightsService.Dashboard insights(
             @RequestParam(required = false) String severity,
             @RequestParam(required = false) String category,

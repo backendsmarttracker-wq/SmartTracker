@@ -44,6 +44,13 @@ class AccountHierarchyIntegrationTest {
         var compatibility=assertInstanceOf(org.springframework.http.converter.json.MappingJackson2HttpMessageConverter.class,converter);
         assertEquals("2.21.8",compatibility.getObjectMapper().version().toString());
     }
+    @Test void tenantAdministratorsCanReadOwnInsightsButCannotSelectForeignAccountsOrPlatformHealth()throws Exception{
+        var own=account(null);var foreign=account(null);var tenant=user(RoleName.TENANT_ADMIN,own);var viewer=user(RoleName.VIEWER,own);
+        http.perform(get("/api/v1/assistant/insights").header("Authorization",token(tenant))).andExpect(status().isOk());
+        http.perform(get("/api/v1/assistant/insights").param("organisationId",foreign.getId().toString()).header("Authorization",token(tenant))).andExpect(status().isForbidden());
+        http.perform(get("/api/v1/assistant/insights-admin-health").header("Authorization",token(tenant))).andExpect(status().isForbidden());
+        http.perform(get("/api/v1/assistant/insights").header("Authorization",token(viewer))).andExpect(status().isForbidden());
+    }
     @Test void everyProtectedApiRouteRejectsAnonymousRequestsBeforeAnyActionRuns()throws Exception{
         SecurityContextHolder.clearContext();var checked=new TreeSet<String>();var evidence=new ArrayList<String>();
         for(var entry:routeMappings.getHandlerMethods().entrySet())for(String route:entry.getKey().getPatternValues()){
