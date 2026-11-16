@@ -8,7 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrokerConfigurationTest {
     @Test void shippedConfigRequiresCredentialsAndTlsWithoutPublishing1883()throws Exception {
         String config=Files.readString(Path.of("mosquitto/config/mosquitto.conf"));
-        String compose=Files.readString(Path.of("docker-compose.prod.yml"));
+        // The single production compose file lives at the repository root (deploy/).
+        String compose=Files.readString(Path.of("../deploy/compose.yml"));
         assertTrue(config.contains("allow_anonymous false"));assertFalse(config.contains("allow_anonymous true"));
         assertTrue(config.contains("password_file /mosquitto/secrets/passwd"));assertTrue(config.contains("acl_file /mosquitto/config/acl"));
         assertTrue(config.contains("listener 8883"));assertTrue(config.contains("tls_version tlsv1.2"));

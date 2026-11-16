@@ -88,7 +88,7 @@ services:
     profiles: ["mqtt"]
     image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.20}
     restart: unless-stopped
-    user: "1883:1883"
+    user: mosquitto
     read_only: true
     cap_drop: [ALL]
     mem_limit: 30m
