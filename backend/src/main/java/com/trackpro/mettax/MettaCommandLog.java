@@ -7,6 +7,8 @@ import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "mettax_commands")
+// A transferred camera's new account never sees commands issued under the previous owner (V49 boundary).
+@org.hibernate.annotations.SQLRestriction(com.trackpro.security.DeviceDataBoundary.COMMAND)
 public class MettaCommandLog {
   @Id @UuidGenerator public UUID id;
 

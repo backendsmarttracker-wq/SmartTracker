@@ -31,9 +31,92 @@ public class MettaCommandService {
     this.files = files;
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.trackpro.service.DeviceDirectoryService directory;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.trackpro.service.DeviceCommandLedger ledger;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.trackpro.service.CommandDispatchGuard guard;
+
   public MettaCommandLog send(UUID id, String key, JsonNode args) {
-    dashcams.requireAccessibleDashcam(id);
+    return send(id, key, args, null);
+  }
+
+  public MettaCommandLog send(UUID id, String key, JsonNode args, String idempotencyKey) {
+    var device = dashcams.requireAccessibleDashcam(id);
+    if ("relay".equals(key)) return relay(device, args, idempotencyKey);
     return issue(id, key, args);
+  }
+
+  /**
+   * Vehicle relay/circuit control shares the engine-control submission ledger: a client key is mandatory, a retried
+   * key returns the stored outcome before the motion interlock runs, and the device row is re-verified under lock
+   * immediately before the camera dispatch.
+   */
+  private MettaCommandLog relay(
+      com.trackpro.model.DeviceEntity device, JsonNode args, String idempotencyKey) {
+    UUID requestKey = com.trackpro.service.IdempotencyKeys.require(idempotencyKey);
+    UUID id = device.getId();
+    directory.require(id, com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+    if (args == null || !args.isObject())
+      throw new BadRequestException("Command arguments must be an object");
+    try {
+      MettaCommands.encode("relay", args.deepCopy());
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      throw new BadRequestException(e.getMessage());
+    }
+    String action = "CAMERA_RELAY_" + args.path("command").asInt();
+    UUID actor = com.trackpro.security.CurrentUser.userId();
+    var previous = ledger.existing(requestKey, actor, id, action);
+    if (previous != null) return replay(id, previous);
+    if (!connections.online(id))
+      throw new BadRequestException(
+          "Connect this camera to the MettaX control port to use advanced features");
+    // Preserve the same motion interlock as normal asset controls.
+    dashcams.requireStationaryForRelay(id);
+    var claim = ledger.begin(requestKey, actor, id, action);
+    if (!claim.created()) return replay(id, claim);
+    var authorised =
+        new com.trackpro.service.CommandDispatchGuard.Authorised(
+            id,
+            device.getOrganisation() == null ? null : device.getOrganisation().getId(),
+            null,
+            null,
+            com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+    final MettaCommandLog log;
+    try {
+      log = guard.dispatch(requestKey, authorised, () -> issue(id, "relay", args));
+    } catch (com.trackpro.service.CommandDispatchGuard.Rejected rejected) {
+      throw rejected;
+    } catch (BadRequestException notSent) {
+      ledger.finish(requestKey, "FAILED", null);
+      throw notSent;
+    } catch (RuntimeException uncertain) {
+      ledger.finish(requestKey, "UNCONFIRMED", null);
+      throw new BadRequestException(
+          "Relay command submission is unconfirmed. Verify its outcome before sending another command.");
+    }
+    ledger.finish(requestKey, "SENT", log.id.toString());
+    return log;
+  }
+
+  private MettaCommandLog replay(UUID device, com.trackpro.service.DeviceCommandLedger.Claim claim) {
+    try {
+      if (!claim.messageId().isBlank()) {
+        var stored = repository.findById(UUID.fromString(claim.messageId()));
+        if (stored.isPresent() && stored.get().deviceId.equals(device)) return stored.get();
+      }
+    } catch (IllegalArgumentException ignored) {
+      // Fall through to the ledger outcome.
+    }
+    MettaCommandLog outcome = new MettaCommandLog();
+    outcome.deviceId = device;
+    outcome.command = "relay";
+    outcome.status = claim.status();
+    outcome.response = "Existing command submission; do not resend while its outcome is unconfirmed";
+    return outcome;
   }
 
   @org.springframework.beans.factory.annotation.Value(
@@ -81,10 +164,6 @@ public class MettaCommandService {
       encoded = MettaCommands.encode(key, arguments);
     } catch (IllegalArgumentException | IllegalStateException e) {
       throw new BadRequestException(e.getMessage());
-    }
-    if (key.equals("relay")) {
-      // Preserve the same motion interlock as normal asset controls.
-      dashcams.requireStationaryForRelay(id);
     }
     int sequence = connections.sequence(id);
     MettaCommandLog log = new MettaCommandLog();

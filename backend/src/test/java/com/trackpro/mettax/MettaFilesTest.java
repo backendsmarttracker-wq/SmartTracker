@@ -42,13 +42,50 @@ class MettaFilesTest {
     assertThatThrownBy(() -> files.chunk(u, "a.jpg", 2, new byte[] {1}))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
-            () -> files.attachmentDevice(Map.of("alertNumber", "unknown", "identifierHex", "00")))
+            () -> files.attachmentDevice(Map.<String, Object>of("alertNumber", "unknown", "identifierHex", "00")))
         .isInstanceOf(IllegalArgumentException.class);
     files.authorize(id, "known", "abcd");
-    assertThat(files.attachmentDevice(Map.of("alertNumber", "known", "identifierHex", "abcd")))
+    assertThat(files.attachmentDevice(Map.<String, Object>of("alertNumber", "known", "identifierHex", "abcd")))
         .isEqualTo(id);
     assertThatThrownBy(
-            () -> files.attachmentDevice(Map.of("alertNumber", "known", "identifierHex", "ffff")))
+            () -> files.attachmentDevice(Map.<String, Object>of("alertNumber", "known", "identifierHex", "ffff")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void filesReceivedBeforeAnOwnershipBoundaryAreHiddenFromTheNewAccount() throws Exception {
+    var files = new MettaFiles(directory.toString(), new ObjectMapper());
+    UUID id = UUID.randomUUID();
+    var before = files.store(id, new byte[] {1, 2}, "before.jpg", 0);
+    Thread.sleep(5);
+    var boundary = java.time.Instant.now();
+    Thread.sleep(5);
+    var after = files.store(id, new byte[] {3, 4}, "after.jpg", 0);
+    assertThat(files.visibleMetadata(id, before.id(), null).name()).isEqualTo("before.jpg");
+    assertThatThrownBy(() -> files.visibleMetadata(id, before.id(), boundary))
+        .isInstanceOf(java.io.IOException.class);
+    assertThat(files.visibleMetadata(id, after.id(), boundary).name()).isEqualTo("after.jpg");
+    // Files stored before capture times were recorded fall back to their receipt time on disk.
+    var legacy = directory.resolve(id.toString()).resolve(before.id() + ".json");
+    Files.writeString(legacy, "{\"id\":\"" + before.id() + "\",\"name\":\"before.jpg\",\"size\":2}");
+    Files.setLastModifiedTime(legacy, java.nio.file.attribute.FileTime.from(boundary.minusSeconds(60)));
+    assertThatThrownBy(() -> files.visibleMetadata(id, before.id(), boundary))
+        .isInstanceOf(java.io.IOException.class);
+  }
+
+  @Test
+  void transferRevokesOutstandingGrantsAndPartialUploads() throws Exception {
+    var files = new MettaFiles(directory.toString(), new ObjectMapper());
+    UUID id = UUID.randomUUID(), other = UUID.randomUUID();
+    files.authorize(id, "alert-1", "abcd");
+    files.authorize(other, "alert-2", "abcd");
+    var partial = files.begin(id, "clip.mp4", 2, 8);
+    files.revoke(id);
+    assertThatThrownBy(() -> files.attachmentDevice(Map.<String, Object>of("alertNumber", "alert-1", "identifierHex", "abcd")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(files.attachmentDevice(Map.<String, Object>of("alertNumber", "alert-2", "identifierHex", "abcd"))).isEqualTo(other);
+    assertThat(files.completed(partial)).isTrue();
+    assertThatThrownBy(() -> files.chunk(partial, "clip.mp4", 0, new byte[] {1}))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }
