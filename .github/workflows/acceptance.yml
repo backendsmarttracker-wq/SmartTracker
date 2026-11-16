@@ -216,7 +216,9 @@ jobs:
             xmllint --xpath "string(//entry[@key='$key'])" backend/traccar/traccar.xml | grep -q . || { echo "missing $key" >&2; exit 1; }
           done
           image=$(grep -oE 'TRACCAR_IMAGE:-[^}]+' deploy/compose.yml | cut -d- -f2-)
-          docker run --rm --entrypoint sh "$image" -c 'command -v java && command -v wget && java -Xmx384m -version'
+          entry=$(grep -A1 -E '^\s*# The image ships its own runtime' deploy/compose.yml | grep -oE '"/[^"]+/java"' | tr -d '"')
+          test -n "$entry"
+          docker run --rm --entrypoint sh "$image" -c "test -x '$entry' && command -v wget && '$entry' -Xmx384m -version"
       - name: PostgreSQL configuration is accepted and effective
         shell: bash
         run: |

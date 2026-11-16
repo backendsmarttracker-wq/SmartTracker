@@ -273,7 +273,8 @@ services:
       nofile: {soft: 65536, hard: 65536}
     working_dir: /opt/traccar
     # Explicit heap: the image default (1 GB) does not fit the 4 GB profile.
-    entrypoint: ["java", "-Xms128m", "-Xmx384m", "-Xss512k", "-XX:+ExitOnOutOfMemoryError", "-Duser.timezone=UTC", "-Djava.net.preferIPv4Stack=true"]
+    # The image ships its own runtime at /opt/traccar/jre (not on PATH).
+    entrypoint: ["/opt/traccar/jre/bin/java", "-Xms128m", "-Xmx384m", "-Xss512k", "-XX:+ExitOnOutOfMemoryError", "-Duser.timezone=UTC", "-Djava.net.preferIPv4Stack=true"]
     command: ["-jar", "tracker-server.jar", "conf/traccar.xml"]
     environment:
       TZ: UTC
