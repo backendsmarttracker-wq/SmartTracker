@@ -77,6 +77,7 @@ public class TelemetryService {
     private final ConcurrentMap<UUID, CachedVoltage> vehicleVoltageCache = new ConcurrentHashMap<>();
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired(required = false) private TelemetryRejectionLog rejectionLog;
+    @Autowired private com.trackpro.repository.TelemetryAlertJobRepository alertJobs;
 
     @Autowired
     public TelemetryService(
@@ -174,7 +175,7 @@ public class TelemetryService {
             persistFuelReading(device, frame.fuelLevelPct(), null, null, null, null, null, null,event.getEventTime(),!historical);
         }
         if(historical)return toDto(event);
-        if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event))){event.setAlertStatus("PENDING");event.setAlertNextAttempt(event.getReceivedAt());}
+        if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event)))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event));
         else{Instant seen=event.getEventTime();alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),seen)));}
 
         device.setStatus("Online");
@@ -451,7 +452,7 @@ public class TelemetryService {
                 invalidOnly ? null : first(position.getLatitude(), report.getLatitude()),
                 invalidOnly ? null : first(position.getLongitude(), report.getLongitude()),
                 first(position.getAltitudeM(), report.getAltitudeM()),
-                first(report.getSpeedKph(), positionFresh ? position.getSpeedKph() : 0.0),
+                first(report.getSpeedKph(), positionFresh ? position.getSpeedKph() : Double.valueOf(0.0)),
                 first(position.getHeadingDeg(), report.getHeadingDeg()),
                 first(position.getAccuracyM(), report.getAccuracyM()),
                 first(position.getSatellites(), report.getSatellites()),

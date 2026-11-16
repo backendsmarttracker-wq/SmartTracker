@@ -41,6 +41,7 @@ class HardwareAlertsFlowTest {
  @Autowired UserRepository users;
  @Autowired TelemetryEventRepository telemetry;
  @Autowired DeviceAlertRepository alerts;
+ @Autowired TelemetryAlertJobRepository alertJobs;
  IMqttMessageListener inbound;
  SimpMessagingTemplate websocket;
  AlertService alertService;
@@ -59,7 +60,7 @@ class HardwareAlertsFlowTest {
   var context=mock(AlertRuleContext.class);
   var evaluator=new AlertRuleEvaluator(List.of(new PowerHardwareRule()),context,alertService,telemetry,null);
   jobs=new com.trackpro.telemetry.TelemetryAlertJobs(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(testDataSource),telemetry,evaluator,testManager);
-  var service=new TelemetryService(devices,telemetry,fuels,websocket,props,new ObjectMapper(),Optional.empty(),Optional.empty(),evaluator,alertService,Optional.empty(),mock(TripDetectionService.class),mock(com.trackpro.telemetry.TelemetryIngestGuard.class));
+  var service=new TelemetryService(devices,telemetry,fuels,websocket,props,new ObjectMapper(),Optional.empty(),Optional.empty(),evaluator,alertService,Optional.empty(),mock(TripDetectionService.class),mock(com.trackpro.telemetry.TelemetryIngestGuard.class));org.springframework.test.util.ReflectionTestUtils.setField(service,"alertJobs",alertJobs);
   var broker=mock(IMqttClient.class);
   new MqttInboundListener(broker,service,props,new ObjectMapper(),mock(DashcamService.class)).subscribeOnStartup();
   var capture=ArgumentCaptor.forClass(IMqttMessageListener.class); verify(broker).subscribe(eq("trackpro/ingress/+/gps"),eq(1),capture.capture()); inbound=capture.getValue();

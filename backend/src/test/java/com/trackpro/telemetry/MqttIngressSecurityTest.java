@@ -47,7 +47,7 @@ class MqttIngressSecurityTest {
         when(telemetry.ingestTelemetry(any())).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("fixture outage"));
         var payload=message("{\"lat\":6.5,\"lon\":3.4,\"ts\":1763280000000}");
         assertThrows(org.springframework.dao.DataAccessResourceFailureException.class,()->callback.messageArrived(GPS,payload));
-        reset(telemetry);when(telemetry.ingestTelemetry(any())).thenReturn(mock(com.trackpro.dto.telemetry.TelemetryEventDto.class));
+        var stored=new com.trackpro.dto.telemetry.TelemetryEventDto(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null);reset(telemetry);when(telemetry.ingestTelemetry(any())).thenReturn(stored);
         assertDoesNotThrow(()->callback.messageArrived(GPS,payload));
         var frame=ArgumentCaptor.forClass(DeviceFrame.class);verify(telemetry).ingestTelemetry(frame.capture());
         assertEquals(java.time.Instant.ofEpochMilli(1763280000000L),frame.getValue().eventTime());
