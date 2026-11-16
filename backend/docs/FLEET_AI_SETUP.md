@@ -16,16 +16,15 @@ TRACKPRO_AI_MODEL=deepseek-r1:1.5b
 ## Deploy
 
 ```bash
-cd /root/smarttrack-backend
-bash deploy.sh
+sudo /opt/smarttracker/deploy/deploy.sh <git-sha>   # see deploy/RUNBOOKS.md
 ```
 
-The deployment starts Ollama, downloads the configured model into a persistent Docker volume, rebuilds the backend, and restarts it.
+Superseded: production now deploys CI-built images through deploy/deploy.sh and the 4 GB profile uses a hosted OpenAI-compatible endpoint (deploy/RUNBOOKS.md section 12). The steps below describe the earlier local-model setup.
 
 ## Verify
 
 ```bash
-docker compose -f docker-compose.prod.yml ps
+sudo /opt/smarttracker/deploy/deploy.sh --status
 docker exec trackpro-ollama ollama list
 docker logs --since=5m trackpro-ollama
 docker logs --since=5m trackpro-backend | grep -i "assistant\|ollama\|deepseek\|error"
