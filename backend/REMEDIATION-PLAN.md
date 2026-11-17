@@ -33,13 +33,13 @@ The production prompt is still unfinished. This review supersedes the earlier 16
 
 | Item | Status | Evidence / remaining |
 |---|---|---|
-| P1 scoped realtime fan-out | Open | Global telemetry/alert topics and per-delivery authorisation queries remain. Highest remaining performance risk. |
+| P1 scoped realtime fan-out | Tested · CI-measured | Per-message database authorisation removed: each viewer's delivery decision is reused for at most 5 s (TRACKPRO_REALTIME_AUTH_CACHE), connect/subscribe are always fresh, and the capture-time boundary is applied per message. Global topics are still filtered in memory per viewer; per-account channels remain an option if viewer counts grow. |
 | P2 latest-state table | Tested · CI-verified | V61 `device_latest_state`, maintained in the ingest transaction under the per-device lock with (event_time, received_at, id) ordering; late buffered reports never overwrite newer captures. Dashboard totals read it. Live map and AI still read history. |
 | P3 server reverse geocoding | Tested (unit) · CI-pending (V59) | Browser Mapbox geocoding removed; server endpoint rounds to ~11 m, caches in Redis and database, rate-limits and times out provider calls; disabled when no server token is configured. Real provider untested. |
-| P4 keysets | Partial | Directory and live objects use cursors; telemetry history/alerts and admin map paging remain. |
+| P4 keysets | Partial | Every list read is now bounded (per-device alerts capped at 200 like the fleet list; location history 10,000; fuel history 5,000). Telemetry history still uses offset paging; admin map loads the full platform fleet (root only). |
 | P5 N+1 removal | Partial | Per-row voltage lookup removed; other per-row lookups not yet audited with query counts. |
 | P6 Redis read caches | Partial | No change in this checkpoint. |
-| P7 PostgreSQL workload and pool | Measured in CI · budgets not met | Runs 43851180666 → 43862249714 (see report). Plan-driven fixes: latest-state table, hashable licence-slot and fuel-source joins. API p95 is still 2.4 s against the 300 ms budget; the dashboard snapshot (four aggregate queries at ~410 ms each) and ingest pool starvation are the remaining measured causes. |
+| P7 PostgreSQL workload and pool | Measured in CI · ingest budgets met · API p95 not met | Run 44037701558: API p50 18 ms / p95 473 ms (budget 300 ms), ACK p95 487 ms, 0 rejected ingest tasks, ingest-to-screen p50 0.59 s / p95 2.3 s. Ingest bulkhead (pool minus TRACKPRO_DB_RESERVED_CONNECTIONS) and bounded dashboard cache. Live-map p95 is the remaining cost. |
 | P8 web delivery budget | Partial | Duplicate-request assertions exist for History only. |
 | P9 measured capacity | Tooling ready · external | `tools/load` simulator (GT06 + Teltonika Codec 8 with valid checksums), k6 API profile and STOMP ingest-to-screen probe. Local embedded-database runs validated the tools only: Teltonika commit-to-ACK p95 151 ms before and 457 ms after per-record commits at ~92 records/s; API figures from the embedded preview are invalid as performance evidence because that schema lacks the migration indexes. The 4 GB server measurement needs the VPS. |
 
