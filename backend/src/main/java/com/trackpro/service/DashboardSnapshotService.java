@@ -13,7 +13,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DashboardSnapshotService {
     private final NamedParameterJdbcTemplate jdbc;private final DeviceScope scopes;private final WorkspaceAccessService access;
-    public DashboardSnapshotService(NamedParameterJdbcTemplate jdbc,DeviceScope scopes,WorkspaceAccessService access){this.jdbc=jdbc;this.scopes=scopes;this.access=access;}
+    /*
+     * A computed snapshot is reused for a short, bounded period by the same resolved scope and permission set. Scope and
+     * permissions are always resolved fresh first, so a changed account tree, role, module policy or session version takes
+     * effect immediately; only the fleet figures may be up to the cache period old (shown by generatedAt). Measured on
+     * PostgreSQL with 500 vehicles, each uncached snapshot runs four account-wide aggregates of about 0.4 s.
+     */
+    private record CacheKey(DeviceScope.Selection scope,WorkspaceAccessService.Snapshot permissions){}
+    private record Cached(Snapshot value,long expiresAt){}
+    private static final int CACHE_LIMIT=10_000;
+    private final Map<CacheKey,Cached> cache=new java.util.concurrent.ConcurrentHashMap<>();
+    private final long ttlMillis;private final java.time.Clock clock;
+    /** No reuse: every request computes a fresh snapshot. */
+    public DashboardSnapshotService(NamedParameterJdbcTemplate jdbc,DeviceScope scopes,WorkspaceAccessService access){this(jdbc,scopes,access,java.time.Duration.ZERO,java.time.Clock.systemUTC());}
+    @org.springframework.beans.factory.annotation.Autowired
+    public DashboardSnapshotService(NamedParameterJdbcTemplate jdbc,DeviceScope scopes,WorkspaceAccessService access,
+            @org.springframework.beans.factory.annotation.Value("${trackpro.dashboard.snapshot-cache:PT10S}") java.time.Duration cache){this(jdbc,scopes,access,cache,java.time.Clock.systemUTC());}
+    DashboardSnapshotService(NamedParameterJdbcTemplate jdbc,DeviceScope scopes,WorkspaceAccessService access,java.time.Duration cache,java.time.Clock clock){
+        if(cache.isNegative()||cache.compareTo(java.time.Duration.ofSeconds(30))>0)throw new IllegalArgumentException("trackpro.dashboard.snapshot-cache must be between 0 and 30 seconds");
+        this.jdbc=jdbc;this.scopes=scopes;this.access=access;this.ttlMillis=cache.toMillis();this.clock=clock;
+    }
     private volatile Boolean postgres;
     /** PostgreSQL gets LATERAL latest-row joins (one index probe per row); the embedded test database lacks LATERAL and keeps the equivalent scalar form. */
     private boolean postgres(){
@@ -51,6 +70,8 @@ public class DashboardSnapshotService {
         params.addValue("licenceNow",Timestamp.from(now)).addValue("freshAfter",Timestamp.from(now.minusSeconds(900))).addValue("now",Timestamp.from(now));
         var permissions=access.snapshot(scope.actor()).orElseThrow(()->new UnauthorizedException("Account unavailable"));
         if(!permissions.permits("/api/v1/dashboard/snapshot","GET"))throw new org.springframework.security.access.AccessDeniedException("Dashboard unavailable");
+        var key=new CacheKey(scope,permissions);
+        if(ttlMillis>0){var hit=cache.get(key);if(hit!=null&&hit.expiresAt()>clock.millis())return hit.value();}
         String base=SCOPED+VEHICLES;
         // Latest report per vehicle comes from device_latest_state (one row per device). Searching telemetry history per request
         // measured 3.5 s per call at 1 M positions on PostgreSQL and exhausted the connection pool.
@@ -113,7 +134,13 @@ public class DashboardSnapshotService {
           SELECT a.id,a.device_id,a.message,a.alert_type,a.alert_time,a.acknowledged FROM device_alerts a JOIN scoped s ON s.id=a.device_id WHERE LICENCE_ACTIVITY AND (s.data_visible_from IS NULL OR a.alert_time>=s.data_visible_from)
           ORDER BY a.alert_time DESC,a.id DESC FETCH FIRST 24 ROWS ONLY
           """.replace("LICENCE_ACTIVITY",alertAccess),params,(row,index)->new Activity(row.getObject("id",UUID.class),row.getObject("device_id",UUID.class),row.getString("message"),row.getString("alert_type"),row.getTimestamp("alert_time").toInstant(),row.getBoolean("acknowledged")));
-        return new Snapshot(now,fleet,fuel,new Drivers(n(driver,"total"),n(driver,"scored")),cameras,open,recent);
+        var result=new Snapshot(now,fleet,fuel,new Drivers(n(driver,"total"),n(driver,"scored")),cameras,open,recent);
+        if(ttlMillis>0){
+            long at=clock.millis();
+            if(cache.size()>=CACHE_LIMIT){cache.values().removeIf(entry->entry.expiresAt()<=at);if(cache.size()>=CACHE_LIMIT)cache.clear();}
+            cache.put(key,new Cached(result,at+ttlMillis));
+        }
+        return result;
     }
     private static long n(Map<String,Object> row,String key){return ((Number)row.get(key)).longValue();}
     private static Double d(Map<String,Object> row,String key){return row.get(key)==null?null:((Number)row.get(key)).doubleValue();}

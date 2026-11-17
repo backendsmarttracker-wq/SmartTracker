@@ -20,7 +20,39 @@ public class RealtimeAuthorization {
     private final Map<String,Session> sessions=new ConcurrentHashMap<>();
     private final JwtService jwt;private final WorkspaceAccessService access;private final ObjectMapper mapper;
     private final RealtimeFleetAccess fleet;
-    public RealtimeAuthorization(JwtService jwt,WorkspaceAccessService access,ObjectMapper mapper,RealtimeFleetAccess fleet){this.jwt=jwt;this.access=access;this.mapper=mapper;this.fleet=fleet;}
+    /*
+     * Delivery decisions are reused for a short, bounded time per viewer. Without this, every message costs each
+     * viewer an account snapshot, an account-scope walk, a scoped device lookup and a licence check, which competes
+     * with ingestion for database connections. CONNECT and SUBSCRIBE are always checked fresh; a revoked or changed
+     * permission stops deliveries within the cache period. The capture-time boundary is applied to every message.
+     */
+    private record Timed<T>(T value,long expiresAt){}
+    private record GrantKey(UUID user,UUID device,String module){}
+    private static final int CACHE_LIMIT=50_000;
+    private final long ttlMillis;private final java.time.Clock clock;
+    private final Map<UUID,Timed<Optional<WorkspaceAccessService.Snapshot>>> snapshotCache=new ConcurrentHashMap<>();
+    private final Map<GrantKey,Timed<RealtimeFleetAccess.DeviceGrant>> grantCache=new ConcurrentHashMap<>();
+    /** No reuse: every delivery is checked against the database. */
+    public RealtimeAuthorization(JwtService jwt,WorkspaceAccessService access,ObjectMapper mapper,RealtimeFleetAccess fleet){this(jwt,access,mapper,fleet,java.time.Duration.ZERO,java.time.Clock.systemUTC());}
+    @org.springframework.beans.factory.annotation.Autowired
+    public RealtimeAuthorization(JwtService jwt,WorkspaceAccessService access,ObjectMapper mapper,RealtimeFleetAccess fleet,
+            @org.springframework.beans.factory.annotation.Value("${trackpro.realtime.authorization-cache:PT5S}") java.time.Duration cache){this(jwt,access,mapper,fleet,cache,java.time.Clock.systemUTC());}
+    RealtimeAuthorization(JwtService jwt,WorkspaceAccessService access,ObjectMapper mapper,RealtimeFleetAccess fleet,java.time.Duration cache,java.time.Clock clock){
+        if(cache.isNegative()||cache.compareTo(java.time.Duration.ofSeconds(30))>0)throw new IllegalArgumentException("trackpro.realtime.authorization-cache must be between 0 and 30 seconds");
+        this.jwt=jwt;this.access=access;this.mapper=mapper;this.fleet=fleet;this.ttlMillis=cache.toMillis();this.clock=clock;
+    }
+    private <K,V> V reuse(Map<K,Timed<V>> cache,K key,java.util.function.Supplier<V> load){
+        long now=clock.millis();var hit=cache.get(key);if(hit!=null&&hit.expiresAt()>now)return hit.value();
+        V value=load.get();
+        if(cache.size()>=CACHE_LIMIT){cache.values().removeIf(entry->entry.expiresAt()<=now);if(cache.size()>=CACHE_LIMIT)cache.clear();}
+        cache.put(key,new Timed<>(value,now+ttlMillis));return value;
+    }
+    private Optional<WorkspaceAccessService.Snapshot> snapshot(UUID user,boolean delivery){
+        return delivery&&ttlMillis>0?reuse(snapshotCache,user,()->access.snapshot(user)):access.snapshot(user);
+    }
+    private RealtimeFleetAccess.DeviceGrant grant(UUID user,UUID device,String module){
+        return ttlMillis>0?reuse(grantCache,new GrantKey(user,device,module),()->fleet.deviceGrant(user,device,module)):fleet.deviceGrant(user,device,module);
+    }
     // Existing mobile releases send signed API tokens in STOMP headers.
     // Keep those clients authenticated while newer clients adopt short-lived tickets.
     private io.jsonwebtoken.Claims connectionClaims(String token){
@@ -45,7 +77,7 @@ public class RealtimeAuthorization {
     public void disconnected(String sessionId){sessions.remove(sessionId);}
     private boolean allowed(String sessionId,String destination,Object payload,boolean delivery){
         try{
-            var session=sessions.get(sessionId);if(session==null||destination==null)return false;var snapshot=access.snapshot(session.userId()).orElse(null);if(snapshot==null||snapshot.tokenVersion()!=session.version())return false;
+            var session=sessions.get(sessionId);if(session==null||destination==null)return false;var snapshot=snapshot(session.userId(),delivery).orElse(null);if(snapshot==null||snapshot.tokenVersion()!=session.version())return false;
             boolean root=snapshot.roles().contains("SUPER_ADMIN");if(destination.equals("/topic/admin/device-activation"))return root;
             var orgMatch=ORGANISATION.matcher(destination);if(orgMatch.matches()){
                 if(!snapshot.permits("/api/v1/scorecards","GET"))return false;
@@ -72,7 +104,7 @@ public class RealtimeAuthorization {
                 if(destination.endsWith("/alerts")&&body.path("alertType").asText().equals("DASHCAM_ALERT")){
                     if(!snapshot.permits("/api/v1/dashcams","GET"))return false;module="video";
                 }
-                return fleet.deviceEvent(session.userId(),deviceId,module,capturedAt(body));
+                return grant(session.userId(),deviceId,module).permits(capturedAt(body));
             }
             return fleet.device(session.userId(),deviceId,module);
         }catch(Exception denied){return false;}

@@ -27,6 +27,15 @@ spring:
       port: ${TRACKPRO_REDIS_PORT:6379}
 
 trackpro:
+  db:
+    # Connections kept free of HTTP API requests for tracker ingestion, realtime delivery and background jobs.
+    reserved-background-connections: ${TRACKPRO_DB_RESERVED_CONNECTIONS:4}
+  realtime:
+    # How long a viewer's delivery permission is reused (0-30 s). Connect/subscribe are always checked fresh.
+    authorization-cache: ${TRACKPRO_REALTIME_AUTH_CACHE:PT5S}
+  dashboard:
+    # How long a dashboard snapshot is reused for the same scope and permissions (0-30 s).
+    snapshot-cache: ${TRACKPRO_DASHBOARD_CACHE:PT10S}
   geocode:
     # Server-side reverse geocoding; blank token disables the provider (endpoint returns 204).
     mapbox-token: ${TRACKPRO_GEOCODE_MAPBOX_TOKEN:}

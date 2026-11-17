@@ -113,4 +113,23 @@ class DashboardSnapshotServiceTest {
         for(int i=0;i<31;i++)jdbc.update("INSERT INTO device_alerts VALUES(?,?,?,?,?,?)",UUID.randomUUID(),id,"Fixture alert","OVERSPEED",Timestamp.from(Instant.now()),false);
         var result=service.snapshot(List.of(own));assertEquals(31,result.openAlerts());assertEquals(24,result.recentActivity().size());
     }
+
+    @Test void snapshotsAreReusedBrieflyButPermissionChangesTakeEffectImmediately(){
+        var clock=new java.time.Clock(){long millis=1_000_000;
+            public java.time.ZoneId getZone(){return java.time.ZoneOffset.UTC;}public java.time.Clock withZone(java.time.ZoneId z){return this;}
+            public Instant instant(){return Instant.ofEpochMilli(millis);}};
+        var cached=new DashboardSnapshotService(new NamedParameterJdbcTemplate(jdbc),new DeviceScope(resolver,accounts,mock(AccountTree.class)),access,java.time.Duration.ofSeconds(10),clock);
+        vehicle(own,"tracker",null);
+        var first=cached.snapshot(null);assertEquals(1,first.fleet().total());
+        vehicle(own,"tracker",null);
+        assertSame(first,cached.snapshot(null),"Within the cache period the same snapshot is served");
+        assertEquals(2,cached.snapshot(List.of(own)).fleet().total(),"A different selection is computed separately");
+        when(access.snapshot(actor)).thenReturn(Optional.of(new WorkspaceAccessService.Snapshot(actor,"fixture@example.test",List.of("TENANT_ADMIN"),0,Map.of("control","READ"))));
+        var narrowed=cached.snapshot(null);assertNull(narrowed.fuel(),"Changed permissions are never served from the cache");assertEquals(2,narrowed.fleet().total());
+        when(access.snapshot(actor)).thenReturn(Optional.of(new WorkspaceAccessService.Snapshot(actor,"fixture@example.test",List.of("TENANT_ADMIN"),1,Map.of("control","NONE"))));
+        assertThrows(AccessDeniedException.class,()->cached.snapshot(null),"Revoked access is refused even while a snapshot is cached");
+        when(access.snapshot(actor)).thenReturn(Optional.of(new WorkspaceAccessService.Snapshot(actor,"fixture@example.test",List.of("TENANT_ADMIN"),0,Map.of("control","READ","fuel","READ","video","READ"))));
+        clock.millis+=10_000;vehicle(own,"tracker",null);
+        assertEquals(3,cached.snapshot(null).fleet().total(),"After the period the snapshot is recomputed");
+    }
 }

@@ -383,7 +383,14 @@ Root inventory, map, telemetry, mileage and replay reads now share global fleet 
 tenant filters narrow it. Ordinary users retain owner/assignment/organisation restrictions.
 Telemetry history applies its requested date interval with a strict 31-day maximum.
 Realtime uses separate short-lived connection tickets, scoped subscriptions and per-message
-device/module/session-version checks. Session revocation stops existing socket deliveries.
+device/module/session-version checks. Delivery decisions are reused per viewer for at most
+TRACKPRO_REALTIME_AUTH_CACHE (default 5 s, maximum 30 s); connect and subscribe are always
+checked fresh, and the capture-time ownership boundary is applied to every message. Session
+revocation stops existing socket deliveries within that period. The dashboard snapshot is
+reused for the same resolved scope and permissions for at most TRACKPRO_DASHBOARD_CACHE
+(default 10 s); permission or scope changes take effect immediately. API requests are limited
+to the database pool minus TRACKPRO_DB_RESERVED_CONNECTIONS (default 4) so ingestion always has
+connections; a request that cannot start within 10 s receives 503 with Retry-After.
 Tickets cannot authenticate REST. Root activation channels stay root-only. Local preview
 uses polling; isolated real STOMP tests cover live delivery and revoked/foreign access.
 

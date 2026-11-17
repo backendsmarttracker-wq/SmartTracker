@@ -26,6 +26,10 @@ public class DeviceLicenceGate {
             SELECT d.id,o.id,o.parent_id,o.status,0 FROM devices d JOIN organisations o ON o.id=d.organisation_id WHERE d.id IN (:ids)
             UNION ALL
             SELECT a.device_id,o.id,o.parent_id,o.status,a.depth+1 FROM ancestry a JOIN organisations o ON o.id=a.parent_id WHERE a.depth<32
+          ), blocked(device_id) AS (
+            -- Built once as a set; a correlated NOT EXISTS over the ancestry CTE runs as a per-device anti-join.
+            SELECT DISTINCT a.device_id FROM ancestry a LEFT JOIN organisations ancestor ON ancestor.id=a.parent_id
+            WHERE lower(a.status) NOT IN OPERATIONAL_STATUSES OR a.status IS NULL OR (a.parent_id IS NOT NULL AND (a.depth=32 OR ancestor.id IS NULL))
           )
           SELECT DISTINCT d.id FROM devices d
           JOIN (SELECT id AS owner_id,id AS slot_device FROM devices WHERE id IN (:ids) UNION ALL SELECT id,gateway_device_id FROM devices WHERE id IN (:ids) AND gateway_device_id IS NOT NULL) slot_owner ON slot_owner.owner_id=d.id
@@ -33,9 +37,7 @@ public class DeviceLicenceGate {
           JOIN licence_packs p ON p.id=s.pack_id JOIN organisations o ON o.id=p.organisation_id AND lower(o.status) IN OPERATIONAL_STATUSES
           WHERE d.id IN (:ids) AND p.organisation_id=d.organisation_id
             AND p.revoked=false AND ACCESS_UNTIL>:now AND p.plan IN (:plans)
-            AND NOT EXISTS(SELECT 1 FROM ancestry a WHERE a.device_id=d.id AND
-              (lower(a.status) NOT IN OPERATIONAL_STATUSES OR a.status IS NULL OR (a.parent_id IS NOT NULL AND
-                (a.depth=32 OR NOT EXISTS(SELECT 1 FROM organisations ancestor WHERE ancestor.id=a.parent_id)))))
+            AND d.id NOT IN (SELECT device_id FROM blocked)
           """.replace("ACCESS_UNTIL",LicenceExpirySql.ACCESS_UNTIL).replace("OPERATIONAL_STATUSES",com.trackpro.security.AccountStatus.OPERATIONAL_SQL),Map.of("ids",devices,"now",LicenceTime.bind(Instant.now()),"plans",plans),UUID.class);
         return Set.copyOf(allowed);
     }

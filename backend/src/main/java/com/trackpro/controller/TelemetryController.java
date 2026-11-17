@@ -121,10 +121,11 @@ public class TelemetryController {
         if (deviceId != null) {
             assertOwnsDevice(deviceId);
             if (unacknowledgedOnly) {
-                return alertRepository.findByDeviceIdAndAcknowledgedFalseOrderByAlertTimeDesc(deviceId)
+                return alertRepository.findByDeviceIdAndAcknowledgedFalseOrderByAlertTimeDesc(deviceId, Pageable.ofSize(200))
                         .stream().map(TelemetryService::toAlertDto).toList();
             }
-            return alertRepository.findByDeviceIdOrderByAlertTimeDesc(deviceId, Pageable.unpaged())
+            // Bounded like the fleet-wide list: the newest 200 alerts.
+            return alertRepository.findByDeviceIdOrderByAlertTimeDesc(deviceId, Pageable.ofSize(200))
                     .stream().map(TelemetryService::toAlertDto).toList();
         }
         // No deviceId — return alerts for all of this user's devices

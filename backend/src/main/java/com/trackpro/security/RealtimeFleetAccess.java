@@ -15,13 +15,26 @@ public class RealtimeFleetAccess {
         var scope=scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ);
         return accessible(scope,id)&&licences.permits(id,module);
     }
-    public boolean deviceEvent(UUID actor,UUID id,String module,java.time.Instant capturedAt){
+    /**
+     * The actor's current right to receive events for one device and module, as a value that can be reused for a
+     * short time. The ownership boundary is kept rather than pre-applied, so every event is still checked against
+     * its own capture time.
+     */
+    public record DeviceGrant(boolean visible,java.time.Instant visibleFrom,boolean licensed){
+        public static final DeviceGrant DENIED=new DeviceGrant(false,null,false);
+        public boolean permits(java.time.Instant capturedAt){
+            if(!visible||!licensed)return false;
+            return visibleFrom==null||capturedAt!=null&&!capturedAt.isBefore(visibleFrom);
+        }
+    }
+    public DeviceGrant deviceGrant(UUID actor,UUID id,String module){
         var scope=scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ);
         var rows=devices.findScopedDirectoryRows(List.of(id),scope.global(),scope.personalAssignments(),scope.userId(),scope.accountIds().isEmpty()?Set.of(new UUID(0,0)):scope.accountIds());
-        if(rows.isEmpty())return false;
-        var boundary=rows.get(0).getDataVisibleFrom();
-        if(boundary!=null&&(capturedAt==null||capturedAt.isBefore(boundary)))return false;
-        return licences.permits(id,module);
+        if(rows.isEmpty())return DeviceGrant.DENIED;
+        return new DeviceGrant(true,rows.get(0).getDataVisibleFrom(),licences.permits(id,module));
+    }
+    public boolean deviceEvent(UUID actor,UUID id,String module,java.time.Instant capturedAt){
+        return deviceGrant(actor,id,module).permits(capturedAt);
     }
     public boolean organisation(UUID actor,UUID id){return scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ).permits(id);}
     public boolean driverScore(UUID actor,UUID organisation,UUID driver,UUID tripId){

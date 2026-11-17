@@ -18,6 +18,7 @@ public interface DeviceAlertRepository extends JpaRepository<DeviceAlert, UUID> 
     List<DeviceAlert> findByDeviceIdInOrderByAlertTimeDesc(List<UUID> deviceIds,Pageable pageable);
 
     List<DeviceAlert> findByDeviceIdAndAcknowledgedFalseOrderByAlertTimeDesc(UUID deviceId);
+    List<DeviceAlert> findByDeviceIdAndAcknowledgedFalseOrderByAlertTimeDesc(UUID deviceId, Pageable pageable);
     List<DeviceAlert> findByDeviceIdInAndAcknowledgedFalseOrderByAlertTimeDesc(List<UUID> deviceIds,Pageable pageable);
 
     @Query("SELECT DISTINCT a FROM DeviceAlert a LEFT JOIN a.device.assignedUsers au WHERE a.device.owner.id = :userId OR au.id = :userId ORDER BY a.alertTime DESC")
