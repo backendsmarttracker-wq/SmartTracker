@@ -34,12 +34,12 @@ The production prompt is still unfinished. This review supersedes the earlier 16
 | Item | Status | Evidence / remaining |
 |---|---|---|
 | P1 scoped realtime fan-out | Open | Global telemetry/alert topics and per-delivery authorisation queries remain. Highest remaining performance risk. |
-| P2 latest-state table | Open | Latest reads are index-backed by event time, but no transactionally maintained latest-state table exists yet. |
+| P2 latest-state table | Tested · CI-verified | V61 `device_latest_state`, maintained in the ingest transaction under the per-device lock with (event_time, received_at, id) ordering; late buffered reports never overwrite newer captures. Dashboard totals read it. Live map and AI still read history. |
 | P3 server reverse geocoding | Tested (unit) · CI-pending (V59) | Browser Mapbox geocoding removed; server endpoint rounds to ~11 m, caches in Redis and database, rate-limits and times out provider calls; disabled when no server token is configured. Real provider untested. |
 | P4 keysets | Partial | Directory and live objects use cursors; telemetry history/alerts and admin map paging remain. |
 | P5 N+1 removal | Partial | Per-row voltage lookup removed; other per-row lookups not yet audited with query counts. |
 | P6 Redis read caches | Partial | No change in this checkpoint. |
-| P7 PostgreSQL workload and pool | Tooling ready · first CI run pending | `.github/workflows/performance.yml` runs the production profile on PostGIS with least-privilege roles, the migration command, seeded history (default 500 trackers × 7 days at 5 min), simulated trackers and concurrent viewers, and uploads pg_stat_statements top statements and auto_explain plans. Production pool default is now 12. |
+| P7 PostgreSQL workload and pool | Measured in CI · budgets not met | Runs 43851180666 → 43862249714 (see report). Plan-driven fixes: latest-state table, hashable licence-slot and fuel-source joins. API p95 is still 2.4 s against the 300 ms budget; the dashboard snapshot (four aggregate queries at ~410 ms each) and ingest pool starvation are the remaining measured causes. |
 | P8 web delivery budget | Partial | Duplicate-request assertions exist for History only. |
 | P9 measured capacity | Tooling ready · external | `tools/load` simulator (GT06 + Teltonika Codec 8 with valid checksums), k6 API profile and STOMP ingest-to-screen probe. Local embedded-database runs validated the tools only: Teltonika commit-to-ACK p95 151 ms before and 457 ms after per-record commits at ~92 records/s; API figures from the embedded preview are invalid as performance evidence because that schema lacks the migration indexes. The 4 GB server measurement needs the VPS. |
 

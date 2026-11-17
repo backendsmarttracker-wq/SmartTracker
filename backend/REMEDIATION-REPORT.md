@@ -1,5 +1,23 @@
 # Smart Tracker remediation report
 
+## Performance checkpoint · 17 November 2026 (CI PostgreSQL/PostGIS, production profile)
+
+Measured by `.github/workflows/performance.yml` on a GitHub-hosted runner, not the 4 GB server: least-privilege roles, migration command, 500 simulated trackers (GT06 + Teltonika, 10 s interval), 1.01 M seeded positions, 30 API viewers (k6) and 10 realtime sessions. Runner variance applies; budgets are API p95 < 300 ms and ingest-to-screen < 2 s.
+
+| Measure (p50 / p95) | First run 43851180666 | Latest-state table 43859915330 | Hashable joins 43862249714 (`4cb72f0`) |
+|---|---|---|---|
+| API, all requests | 1.8 s / 7.2 s | 0.82 s / 2.41 s | 0.54 s / 2.41 s |
+| Session check | 1.9 s / 3.6 s | 0.41 s / 1.25 s | 0.31 s / 1.03 s |
+| Live-map page | 1.16 s / 3.45 s | 0.97 s / 1.92 s | 0.54 s / 1.34 s |
+| Dashboard snapshot | 5.6 s / 8.5 s | 1.88 s / 3.16 s | 2.04 s / 2.99 s |
+| Error rate · requests completed | 0.5 % · 2,373 | 0.02 % · 4,757 | 0 % · 5,201 |
+| Teltonika commit-to-ACK | — / 8.7 s | — / 8.4 s | 2.4 s / 9.0 s |
+| Ingest-to-screen | 103 s / — | 25 s / — | 21 s / 29 s |
+
+Fixes were chosen from pg_stat_statements and auto_explain plans only: a scalar latest-row subquery hashed the whole telemetry table (replaced by V61 `device_latest_state`); an OR join on licence slots produced a 500 × 500 comparison (now a UNION ALL slot-owner join); the fuel-source NOT EXISTS ran as a per-vehicle anti-join (now a hashable NOT IN). Production acceptance passed on every commit, including PostGIS cases V53–V61; local suite 645 tests, 0 failures, 13 PostgreSQL-only skips.
+
+**Not met, with measured causes:** (1) ingestion shares the 12-connection pool with API reads (pool total 12, active 12, 23 waiting), so the Netty ingest executor rejected ~56,000 tasks and Teltonika ACK p95 stays near the 10 s device timeout; ingest needs reserved database capacity. (2) The dashboard snapshot still runs four aggregate queries of ~410 ms each that recompute the scoped account/licence CTE; they need a shared scope or a cached snapshot. (3) Realtime still authorises per viewer per message (P1). These and the 4 GB server measurement remain open.
+
 ## Integration checkpoint · 16 November 2026 (independent takeover)
 
 Independent verification and remediation of the published revision. Work is committed to the authorised repository only; no pull request, deployment or production access.
