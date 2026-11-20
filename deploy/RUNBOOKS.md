@@ -114,6 +114,13 @@ Flyway repair or edit history without a reviewed plan (see `backend/docs/DATABAS
 
 ## 4. Restore
 
+> **Current state (20 Nov 2026, owner decision):** scheduled backups are disabled. The
+> `smarttracker-pg-backup.timer` is not enabled and WAL archiving is off (`archive_command = '/bin/true'`).
+> Only the pre-release dumps that `deploy.sh` writes to `/var/backups/smarttracker/releases/` exist, and they
+> live on the VPS disk. Re-enable by restoring the archive command in `postgres/postgresql.conf`,
+> reloading PostgreSQL, and running `systemctl enable --now smarttracker-pg-backup.timer`.
+
+
 1. Stop writers: `docker compose stop backend traccar web`.
 2. Pick the dump (`/var/backups/smarttracker/daily/<date>/` or `rclone copy <remote>/daily/<date> /tmp/restore`).
    Verify `sha256sum --check SHA256SUMS`.

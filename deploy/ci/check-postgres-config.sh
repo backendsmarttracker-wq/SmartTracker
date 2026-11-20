@@ -33,10 +33,11 @@ expect TimeZone UTC
 expect hba_file /etc/postgresql/pg_hba.conf
 expect shared_preload_libraries pg_stat_statements
 docker exec pgconf psql -U postgres -Atqc "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+# WAL archiving is disabled by owner decision: segments are acknowledged and discarded, never copied.
+expect archive_command /bin/true
 docker exec pgconf psql -U postgres -Atqc "CREATE TABLE wal_probe AS SELECT generate_series(1,1000) id; SELECT pg_switch_wal();" >/dev/null
-for _ in $(seq 1 20); do
-    if find "$wal" -maxdepth 1 -type f ! -name '*.tmp' | grep -q .; then echo 'WAL archiving OK'; exit 0; fi
-    sleep 1
-done
-echo 'WAL archiving produced no file' >&2
-exit 1
+sleep 3
+if find "$wal" -maxdepth 1 -type f | grep -q .; then echo 'WAL archive received files although archiving is disabled' >&2; exit 1; fi
+failed=$(docker exec pgconf psql -U postgres -Atc "SELECT failed_count FROM pg_stat_archiver")
+if [ "$failed" != 0 ]; then echo "WAL archiver failures: $failed" >&2; exit 1; fi
+echo 'WAL archiving disabled OK'
