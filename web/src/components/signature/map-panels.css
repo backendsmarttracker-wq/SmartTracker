@@ -510,3 +510,72 @@
   text-align: center;
   line-height: 1.25;
 }
+
+/* Status pills: equal tiles in one tray. The count leads, the label and status dot sit below it, and the
+   colour comes from the same palette as the map markers. Selection tints the tile; zero counts recede. */
+.st-live-list-head > .st-live-status {
+  display: grid;
+  grid-template-columns: repeat(var(--status-columns, 4), minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 12px 10px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--st-soft);
+}
+.st-live-list-head > .st-live-status > button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.st-live-list-head > .st-live-status > button:hover {
+  background: var(--st-surface);
+}
+.st-live-list-head > .st-live-status > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--status-color) 12%, var(--st-surface));
+  border-color: color-mix(in srgb, var(--status-color) 45%, transparent);
+}
+.st-live-list-head > .st-live-status > button:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+.st-live-list-head > .st-live-status strong {
+  order: -1;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.st-live-list-head > .st-live-status > button[aria-pressed="true"] strong {
+  color: color-mix(in srgb, var(--status-color) 80%, var(--st-ink));
+}
+.st-live-list-head > .st-live-status > button > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--st-secondary);
+  white-space: nowrap;
+}
+.st-live-list-head > .st-live-status i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--status-color);
+}
+.st-live-list-head > .st-live-status > button[data-empty="true"] strong {
+  color: var(--st-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-live-list-head > .st-live-status > button { transition: none; }
+}

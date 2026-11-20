@@ -81,19 +81,19 @@ const MAP_STYLES = [
   },
 ];
 
+// Pills share the map markers' colours, so a status reads the same in the list and on the map.
 const STATUS_FILTERS = [
-  { key: "all", label: "All", color: "#AA139E" },
-  { key: "moving", label: "Moving", color: "#147638" },
-  { key: "idle", label: "Idle", color: "#9a5405" },
-  { key: "stopped", label: "Stopped", color: "#F24464" },
-  { key: "offline", label: "Inactive", color: "#6d28d9" },
+  { key: "all", label: "All", color: "#1d4ed8" },
+  { key: "moving", label: "Moving", color: STATUS_COLOR.moving },
+  { key: "idle", label: "Idle", color: STATUS_COLOR.idle },
+  { key: "stopped", label: "Stopped", color: STATUS_COLOR.stopped },
+  { key: "offline", label: "Inactive", color: STATUS_COLOR.offline },
 ] as const;
 
 const CONNECTIVITY_FILTERS = [
-  { key: "online", label: "Online", color: "#147638" },
-  { key: "nogps", label: "Online · No GPS", color: "#9a5405" },
-  { key: "disconnected", label: "Offline", color: "#F24464" },
-  { key: "never", label: "Inactive", color: "#6d28d9" },
+  { key: "online", label: "Online", color: STATUS_COLOR.moving },
+  { key: "disconnected", label: "Offline", color: STATUS_COLOR.stopped },
+  { key: "never", label: "Never connected", color: STATUS_COLOR.offline },
 ] as const;
 
 type StatusMode = "motion" | "connectivity";
@@ -102,18 +102,12 @@ type StatusFilterKey =
   | (typeof CONNECTIVITY_FILTERS)[number]["key"];
 type StatusCounts = Record<StatusFilterKey, number>;
 
-/** Connectivity: Online, Online · No GPS (reporting without a fix), Offline, Inactive (never reported). */
+/** Connectivity: Online (reporting now, with or without a GPS fix), Offline, Never connected. */
 function connectivityKey(
   telem: DeviceRow | null,
 ): (typeof CONNECTIVITY_FILTERS)[number]["key"] {
   if (!telem || latestTime(telem) == null) return "never";
   if (!isRecentlyReporting(telem)) return "disconnected";
-  if (
-    telem.latitude == null ||
-    telem.longitude == null ||
-    Number(telem.satellites ?? -1) === 0
-  )
-    return "nogps";
   return "online";
 }
 
@@ -137,15 +131,13 @@ function snapshotCounts(fleet: FleetSnapshot): StatusCounts | null {
   const motion = fleet.motion;
   if (typeof fleet.total !== "number" || !motion) return null;
   const n = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-  const noGps = n(fleet.onlineNoGps);
   return {
     all: fleet.total,
     moving: n(motion.moving),
     idle: n(motion.idle),
     stopped: n(motion.stopped),
     offline: n(motion.inactive),
-    online: Math.max(0, n(fleet.online) - noGps),
-    nogps: noGps,
+    online: n(fleet.online),
     disconnected: n(fleet.offline),
     never: n(fleet.neverReported),
   };
@@ -928,12 +920,14 @@ function VehicleStatusSummary({
 }) {
   const items = mode === "motion" ? STATUS_FILTERS.filter((item) => item.key !== "all") : CONNECTIVITY_FILTERS;
   return (
-    <div className="st-live-status">
+    <div className="st-live-status" style={{ "--status-columns": items.length } as React.CSSProperties}>
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           aria-pressed={active === item.key}
+          data-empty={counts[item.key] === 0 ? "true" : undefined}
+          aria-label={`${item.label}: ${counts[item.key]}`}
           onClick={() => onChange(active === item.key ? "all" : item.key)}
           style={{ "--status-color": item.color } as React.CSSProperties}
         >
@@ -1452,14 +1446,26 @@ function FleetPage() {
   const [activePanelTab, setActivePanelTab] = useState("Objects");
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  // One continuous list: batches of 100 are appended as the user scrolls; refresh reloads every batch shown.
+  const [batches, setBatches] = useState(1);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
-  const after = cursors[cursors.length - 1];
+  const listEnd = useRef<HTMLDivElement | null>(null);
   const focusedDevice = params.get("vehicle");
   const scopeKey = JSON.stringify(scope);
+  useEffect(() => { setBatches(1); }, [scopeKey]);
   useEffect(() => {
-    const timer = setTimeout(() => { setServerSearch(vehicleSearch.trim()); setCursors([null]); }, 250);
+    // Load the next batch when the end of the list scrolls into view.
+    const marker = listEnd.current;
+    if (!marker || !nextCursor) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setBatches((count) => count + 1);
+    }, { rootMargin: "200px" });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [nextCursor, loading]);
+  useEffect(() => {
+    const timer = setTimeout(() => { setServerSearch(vehicleSearch.trim()); setBatches(1); }, 250);
     return () => clearTimeout(timer);
   }, [vehicleSearch]);
   const tabKey = JSON.stringify([scopeKey, selected, activePanelTab]);
@@ -1554,18 +1560,26 @@ function FleetPage() {
     try {
       const selectedScope = JSON.parse(scopeKey) as string[] | null;
       if (selectedScope?.length === 0) { setDevices([]); setTelemetry({}); setFuelByVehicle({}); setDashcamByVehicle({}); setNextCursor(null); return; }
-      const query = new URLSearchParams({ tab: "objects-page", limit: "100", search: serverSearch });
-      if (after) query.set("after", after);
-      if (focusedDevice) query.set("deviceId", focusedDevice);
-      selectedScope?.forEach((id) => query.append("organisationId", id));
-      const res = await fetch(`/api/live-tracking?${query}`, { signal: controller.signal, cache: "no-store" });
-      if (await redirectIfUnauthorized(res)) return;
-      if (res.ok) {
-        const data = await res.json();
+      const allDevices: DeviceRow[] = [];
+      let cursor: string | null = null, focused: DeviceRow | null = null, ok = true;
+      for (let batch = 0; batch < batches; batch++) {
+        const query = new URLSearchParams({ tab: "objects-page", limit: "100", search: serverSearch });
+        if (cursor) query.set("after", cursor);
+        if (focusedDevice) query.set("deviceId", focusedDevice);
+        selectedScope?.forEach((id) => query.append("organisationId", id));
+        const res = await fetch(`/api/live-tracking?${query}`, { signal: controller.signal, cache: "no-store" });
+        if (await redirectIfUnauthorized(res)) return;
+        if (!res.ok) { ok = false; break; }
+        const page = await res.json();
         if (controller.signal.aborted) return;
-        const allDevices: DeviceRow[] = data?.content ?? [];
-        if (data.focused && !allDevices.some((row) => row.id === data.focused.id)) allDevices.push(data.focused);
-        setNextCursor(data.hasMore ? data.nextCursor : null);
+        (page?.content ?? []).forEach((row: DeviceRow) => { if (!allDevices.some((seen) => seen.id === row.id)) allDevices.push(row); });
+        focused = focused ?? page?.focused ?? null;
+        cursor = page?.hasMore ? page.nextCursor : null;
+        if (!cursor) break;
+      }
+      if (ok) {
+        if (focused && !allDevices.some((row) => row.id === focused!.id)) allDevices.push(focused);
+        setNextCursor(cursor);
         const list = allDevices.filter(
           (device) =>
             String(device.deviceType ?? "").toLowerCase() !== "fuel sensor",
@@ -1606,7 +1620,7 @@ function FleetPage() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [scopeKey, after, serverSearch, focusedDevice]);
+  }, [scopeKey, batches, serverSearch, focusedDevice]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => { void load(true); }, 0);
@@ -1763,7 +1777,6 @@ function FleetPage() {
       stopped: 0,
       offline: 0,
       online: 0,
-      nogps: 0,
       disconnected: 0,
       never: 0,
     };
@@ -1774,9 +1787,14 @@ function FleetPage() {
     });
     return counts;
   }, [devices, telemetry]);
-  // Fleet-wide counts come from the scoped server aggregate; page counts are only a fallback.
+  // When the whole fleet is loaded, counts use exactly the rules that filter the rows, so a pill's number
+  // always equals the rows it shows. Only while more batches remain do the server's fleet-wide totals apply.
   const fleetWide = fleetCounts?.key === scopeKey ? fleetCounts.counts : null;
-  const statusCounts = fleetWide ?? pageCounts;
+  const statusCounts = nextCursor ? (fleetWide ?? pageCounts) : pageCounts;
+  useEffect(() => {
+    // A status filter must cover the whole fleet, not only the batches scrolled so far.
+    if (activeStatus !== "all" && nextCursor && !loading) setBatches((count) => count + 1);
+  }, [activeStatus, nextCursor, loading]);
   useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
@@ -2076,11 +2094,6 @@ function FleetPage() {
               onChange={setActiveStatus}
               mode={statusMode}
             />
-            <div className="st-pagination" aria-label="Fleet pages">
-              <button className="st-button st-small" disabled={loading || cursors.length === 1} onClick={() => setCursors((current) => current.slice(0, -1))}>Previous</button>
-              <small>Page {cursors.length}{fleetWide ? "" : " · counts on this page"}</small>
-              <button className="st-button st-small" disabled={loading || !nextCursor} onClick={() => { if (nextCursor) setCursors((current) => [...current, nextCursor]); }}>Next</button>
-            </div>
           </div>
           <div className="st-live-rows">
             {loading ? (
@@ -2175,6 +2188,11 @@ function FleetPage() {
                   </article>
                 );
               })
+            )}
+            {nextCursor && !loading && (
+              <div ref={listEnd} className="st-empty" role="status" aria-live="polite">
+                Loading more vehicles…
+              </div>
             )}
           </div>
         </aside>
