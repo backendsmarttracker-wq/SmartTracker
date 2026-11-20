@@ -25,6 +25,10 @@ public class DeviceControlService {
     private final com.trackpro.licensing.DeviceLicenceGate licences;
     private final DeviceCommandLedger ledger;
     private final CommandDispatchGuard guard;
+    private DeviceCommandService deviceCommands;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void setDeviceCommands(DeviceCommandService deviceCommands){this.deviceCommands=deviceCommands;}
 
     public DeviceControlService(DeviceDirectoryService directory, TelemetryEventRepository telemetry,
                                 DeviceCommandBuilder commands, SmsService sms, com.trackpro.licensing.DeviceLicenceGate licences,
@@ -41,7 +45,8 @@ public class DeviceControlService {
     public Map<String,Object> immobilise(UUID deviceId,UUID key){
         requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
-        String command=validCommand(device,commands.buildImmobiliseCommand(device),"IMMOBILISE");
+        boolean gprs=com.trackpro.telemetry.netty.DeviceSessions.online(device.getImei()).isPresent();
+        String command=gprs?gprsCommand(device,true,"IMMOBILISE"):validCommand(device,commands.buildImmobiliseCommand(device),"IMMOBILISE");
         // A retry of an already-claimed submission reports its stored outcome; it never re-runs the interlock or resends.
         var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"IMMOBILISE");
         if(previous!=null)return replay(device,"IMMOBILISE",key,previous);
@@ -50,16 +55,17 @@ public class DeviceControlService {
         if(reports.size()!=2||reports.stream().anyMatch(report->!stationary(report,now))
                 ||!reports.get(0).getEventTime().isAfter(reports.get(1).getEventTime()))
             throw new BadRequestException("Immobilisation needs two recent GPS reports showing the vehicle stopped with ignition off");
-        return send(device, command, "IMMOBILISE",key);
+        return send(device, command, "IMMOBILISE",key,gprs);
     }
 
     public Map<String,Object> mobilise(UUID deviceId,UUID key){
         requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
-        String command=validCommand(device,commands.buildMobiliseCommand(device),"MOBILISE");
+        boolean gprs=com.trackpro.telemetry.netty.DeviceSessions.online(device.getImei()).isPresent();
+        String command=gprs?gprsCommand(device,false,"MOBILISE"):validCommand(device,commands.buildMobiliseCommand(device),"MOBILISE");
         var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"MOBILISE");
         if(previous!=null)return replay(device,"MOBILISE",key,previous);
-        return send(device, command, "MOBILISE",key);
+        return send(device, command, "MOBILISE",key,gprs);
     }
 
     private static void requireKey(UUID key){
@@ -72,13 +78,35 @@ public class DeviceControlService {
         if (command == null || command.isBlank()) throw new BadRequestException(action + " is not configured for this device model");
         return command;
     }
+    private String gprsCommand(DeviceEntity device,boolean immobilise,String action){
+        String command=commands.buildGprsCommand(device,immobilise);
+        if(command==null||command.isBlank())throw new BadRequestException(action+" is not configured for this device model");
+        return command;
+    }
     private static Map<String,Object> replay(DeviceEntity device,String action,UUID key,DeviceCommandLedger.Claim claim){
         return Map.of("deviceId",device.getId(),"action",action,"status",claim.status(),"messageId",claim.messageId(),"requestId",key,"message","Existing command submission; do not resend while its outcome is unconfirmed");
     }
 
-    private Map<String, Object> send(DeviceEntity device, String command, String action,UUID key) {
+    private Map<String, Object> send(DeviceEntity device, String command, String action,UUID key,boolean gprs) {
         var claim=ledger.begin(key,CurrentUser.userId(),device.getId(),action);
         if(!claim.created())return replay(device,action,key,claim);
+        if(gprs&&deviceCommands!=null){
+            // The tracker is connected: send over its data link (no SMS provider needed) and log it with its reply.
+            var authorised=new CommandDispatchGuard.Authorised(device.getId(),device.getOrganisation()==null?null:device.getOrganisation().getId(),
+                    device.getSimNumber(),"control",com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+            String label="IMMOBILISE".equals(action)?"Engine cut (immobilise)":"Engine restore";
+            DeviceCommandService.CommandView sent;
+            try{sent=guard.dispatch(key,authorised,()->deviceCommands.sendEngineCommand(device,label,command)
+                    .orElseThrow(()->new IllegalStateException("The tracker disconnected")));}
+            catch(CommandDispatchGuard.Rejected rejected){throw rejected;}
+            catch(RuntimeException uncertain){
+                ledger.finish(key,"UNCONFIRMED",null);
+                throw new BadRequestException("The command could not be confirmed as sent. Check Command history before sending another.");
+            }
+            ledger.finish(key,"SENT","gprs:"+sent.id());
+            return Map.of("deviceId",device.getId(),"action",action,"status","SENT","messageId","gprs:"+sent.id(),"requestId",key,
+                    "message","Sent over the tracker's data connection. Its reply appears in Command history.");
+        }
         var authorised=new CommandDispatchGuard.Authorised(device.getId(),device.getOrganisation()==null?null:device.getOrganisation().getId(),
                 device.getSimNumber(),"control",com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
         com.trackpro.sms.dto.OutboundSmsResult result;

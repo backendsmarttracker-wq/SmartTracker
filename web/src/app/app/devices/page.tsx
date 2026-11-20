@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import CommandsDialog from "@/components/signature/CommandsDialog";
 import { cleanCarrier, cleanSim } from "@/lib/simText";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -610,6 +611,7 @@ function VehicleDetailsModal({
     .slice(0, 5);
 
   const [tab, setTab] = useState<"overview" | "sensors" | "device" | "alerts">("overview");
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const key = statKey(telem);
   const online = isRecentlyReporting(telem);
   const seen = telem?.receivedAt ?? telem?.eventTime;
@@ -718,6 +720,7 @@ function VehicleDetailsModal({
                   <div className="st-vdetails-actions">
                     <button type="button" className="st-button st-danger" disabled={!online} onClick={() => onControl(device, "immobilise")}>Immobilise</button>
                     <button type="button" className="st-button" disabled={!online} onClick={() => onControl(device, "mobilise")}>Restore engine</button>
+                    <button type="button" className="st-button" onClick={() => setCommandsOpen(true)}>Commands</button>
                   </div>
                 </div>
               )}
@@ -793,6 +796,14 @@ function VehicleDetailsModal({
             ))}
         </div>
       </section>
+      {commandsOpen && (
+        <CommandsDialog
+          deviceId={String(device.id)}
+          deviceName={shortName(device)}
+          canControlEngine={Boolean(onControl)}
+          onClose={() => setCommandsOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,225 @@
+/* Commands dialog: theme tokens only, so it reads in light and dark themes. */
+.dialog :global(.st-dialog-body) {
+  display: grid;
+  gap: 12px;
+  max-height: min(70dvh, 620px);
+  overflow-y: auto;
+}
+.titles h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.titles p {
+  margin: 1px 0 0;
+  color: var(--st-muted);
+  font-size: 12.5px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 16px;
+  border-bottom: 1px solid var(--st-line);
+}
+.tabs button {
+  padding: 8px 4px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--st-ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--st-blue);
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+}
+.connection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-muted) 10%, var(--st-surface));
+  font-size: 12.5px;
+}
+.connection i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--st-muted);
+}
+.connection[data-online="true"] {
+  background: color-mix(in srgb, var(--st-green) 12%, var(--st-surface));
+}
+.connection[data-online="true"] i {
+  background: var(--st-green);
+}
+.form {
+  display: grid;
+  gap: 10px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  padding: 3px 9px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-soft);
+  color: var(--st-ink);
+  font: 600 12px/1.6 var(--font-mono, ui-monospace, monospace);
+  cursor: pointer;
+}
+.chips button:hover {
+  border-color: var(--st-blue);
+  color: var(--st-blue);
+}
+.preview {
+  margin: 0;
+  color: var(--st-secondary);
+  font-size: 12.5px;
+}
+code,
+pre {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
+  font-size: 12.5px;
+}
+.preview code,
+.result code,
+.history code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--st-soft);
+  color: var(--st-ink);
+}
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.footer button,
+.engineButtons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.result,
+.engine,
+.history li {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-surface);
+}
+.resultHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.result pre,
+.history pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--st-soft);
+  color: var(--st-ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.engine {
+  background: color-mix(in srgb, var(--st-red) 6%, var(--st-surface));
+}
+.engine h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.engine p {
+  margin: 0;
+  color: var(--st-secondary);
+  font-size: 12.5px;
+}
+.engineButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.history {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history small,
+.muted {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 12px;
+}
+.notice {
+  margin: 0;
+  color: var(--st-green);
+  font-size: 12.5px;
+}
+.spin {
+  vertical-align: -2px;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.sms {
+  display: grid;
+  gap: 12px;
+}
+.sms h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.smsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+}
+.smsRow + .smsRow {
+  margin-top: 6px;
+}
+.smsRow > span {
+  display: grid;
+  min-width: 0;
+}
+.smsRow small {
+  color: var(--st-muted);
+  font-size: 11px;
+}
+.smsRow code {
+  overflow: hidden;
+  color: var(--st-ink);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}

@@ -43,6 +43,14 @@ public class DeviceCommandBuilder {
         return render(props.commandProfileFor(device.getManufacturer(), device.getModel()).getMobiliseCommand(), device);
     }
 
+    /** The same engine command for the tracker's GPRS link, where no SMS login/password prefix is used. */
+    public String buildGprsCommand(DeviceEntity device, boolean immobilise) {
+        var profile = props.commandProfileFor(device.getManufacturer(), device.getModel());
+        String template = immobilise ? profile.getImmobiliseCommand() : profile.getMobiliseCommand();
+        if (template == null || template.isBlank()) return "";
+        return render(template.replace("{auth}", "").replace("{password}", ""), device).trim();
+    }
+
     private String render(String template, DeviceEntity device) {
         if (template == null || template.isBlank()) return "";
         String password = (template.contains("{password}") || template.contains("{auth}"))

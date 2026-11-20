@@ -95,6 +95,8 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
 
         try{switch (protocolNum) {
             case 0x01 -> handleGt06Login(ctx, data, serialNo);
+            case 0x15 -> handleGt06CommandReply(ctx, data, false);
+            case 0x21 -> handleGt06CommandReply(ctx, data, true);
             case 0x10, 0x12, 0x22 -> handleGt06Gps(ctx, data, out);
             case 0x13 -> handleGt06Heartbeat(ctx, data, serialNo, out);
             case 0x16 -> {
@@ -112,8 +114,28 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         String imei = Gt06Decoder.decodeImei(data);
         if (imei == null) return;
         ctx.channel().attr(IMEI_KEY).set(imei);
+        DeviceSessions.register(imei, ctx.channel(), DeviceSessions.Protocol.GT06);
         log.info("GT06 device login IMEI={}", imei);
         sendGt06Response(ctx, (byte) 0x01, serialNo);
+    }
+
+    /**
+     * Reply to a command sent with 0x80. 0x15: command length (4 + n) | server flag (4) | ASCII text.
+     * 0x21: server flag (4) | encoding (1: ASCII, 2: UTF-16BE) | text.
+     */
+    private void handleGt06CommandReply(ChannelHandlerContext ctx, byte[] data, boolean extended) {
+        String imei = ctx.channel().attr(IMEI_KEY).get();
+        if (imei == null || data.length < 5) return;
+        int flag = java.nio.ByteBuffer.wrap(data, extended ? 0 : 1, 4).getInt();
+        String text;
+        if (extended) {
+            java.nio.charset.Charset charset = (data[4] & 0xFF) == 2 ? StandardCharsets.UTF_16BE : StandardCharsets.US_ASCII;
+            text = new String(data, 5, data.length - 5, charset);
+        } else {
+            int end = Math.min(data.length, 1 + (data[0] & 0xFF));
+            text = new String(data, 5, Math.max(0, end - 5), StandardCharsets.US_ASCII);
+        }
+        DeviceSessions.reply(imei, flag, text.replace(String.valueOf((char) 0), "").trim());
     }
 
     private void handleGt06Heartbeat(ChannelHandlerContext ctx, byte[] data, int serialNo, List<Object> out) {
@@ -257,6 +279,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         if (!imei.chars().allMatch(Character::isDigit)){ProtocolChecks.bad(ctx);return true;}
 
         ctx.channel().attr(IMEI_KEY).set(imei);
+        DeviceSessions.register(imei, ctx.channel(), DeviceSessions.Protocol.TELTONIKA);
         ctx.writeAndFlush(ctx.alloc().buffer(1).writeByte(0x01));
         log.info("Teltonika device login IMEI={}", imei);
         return true;
@@ -283,6 +306,16 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         var decoded=new java.util.ArrayList<DeviceFrame>();
         try {
             int codec=payload.readUnsignedByte(),records=payload.readUnsignedByte();
+            if(codec==0x0C){
+                // Codec 12 response to a command: type 0x06 | size (4) | text | quantity. It is not acknowledged.
+                int type=payload.readUnsignedByte();
+                long size=payload.readUnsignedInt();
+                if(type!=0x06||size>payload.readableBytes()-1)throw new IllegalArgumentException("Invalid command response");
+                byte[] text=new byte[(int)size];
+                payload.readBytes(text);
+                DeviceSessions.reply(ctx.channel().attr(IMEI_KEY).get(),null,new String(text,StandardCharsets.US_ASCII).trim());
+                return true;
+            }
             if((codec!=0x08&&codec!=0x8e)||records<1||records>100)throw new IllegalArgumentException("Invalid AVL header");
             for(int i=0;i<records;i++){
                 DeviceFrame frame=decodeTeltonikaRecord(ctx,payload,codec,0,dataLen);

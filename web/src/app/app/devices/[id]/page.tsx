@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import CommandsDialog from "@/components/signature/CommandsDialog";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FiActivity, FiArrowLeft, FiBattery, FiClock, FiCpu, FiMapPin, FiPower, FiX } from "react-icons/fi";
@@ -66,6 +67,7 @@ export default function DeviceDetailPage() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState("");
+  const [commandsOpen, setCommandsOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -225,9 +227,18 @@ export default function DeviceDetailPage() {
                 <footer className={styles.actions}>
                   <button type="button" className="st-button" onClick={() => { setArchiveError(""); setArchiveOpen(true); }}>Archive</button>
                   <Link className="st-button" href={`/app/history?deviceId=${encodeURIComponent(device.id)}`}>History</Link>
+                  <button type="button" className="st-button" onClick={() => setCommandsOpen(true)}>Commands</button>
                   <button className="st-button st-primary" disabled={isSaving}>{isSaving ? "Saving…" : "Save"}</button>
                 </footer>
               </form>
+            )}
+            {commandsOpen && (
+              <CommandsDialog
+                deviceId={device.id}
+                deviceName={device.vehiclePlate || device.name}
+                canControlEngine={canManage}
+                onClose={() => setCommandsOpen(false)}
+              />
             )}
             <ConfirmDialog
               open={archiveOpen}

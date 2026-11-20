@@ -16,6 +16,8 @@ import {
 import { redirectIfUnauthorized } from "@/lib/clientSession";
 import { csvDownload, read, rowsFrom, textOf, type DataRow } from "./data";
 import { useWorkspace } from "./WorkspaceContext";
+import { canManageDevices } from "./access";
+import CommandsDialog from "./CommandsDialog";
 import Modal from "./Modal";
 import RowActions, { type RowAction } from "./RowActions";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
@@ -83,6 +85,7 @@ export default function DataTable({
     [page, setPage] = useState(1),
     [storedPicked, setPicked] = useState<string[]>([]),
     [storedDetail, setDetail] = useState<DataRow | null>(null),
+    [commandsFor, setCommandsFor] = useState<DataRow | null>(null),
     [hidden, setHidden] = useState<string[]>([]),
     [revision, setRevision] = useState(0),
     [ready, setReady] = useState(false);
@@ -544,7 +547,7 @@ export default function DataTable({
                       <td className="st-row-actions-cell"><RowActions label={textOf(read(row,columns[0].key))} items={[
                         { label: "View details", onClick: () => setDetail(row) },
                         ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : []),
-                        ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device actions", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }] : []),
+                        ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),
                         ...(rowActions?.(row) ?? []),
                         ...(onDelete ? [{ label: "Delete record", destructive: true, onClick: () => onDelete(row) }] : []),
                       ]} /></td>
@@ -654,12 +657,23 @@ export default function DataTable({
                   </button>
                 </details>
               )}
+              {deviceRows && Boolean(detail[mapIdKey]) && canManageDevices(account) && (
+                <button
+                  className="st-button"
+                  onClick={() => {
+                    setCommandsFor(detail);
+                    setDetail(null);
+                  }}
+                >
+                  Send command
+                </button>
+              )}
               {deviceRows && Boolean(detail[mapIdKey]) && (
                 <Link
                   className="st-button"
                   href={`/app/devices/${encodeURIComponent(String(detail[mapIdKey]))}`}
                 >
-                  Device actions
+                  Device details
                 </Link>
               )}
               <button className="st-button" onClick={() => setDetail(null)}>
@@ -686,6 +700,14 @@ export default function DataTable({
               )}
             </footer>
         </Modal>
+      )}
+      {commandsFor && Boolean(commandsFor[mapIdKey]) && (
+        <CommandsDialog
+          deviceId={String(commandsFor[mapIdKey])}
+          deviceName={textOf(read(commandsFor, "vehiclePlate", "name", "imei"))}
+          canControlEngine={canManageDevices(account)}
+          onClose={() => setCommandsFor(null)}
+        />
       )}
     </>
   );
