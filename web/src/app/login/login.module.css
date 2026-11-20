@@ -554,3 +554,17 @@
   line-height: 1.5;
   text-align: center;
 }
+.legalLinks {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.legalLinks a {
+  color: #64748b;
+  text-decoration: none;
+}
+.legalLinks a:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}

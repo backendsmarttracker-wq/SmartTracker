@@ -3,53 +3,104 @@ import { LegalPage } from "../legalPage";
 
 export const metadata: Metadata = {
   title: "Terms of Service | Smart Tracker Telematics",
-  description: "Terms governing access to and use of Smart Tracker Telematics websites, apps, devices, APIs, and services.",
+  description:
+    "The terms that apply to using the Smart Tracker fleet tracking platform, devices, licences and remote commands.",
 };
 
 export default function TermsOfServicePage() {
   return (
     <LegalPage
       title="Terms of Service"
-      subtitle="These terms govern your access to Smart Tracker websites, applications, dashboards, devices, APIs, and related fleet services."
+      subtitle="The rules for using the Smart Tracker platform, its tracking devices, licences and remote commands."
       sections={[
         {
-          title: "Use of the Service",
+          title: "Agreement",
           body: [
-            "You may use Smart Tracker only for lawful business purposes and in accordance with these terms, applicable orders, documentation, and any agreement with us.",
-            "You are responsible for the accuracy of information you provide, the activity under your account, and the way your organisation configures users, vehicles, devices, and permissions.",
-            "You must not misuse the service, attempt unauthorised access, interfere with platform security, reverse engineer protected systems, or use the platform to violate rights or laws.",
+            "These terms apply to anyone who uses the Smart Tracker platform at smarttracker.cloud, its mobile and web interfaces, and its connected tracking devices. By signing in you agree to them. If you use Smart Tracker for an organisation, you confirm you may accept these terms for it. A signed agreement with your organisation takes priority where it differs.",
           ],
         },
         {
-          title: "Fleet Data and Customer Content",
+          title: "Accounts and users",
           body: [
-            "Your organisation retains responsibility for fleet data, vehicle records, driver information, uploaded content, and operational decisions made using the platform.",
-            "You grant Smart Tracker the rights needed to host, process, transmit, display, analyse, and secure customer content only as necessary to provide and improve the service.",
-            "You are responsible for notifying drivers, employees, contractors, and other relevant people where tracking, dashcams, or telematics processing requires notice or consent.",
+            "Your organisation's administrator creates users and decides what each can see and do. Keep your sign-in details private, use a strong password and do not share accounts. You are responsible for activity under your account and must tell us promptly about any unauthorised use.",
           ],
         },
         {
-          title: "Subscriptions, Devices, and Availability",
+          title: "Licences and subscriptions",
           body: [
-            "Access to some features may require active subscriptions, compatible devices, network connectivity, correct installation, and current payment status.",
-            "We aim to keep the service reliable, but availability may be affected by maintenance, carrier networks, GPS conditions, third-party services, hardware issues, or events outside our control.",
-            "Hardware, installation, SIM, SMS, mapping, storage, and integration terms may vary by plan, region, and contract.",
+            "Each tracked vehicle needs an active licence. The licence plan decides which features are available for that vehicle, such as live tracking, history, reports, fuel monitoring, video and the AI assistant. Features stop for a vehicle when its licence ends, until it is renewed.",
+            "Prices, licence terms and payment terms are set out in your quotation, invoice or agreement.",
           ],
         },
         {
-          title: "Limitations",
+          title: "Devices, SIMs and installation",
           body: [
-            "Smart Tracker supports fleet visibility and decision-making but does not replace professional judgement, legal compliance, driver responsibility, emergency services, or insurance requirements.",
-            "To the maximum extent permitted by law, we are not liable for indirect, incidental, special, consequential, punitive, or lost-profit damages.",
-            "Our aggregate liability is limited according to the applicable contract, order form, or the fees paid for the affected service where no separate agreement applies.",
+            "Tracking depends on correctly installed and configured hardware, a working SIM with an active data plan, mobile network coverage and GPS signal. Unless agreed otherwise, the customer is responsible for SIM plans and airtime, vehicle access for installation and maintenance, and keeping devices powered and connected.",
+            "Positions can be delayed, missing or inaccurate because of network coverage, signal obstruction, tampering, power loss or device faults. Devices that lose coverage normally upload stored positions once they reconnect.",
           ],
         },
         {
-          title: "Changes and Termination",
+          title: "Remote commands and engine cut-off",
           body: [
-            "We may update the service and these terms from time to time. Material changes will be communicated through reasonable channels.",
-            "We may suspend or terminate access if accounts are misused, fees are unpaid, security is at risk, or laws or agreements are violated.",
-            "Sections intended to survive termination, including payment, confidentiality, limitation of liability, and dispute provisions, will continue to apply.",
+            "Some devices can stop or restore a vehicle's engine, or perform other actions remotely. These commands affect real vehicles and people, so:",
+          ],
+          points: [
+            "Only authorised users may send them, and the platform asks for password confirmation for high-risk commands.",
+            "Use engine cut-off only when it is safe and lawful to do so. Do not use it to stop a moving vehicle.",
+            "A command is delivered only when the device is online, and a confirmation shown in the platform reflects what the device reported.",
+            "You are responsible for the commands sent from your account and their consequences.",
+          ],
+        },
+        {
+          title: "Acceptable use",
+          body: ["You must not:"],
+          points: [
+            "Track vehicles or people without a lawful basis, or without the notices and consents the law requires.",
+            "Use the service to stalk, harass or unlawfully monitor anyone.",
+            "Try to access other customers' data, probe or disrupt the platform, or get around licences or permissions.",
+            "Reverse engineer, resell or copy the platform except as your agreement allows.",
+          ],
+        },
+        {
+          title: "Your data",
+          body: [
+            "Your fleet data belongs to your organisation. You give us permission to process it only to provide, secure and support the service, as described in our Privacy Policy. You can ask for an export of your data, and we delete it after your service ends, except where we must keep it by law.",
+          ],
+        },
+        {
+          title: "Demo account",
+          body: [
+            "The public demo shows simulated vehicles and sample data and is read-only. It is provided as-is for evaluation, may be reset or changed at any time, and must not be used for real operations.",
+          ],
+        },
+        {
+          title: "AI assistant",
+          body: [
+            "The AI assistant answers questions using the fleet data you are allowed to see. Its answers can be incomplete or wrong, so check important information in the reports before acting on it. Daily usage limits may apply.",
+          ],
+        },
+        {
+          title: "Availability and support",
+          body: [
+            "We work to keep the platform available and secure, but it may be interrupted by maintenance, upgrades, network problems or events outside our control. We try to schedule maintenance at quiet times and to keep data that devices store while the platform is unavailable. Contact support@smarttracker.cloud for help.",
+          ],
+        },
+        {
+          title: "Limitation of liability",
+          body: [
+            "Smart Tracker is a fleet management aid. It does not replace safe driving, physical security, insurance or emergency services. To the extent the law allows, we are not liable for indirect or consequential losses, lost profits, or losses caused by inaccurate or delayed tracking data, network or device failures, or commands sent from your account. Our total liability is limited to the fees you paid for the service in the twelve months before the claim, unless your agreement says otherwise. Nothing in these terms limits liability that cannot be limited by law.",
+          ],
+        },
+        {
+          title: "Suspension and ending the service",
+          body: [
+            "We may suspend access to protect the platform or other customers, if these terms are seriously breached, or if fees are overdue, and we will tell you where we can. You may stop using the service under the terms of your agreement.",
+          ],
+        },
+        {
+          title: "Changes to these terms",
+          body: [
+            "We may update these terms as the service develops. The date at the top shows the current version. If a change is significant we will tell customers before it takes effect, and continuing to use the service means you accept it.",
           ],
         },
       ]}

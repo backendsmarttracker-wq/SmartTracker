@@ -259,6 +259,11 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
           </p>
           <p className={styles.cardCopyright}>
             © {new Date().getFullYear()} Smart Tracker Telematics. All rights reserved.
+            <span className={styles.legalLinks}>
+              <Link href="/privacy-policy">Privacy</Link>
+              <span aria-hidden="true">·</span>
+              <Link href="/terms-of-service">Terms</Link>
+            </span>
           </p>
         </div>
       </section>

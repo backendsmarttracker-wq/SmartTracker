@@ -3,50 +3,55 @@ import { LegalPage } from "../legalPage";
 
 export const metadata: Metadata = {
   title: "Cookie Policy | Smart Tracker Telematics",
-  description: "How Smart Tracker Telematics uses cookies and similar technologies on its websites and services.",
+  description: "The cookies and browser storage the Smart Tracker website and platform use, and why.",
 };
 
 export default function CookiePolicyPage() {
   return (
     <LegalPage
       title="Cookie Policy"
-      subtitle="This policy explains how Smart Tracker uses cookies and similar technologies to operate, secure, analyse, and improve our websites and services."
+      subtitle="The cookies and browser storage Smart Tracker uses, and why. We use only what the service needs to work and stay secure."
       sections={[
         {
-          title: "What Cookies Are",
+          title: "What cookies are",
           body: [
-            "Cookies are small files stored on your device when you visit a website. Similar technologies include local storage, pixels, tags, and SDK identifiers.",
-            "These technologies help websites remember preferences, maintain sessions, protect accounts, understand usage, and improve performance.",
+            "Cookies are small files a website stores in your browser. Browsers can also keep information in local storage. Both let a site remember you between pages and visits.",
           ],
         },
         {
-          title: "How We Use Cookies",
+          title: "Essential cookies",
           body: [
-            "Essential cookies support login, navigation, security, fraud prevention, load balancing, and basic website functionality.",
-            "Analytics cookies help us understand which pages are visited, how users move through the site, and where performance or content can be improved.",
-            "Preference cookies may remember settings such as language, region, or interface choices when those features are available.",
+            "When you sign in, we set secure session cookies that keep you signed in and protect your account. They are marked secure and HTTP-only, so page scripts cannot read them, and they are removed when you sign out or the session expires. The platform cannot work without them.",
           ],
         },
         {
-          title: "Third-Party Technologies",
+          title: "Preferences stored on your device",
           body: [
-            "We may use trusted third-party tools for hosting, analytics, security, customer support, embedded content, or marketing measurement.",
-            "Third-party providers may set their own cookies subject to their policies. We work to use reputable providers and limit data collection to legitimate purposes.",
+            "The platform remembers interface choices such as light or dark theme, sidebar colour, map style and table settings in your browser's local storage. This stays on your device and is not used to track you.",
           ],
         },
         {
-          title: "Managing Cookies",
+          title: "No advertising or analytics cookies",
           body: [
-            "Most browsers let you block, delete, or limit cookies through settings. If you block essential cookies, some parts of the website or service may not work correctly.",
-            "Where a cookie banner or preference centre is provided, you can use it to manage non-essential cookie choices.",
-            "You can also use browser-level privacy controls, private browsing modes, and device settings to manage tracking technologies.",
+            "We do not use advertising cookies, and we do not use third-party analytics cookies to follow you across websites.",
           ],
         },
         {
-          title: "Updates",
+          title: "Maps and other services",
           body: [
-            "We may update this Cookie Policy as our website, services, providers, or legal requirements change.",
-            "When updates are material, we will take reasonable steps to make the revised policy available and update the effective date.",
+            "Map tiles are loaded from map providers, which receive your IP address and the map area being viewed, as any website you load content from would. They may apply their own policies.",
+          ],
+        },
+        {
+          title: "Managing cookies",
+          body: [
+            "You can delete or block cookies in your browser settings. If you block essential cookies you will not be able to sign in. Clearing your browser's site data also resets saved preferences.",
+          ],
+        },
+        {
+          title: "Changes to this policy",
+          body: [
+            "If we start using other cookies, we will update this policy first and ask for consent where the law requires it.",
           ],
         },
       ]}
