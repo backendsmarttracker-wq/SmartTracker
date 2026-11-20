@@ -15,6 +15,7 @@ import {
   LuFuel,
   LuVideo,
   LuPlay,
+  LuShieldCheck,
 } from "react-icons/lu";
 import BrandMark from "@/components/BrandMark";
 import styles from "./login.module.css";
@@ -136,9 +137,15 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
       </section>
       <section className={styles.formSide} aria-labelledby="login-page-title">
         <div className={styles.card}>
-          {/* Visually hidden: the design has no visible form heading, but every viewport needs a page heading. */}
-          <h1 id="login-page-title" className="sr-only">Sign in to Smart Tracker</h1>
-          <p className={styles.intro}>Access your fleet dashboard.</p>
+          <div className={styles.cardBrand} aria-hidden="true">
+            <BrandMark size={44} />
+          </div>
+          <header className={styles.cardHeader}>
+            <h1 id="login-page-title">Welcome back</h1>
+            <p className={styles.intro}>
+              Sign in to see where your vehicles are right now.
+            </p>
+          </header>
           {error && (
             <p className={styles.error} role="alert" id="login-error">
               <LuCircleAlert aria-hidden="true" />
@@ -168,7 +175,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
                     setEmail(event.target.value);
                     setError("");
                   }}
-                  placeholder="you@company.com"
+                  placeholder="name@company.com"
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? "login-error" : undefined}
                 />
@@ -225,7 +232,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
                 </>
               ) : (
                 <>
-                  Sign in
+                  Sign in to dashboard
                   <LuArrowRight aria-hidden="true" />
                 </>
               )}
@@ -246,8 +253,12 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
             </>
           )}
           <p className={styles.access}>
-            Need an account?{" "}
-            <Link href="/company/contact-us">Request access</Link>
+            New to Smart Tracker?{" "}
+            <Link href="/company/contact-us">Talk to our team</Link>
+          </p>
+          <p className={styles.secure}>
+            <LuShieldCheck aria-hidden="true" />
+            Protected by an encrypted connection
           </p>
         </div>
         <p className={styles.copyright}>
