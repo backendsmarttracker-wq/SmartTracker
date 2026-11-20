@@ -30,7 +30,7 @@ export default function ConfirmDialog({ open, title, message, confirmLabel, busy
     event.preventDefault();
     if (!busy) onConfirm();
   }
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={() => { if (open && !busy) onClose(); }}>
+  return <dialog ref={dialog} className={`${styles.dialog} st-modal-sm`} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={() => { if (open && !busy) onClose(); }}>
     <header><h2 id={titleId}>{title}</h2><button type="button" className="st-icon-button" aria-label="Close confirmation" disabled={busy} onClick={onClose}><FiX /></button></header>
     <form onSubmit={submit}>
       <div className={styles.body}>{typeof message === "string" ? <p>{message}</p> : message}{children}{error && <p className="st-error" role="alert">{error}</p>}</div>

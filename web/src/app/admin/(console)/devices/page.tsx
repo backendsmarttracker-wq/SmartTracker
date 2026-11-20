@@ -1,8 +1,10 @@
 "use client";
+import RowActions from "@/components/signature/RowActions";
+import Modal from "@/components/signature/Modal";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { FiSearch, FiPlus, FiX, FiTrash2, FiSlash, FiCheckCircle, FiRefreshCw, FiChevronDown, FiChevronUp, FiZap, FiEdit2 } from "react-icons/fi";
+import { FiSearch, FiPlus, FiX, FiCheckCircle, FiRefreshCw } from "react-icons/fi";
 import { Device } from "@/admin/data/mockData";
 import { OBJECT_ICON_OPTIONS, objectIconLabel, objectIconSvg, normaliseObjectIcon, type ObjectIconKey } from "@/lib/objectIcons";
 import { useConfirm } from "@/components/signature/ConfirmDialog";
@@ -280,7 +282,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(0,0,0,0.75)" }}>
+    <Modal title="Add devices" onClose={onClose} busy={loading} className="st-legacy-device-modal">
       <div className="w-full max-w-lg rounded-3xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "90vh", overflowY: "auto" }}>
 
         {/* Header */}
@@ -565,7 +567,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
           </>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -635,7 +637,7 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(0,0,0,0.75)" }}>
+    <Modal title="Edit device" onClose={onClose} busy={loading} className="st-legacy-device-modal">
       <form onSubmit={submit} className="w-full max-w-lg rounded-3xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "90vh", overflowY: "auto" }}>
         <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
           <div>
@@ -690,7 +692,7 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
           </div>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -789,7 +791,7 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(0,0,0,0.75)" }}>
+    <Modal title="Assign users" onClose={onClose} busy={saving} className="st-legacy-device-modal">
       <div className="w-full max-w-md rounded-2xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)" }}>
         <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
           <div>
@@ -824,7 +826,7 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -841,7 +843,6 @@ export default function DeviceManagerPage() {
   const [editingDevice, setEditingDevice] = useState<DeviceEx | null>(null);
   const [userAssignmentDevice, setUserAssignmentDevice] = useState<DeviceEx | null>(null);
   const [assigningId, setAssigningId] = useState<string | null>(null);
-  const [assignMode, setAssignMode] = useState<Record<string, "org" | "user">>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -1111,19 +1112,19 @@ export default function DeviceManagerPage() {
 
       {/* Table */}
       <div className="rounded-2xl overflow-hidden" style={{ background: "#0A2A28", border: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="st-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
+          <table className="st-table">
             <thead>
               <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", color: "#4A8A87" }}>
                 {["IMEI", "Type", "Firmware", "Assigned Vehicle", "Organisation", "Users", "Activation", "Status", "Actions"].map(h => (
-                  <th key={h} className="text-left px-4 py-3 font-semibold whitespace-nowrap">{h}</th>
+                  <th key={h} className={h === "Actions" ? "st-row-actions-heading" : "text-left px-4 py-3 font-semibold whitespace-nowrap"}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-xs" style={{ color: "#4A8A87" }}>
+                  <td colSpan={9} className="px-4 py-8 text-center text-xs" style={{ color: "#4A8A87" }}>
                     No devices match your search.
                   </td>
                 </tr>
@@ -1154,86 +1155,27 @@ export default function DeviceManagerPage() {
                         {d.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1">
-                        {/* Unassign — only when assigned */}
-                        {(d.orgId || d.ownerId || d.assignedUserIds.length > 0) && (
-                          <button
-                            title="Unassign"
-                            disabled={assigningId === d.id}
-                            onClick={() => handleUnassign(d.id)}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors disabled:opacity-40"
-                            style={{ color: "#F59E0B" }}>
-                            <FiSlash size={12} />
-                          </button>
-                        )}
-                        {/* Toggle assign mode + dropdown — always visible */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            title={assignMode[d.id] === "user" ? "Switch to org" : "Switch to user"}
-                            onClick={() => setAssignMode(m => ({ ...m, [d.id]: m[d.id] === "user" ? "org" : "user" }))}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 text-[9px] font-bold"
-                            style={{ color: "#7BBBB8", border: "1px solid rgba(255,255,255,0.1)" }}>
-                            {assignMode[d.id] === "user" ? "U" : "O"}
-                          </button>
-                          {assignMode[d.id] === "user" ? (
-                            <button
-                              disabled={assigningId === d.id}
-                              onClick={() => setUserAssignmentDevice(d)}
-                              className="h-7 rounded-lg text-[10px] px-2 outline-none disabled:opacity-40"
-                              style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.3)", color: "#818CF8" }}
-                              title="Manage user access">
-                              Users ({d.assignedUserIds.length})
-                            </button>
-                          ) : (
-                            <select
-                              disabled={assigningId === d.id}
-                              defaultValue=""
-                              onChange={e => e.target.value && handleAssign(d.id, e.target.value)}
-                              className="h-7 rounded-lg text-[10px] px-1 outline-none disabled:opacity-40"
-                              style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.3)", color: "#22C55E" }}
-                              title="Assign to organisation">
-                              <option value="">→ Org…</option>
-                              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                            </select>
-                          )}
-                        </div>
-                        <button
-                          title="Edit device"
-                          onClick={() => setEditingDevice(d)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors"
-                          style={{ color: "#60A5FA" }}>
-                          <FiEdit2 size={12} />
-                        </button>
-                        <button
-                          title="Archive device"
-                          onClick={() => handleDelete(d.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors"
-                          style={{ color: "#EF4444" }}>
-                          <FiTrash2 size={12} />
-                        </button>
-                        <button
-                          title="Check activation now"
-                          disabled={checkingId === d.imei || d.activationStatus === "PENDING"}
-                          onClick={() => handleCheckNow(d.imei)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors disabled:opacity-30"
-                          style={{ color: "#F59E0B" }}>
-                          <FiZap size={12} className={checkingId === d.imei ? "animate-pulse" : ""} />
-                        </button>
-                        <button
-                          title={isExpanded ? "Collapse" : "Expand details"}
-                          onClick={() => setExpandedId(isExpanded ? null : d.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors"
-                          style={{ color: "#7BBBB8" }}>
-                          {isExpanded ? <FiChevronUp size={12} /> : <FiChevronDown size={12} />}
-                        </button>
-                      </div>
+                    <td className="st-row-actions-cell">
+                      <RowActions label={d.name || d.imei} items={[
+                        { label: "Edit device", onClick: () => setEditingDevice(d) },
+                        { label: "Assign account", disabled: assigningId === d.id, onClick: () => setExpandedId(d.id) },
+                        { label: "Manage user access", disabled: assigningId === d.id, onClick: () => setUserAssignmentDevice(d) },
+                        { label: isExpanded ? "Collapse details" : "View details", onClick: () => setExpandedId(isExpanded ? null : d.id) },
+                        { label: "Check activation now", disabled: checkingId === d.imei || d.activationStatus === "PENDING", onClick: () => { void handleCheckNow(d.imei); } },
+                        ...((d.orgId || d.ownerId || d.assignedUserIds.length > 0) ? [{ label: "Unassign", disabled: assigningId === d.id, onClick: () => { void handleUnassign(d.id); } }] : []),
+                        { label: "Archive device", destructive: true, onClick: () => { void handleDelete(d.id); } },
+                      ]} />
                     </td>
                   </tr>
                   {isExpanded && (
                     <tr key={`${d.id}-detail`} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                      <td colSpan={10} className="px-6 pb-4 pt-1">
+                      <td colSpan={9} className="px-6 pb-4 pt-1">
                         <div className="rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px]" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                          <label className="st-field col-span-2 sm:col-span-4"><span>Assign account</span>
+                            <select className="st-input" disabled={assigningId === d.id} value={d.orgId ?? ""} onChange={event => { if (event.target.value) void handleAssign(d.id, event.target.value); }}>
+                              <option value="">Choose an account</option>{orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
+                            </select>
+                          </label>
                           <div>
                             <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">SIM Number</div>
                             <div className="text-white font-mono">{d.simNumber ?? "—"}</div>

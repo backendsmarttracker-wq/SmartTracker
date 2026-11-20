@@ -15,6 +15,7 @@ import {
 import { redirectIfUnauthorized } from "@/lib/clientSession";
 import { csvDownload, read, rowsFrom, textOf, type DataRow } from "./data";
 import { useWorkspace } from "./WorkspaceContext";
+import Modal from "./Modal";
 import RowActions, { type RowAction } from "./RowActions";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
 import { scopedReadKey } from "@/lib/scopedReadCache";
@@ -88,9 +89,7 @@ export default function DataTable({
   const picked = resolvedContext === cacheContext ? storedPicked : EMPTY_SELECTION;
   const detail = resolvedContext === cacheContext ? storedDetail : null;
   const top = useRef<HTMLDivElement>(null),
-    body = useRef<HTMLDivElement>(null),
-    dialog = useRef<HTMLElement>(null),
-    lastFocus = useRef<HTMLElement | null>(null);
+    body = useRef<HTMLDivElement>(null);
   const previousScope = useRef(JSON.stringify(scope));
   const appliedUrlSearch = useRef("");
   const storageKey = `st-table:${account.id}:${id}`;
@@ -293,7 +292,8 @@ export default function DataTable({
     if (!upper || !lower) return;
     const resize = () => {
       const inner = upper.firstElementChild as HTMLElement;
-      if (inner) inner.style.width = lower.scrollWidth + "px";
+      if (inner) inner.style.width = `calc(100% + ${Math.max(0, lower.scrollWidth - lower.clientWidth)}px)`;
+      upper.scrollLeft = lower.scrollLeft;
       upper.hidden = lower.scrollWidth <= lower.clientWidth + 2;
     };
     resize();
@@ -302,14 +302,6 @@ export default function DataTable({
     if (lower.firstElementChild) observer.observe(lower.firstElementChild);
     return () => observer.disconnect();
   }, [visibleColumns, loading, rows]);
-  useEffect(() => {
-    if (!detail) return;
-    lastFocus.current = document.activeElement as HTMLElement;
-    dialog.current?.focus();
-    return () => {
-      lastFocus.current?.focus();
-    };
-  }, [detail]);
   function download(selected = false) {
     const values = selected
       ? filtered.filter((row, index) => picked.includes(rowKey(row, index)))
@@ -324,7 +316,7 @@ export default function DataTable({
   }
   return (
     <>
-      <section className="st-card">
+      <section className="st-card st-register-card">
         <div className={`st-table-tools${picked.length ? " st-bulk" : ""}`}>
           {picked.length ? (
             <>
@@ -411,6 +403,7 @@ export default function DataTable({
         )}
         <div
           className="st-dual-scroll"
+          aria-hidden="true"
           ref={top}
           onScroll={(event) => {
             if (body.current)
@@ -421,13 +414,16 @@ export default function DataTable({
         </div>
         <div
           className="st-table-scroll"
+          role="region"
+          aria-label="Records table"
+          tabIndex={0}
           ref={body}
           onScroll={(event) => {
             if (top.current)
               top.current.scrollLeft = event.currentTarget.scrollLeft;
           }}
         >
-          <table className="st-table">
+          <table className="st-table st-register">
             <thead>
               <tr>
                 <th>
@@ -435,15 +431,16 @@ export default function DataTable({
                     type="checkbox"
                     aria-label="Select visible rows"
                     checked={all}
+                    ref={(input) => { if (input) input.indeterminate = !all && slice.some((row, index) => picked.includes(rowKey(row, index))); }}
                     onChange={(event) =>
                       setPicked(event.target.checked ? slice.map(rowKey) : [])
                     }
                   />
                 </th>
-                {visibleColumns.map((column) => (
+                {visibleColumns.map((column, columnIndex) => (
                   <th
                     key={column.key}
-                    className={column.numeric ? "st-number" : ""}
+                    className={`${column.numeric ? "st-number" : ""}${columnIndex === 0 ? " st-identity" : ""}`}
                     aria-sort={column.sortable === false ? undefined : sort === column.key ? descending ? "descending" : "ascending" : "none"}
                   >
                     {column.sortable === false ? column.label : <button
@@ -463,7 +460,7 @@ export default function DataTable({
                     </button>}
                   </th>
                 ))}
-                <th className="st-row-actions-heading"><span className="sr-only">Actions</span></th>
+                <th className="st-row-actions-heading">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -528,10 +525,10 @@ export default function DataTable({
                           }
                         />
                       </td>
-                      {visibleColumns.map((column) => (
+                      {visibleColumns.map((column, columnIndex) => (
                         <td
                           key={column.key}
-                          className={column.numeric ? "st-number" : ""}
+                          className={`${column.numeric ? "st-number" : ""}${columnIndex === 0 ? " st-identity" : ""}`}
                         >
                           {column.render
                             ? column.render(row)
@@ -608,46 +605,7 @@ export default function DataTable({
         </footer>
       </section>
       {detail && (
-        <div
-          className="st-dialog-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setDetail(null);
-          }}
-        >
-          <section
-            className="st-dialog"
-            tabIndex={-1}
-            ref={dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Record details"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setDetail(null);
-              }
-              if (event.key === "Tab") {
-                const controls = [
-                    ...event.currentTarget.querySelectorAll<HTMLElement>(
-                      "button,a,input,select",
-                    ),
-                  ],
-                  first = controls[0],
-                  last = controls[controls.length - 1];
-                if (
-                  event.shiftKey &&
-                  (document.activeElement === first ||
-                    document.activeElement === event.currentTarget)
-                ) {
-                  event.preventDefault();
-                  last?.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                  event.preventDefault();
-                  first?.focus();
-                }
-              }
-            }}
-          >
+        <Modal title="Record details" onClose={() => setDetail(null)}>
             <header>
               <h2>{textOf(read(detail, columns[0].key))}</h2>
               <button
@@ -721,8 +679,7 @@ export default function DataTable({
                 </Link>
               )}
             </footer>
-          </section>
-        </div>
+        </Modal>
       )}
     </>
   );

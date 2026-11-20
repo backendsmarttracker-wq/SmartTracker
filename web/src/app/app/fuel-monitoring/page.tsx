@@ -181,7 +181,7 @@ function FuelMonitoringWorkspace() {
             ) : rows.length === 0 ? (
               <EmptyState />
             ) : (
-              <table className="w-full min-w-[760px] text-left text-xs">
+              <table className="st-table min-w-[760px]">
                 <thead className="bg-[var(--st-soft)] text-[12.5px] uppercase text-[var(--st-secondary)]">
                   <tr>
                     <th className="px-4 py-3">Sensor / vehicle</th>

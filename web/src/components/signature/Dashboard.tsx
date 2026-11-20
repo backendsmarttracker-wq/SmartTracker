@@ -1,4 +1,5 @@
 "use client";
+import Modal from "./Modal";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -823,24 +824,7 @@ function FleetDashboard() {
           })}
       </div>
       {draft && !arranging && (
-        <div
-          className="st-dialog-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setDraft(null);
-          }}
-        >
-          <section
-            className="st-dialog st-customize"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Customize dashboard"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setDraft(null);
-              }
-            }}
-          >
+        <Modal title="Customize dashboard" className="st-customize" onClose={() => setDraft(null)}>
             <header>
               <h2>Customize dashboard</h2>
               <button
@@ -921,8 +905,7 @@ function FleetDashboard() {
                 Save changes
               </button>
             </footer>
-          </section>
-        </div>
+        </Modal>
       )}
     </>
   );

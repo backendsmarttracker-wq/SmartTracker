@@ -1,4 +1,5 @@
 "use client";
+import Modal from "./Modal";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { FiPlus, FiUpload, FiX, FiDownload } from "react-icons/fi";
 import PageHeader from "./PageHeader";
@@ -138,8 +139,7 @@ export default function OperationsPage({ id }: { id: string }) {
     [saving, setSaving] = useState(false),
     [pendingDelete, setPendingDelete] = useState<DataRow | null>(null),
     [loading, setLoading] = useState(true);
-  const dialog = useRef<HTMLElement>(null),
-    fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const prefix = rootModule ? "/api/admin/operations" : "/api/operations";
   const base = `${prefix}/${id}`;
   useEffect(() => {
@@ -184,21 +184,6 @@ export default function OperationsPage({ id }: { id: string }) {
     void load();
     return () => controller.abort();
   }, [id, base, prefix, revision]);
-  useEffect(() => {
-    if (editing === undefined) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const timer = setTimeout(
-      () =>
-        dialog.current
-          ?.querySelector<HTMLElement>("input,select,textarea,button")
-          ?.focus(),
-      0,
-    );
-    return () => {
-      clearTimeout(timer);
-      previous?.focus();
-    };
-  }, [editing]);
   const columns = useMemo<Column[]>(
     () =>
       schema?.columns.map((column) => ({
@@ -601,40 +586,7 @@ export default function OperationsPage({ id }: { id: string }) {
         </>
       ) : null}
       {editing !== undefined && schema && (
-        <div className="st-dialog-backdrop">
-          <section
-            ref={dialog}
-            className="st-dialog st-ops-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              editing
-                ? `Edit ${schema.nameLabel.toLowerCase()}`
-                : schema.addLabel
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && !saving) {
-                event.stopPropagation();
-                setEditing(undefined);
-              }
-              if (event.key === "Tab") {
-                const elements = Array.from(
-                  event.currentTarget.querySelectorAll<HTMLElement>(
-                    "button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)",
-                  ),
-                ).filter((element) => element.offsetParent !== null);
-                const first = elements[0],
-                  last = elements.at(-1);
-                if (event.shiftKey && document.activeElement === first) {
-                  event.preventDefault();
-                  last?.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                  event.preventDefault();
-                  first?.focus();
-                }
-              }
-            }}
-          >
+        <Modal title={editing ? "Edit record" : schema.addLabel} className="st-ops-dialog" busy={saving} onClose={() => setEditing(undefined)}>
             <header>
               <h2>{editing ? "Edit record" : schema.addLabel}</h2>
               <button
@@ -673,17 +625,10 @@ export default function OperationsPage({ id }: { id: string }) {
                 </button>
               </footer>
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
       {pendingDelete && (
-        <div className="st-dialog-backdrop">
-          <section
-            className="st-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Delete record"
-          >
+        <Modal title="Delete record" size="sm" busy={saving} onClose={() => setPendingDelete(null)}>
             <header>
               <h2>Delete record</h2>
             </header>
@@ -715,8 +660,7 @@ export default function OperationsPage({ id }: { id: string }) {
                 {saving ? "Deleting…" : "Delete record"}
               </button>
             </footer>
-          </section>
-        </div>
+        </Modal>
       )}
     </>
   );

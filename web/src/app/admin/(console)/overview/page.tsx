@@ -185,7 +185,7 @@ export default function AdminOverviewPage() {
           ) : recentOrgs.length === 0 ? (
             <p className="text-xs text-center py-6" style={{ color: "#4A8A87" }}>No organisations yet</p>
           ) : (
-            <table className="w-full text-xs">
+            <table className="st-table">
               <thead>
                 <tr style={{ color: "#4A8A87" }}>
                   <th className="text-left pb-3 font-semibold">Name</th>

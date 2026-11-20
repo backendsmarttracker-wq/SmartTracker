@@ -1,4 +1,6 @@
 "use client";
+import Modal from "@/components/signature/Modal";
+import RowActions from "@/components/signature/RowActions";
 import { useState, useRef, useEffect } from "react";
 
 const VEHICLE_ICONS = [
@@ -18,7 +20,6 @@ type Vehicle = { id: number; displayName: string; reg: string; odometer: string;
 function VehicleForm({ initial, onClose, onSave, title }: { initial: typeof EMPTY_FORM; onClose: () => void; onSave: (v: typeof EMPTY_FORM) => void; title: string }) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<{ reg?: string }>({});
-  const overlayRef = useRef<HTMLDivElement>(null);
   const set = (k: keyof typeof EMPTY_FORM, v: string | number) => setForm((f) => ({ ...f, [k]: v }));
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,45 +27,43 @@ function VehicleForm({ initial, onClose, onSave, title }: { initial: typeof EMPT
     onSave(form); onClose();
   };
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={(e) => e.target === overlayRef.current && onClose()}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900">{title}</h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-        </div>
-        <form onSubmit={handleSubmit} className="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Vehicle Registration Number <span className="text-red-500">*</span></label>
-            <input value={form.reg} onChange={(e) => { set("reg", e.target.value); setErrors({}); }} placeholder="Enter Registration Number" className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 ${errors.reg ? "border-red-400" : "border-gray-200"}`} />
+    <Modal title={title} onClose={onClose} className="st-directory-form">
+        <header>
+          <h2 className="text-lg font-bold text-[var(--st-ink)]">{title}</h2>
+          <button type="button" aria-label="Close vehicle form" onClick={onClose} className="p-2 rounded-lg hover:bg-[var(--st-soft)] text-[var(--st-muted)]"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </header>
+        <form onSubmit={handleSubmit}><div className="st-dialog-body st-form-grid">
+          <div className="st-field-wide">
+            <label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Vehicle Registration Number <span className="text-red-500">*</span></label>
+            <input value={form.reg} onChange={(e) => { set("reg", e.target.value); setErrors({}); }} placeholder="Enter Registration Number" className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 ${errors.reg ? "border-red-400" : "border-[var(--st-border)]"}`} />
             {errors.reg && <p className="mt-1 text-xs text-red-500">{errors.reg}</p>}
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-gray-700 mb-2">Choose Vehicle Icon</label>
-            <div className="flex gap-3">{VEHICLE_ICONS.map((ic, idx) => (<button key={ic.label} type="button" onClick={() => set("icon", idx)} className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl border-2 transition-all ${form.icon === idx ? "border-[#3949ab] bg-[#e8eaf6]" : "border-gray-200 hover:border-[#3949ab]/40"}`}>{ic.svg}<span className="text-[10px] text-gray-500">{ic.label}</span></button>))}</div>
+          <div className="st-field-wide">
+            <label className="block text-xs font-semibold text-[var(--st-secondary)] mb-2">Choose Vehicle Icon</label>
+            <div className="flex flex-wrap gap-3">{VEHICLE_ICONS.map((ic, idx) => (<button key={ic.label} type="button" onClick={() => set("icon", idx)} className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl border-2 transition-all ${form.icon === idx ? "border-[#3949ab] bg-[#e8eaf6]" : "border-[var(--st-border)] hover:border-[#3949ab]/40"}`}>{ic.svg}<span className="text-[10px] text-[var(--st-muted)]">{ic.label}</span></button>))}</div>
           </div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Display Number</label><input value={form.displayName} onChange={(e) => set("displayName", e.target.value)} placeholder="Enter Display Number" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Vehicle Odometer Reading</label><input value={form.odometer} onChange={(e) => set("odometer", e.target.value)} placeholder="Enter Odometer Reading" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Vehicle Make</label><input value={form.make} onChange={(e) => set("make", e.target.value)} placeholder="Enter Vehicle Make" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Model Year</label><input value={form.year} onChange={(e) => set("year", e.target.value)} placeholder="Model Year" type="number" min="1990" max="2030" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Vehicle Type</label><select value={form.vehicleType} onChange={(e) => set("vehicleType", e.target.value)} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 bg-white text-gray-500"><option value="">Choose from the below</option>{VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">VIN / Chassis Number</label><input value={form.vin} onChange={(e) => set("vin", e.target.value)} placeholder="Identification Number / Chassis Number" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
-          <div className="sm:col-span-2 border-t border-gray-100 pt-1"><p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Fuel Type &amp; Expected Mileage</p></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Fuel Type</label><select value={form.fuelType} onChange={(e) => set("fuelType", e.target.value)} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 bg-white text-gray-500"><option value="">Fuel Type</option>{FUEL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-          <div><label className="block text-xs font-semibold text-gray-700 mb-1">Expected Mileage</label><div className="flex items-center gap-2"><input value={form.mileage} onChange={(e) => set("mileage", e.target.value)} placeholder="Expected Mileage" type="number" min="0" className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /><span className="text-sm text-gray-500 shrink-0">km/L</span></div></div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-gray-700 mb-2">Vehicle Color</label>
-            <div className="flex items-center gap-3">
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Display Number</label><input value={form.displayName} onChange={(e) => set("displayName", e.target.value)} placeholder="Enter Display Number" className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Vehicle Odometer Reading</label><input value={form.odometer} onChange={(e) => set("odometer", e.target.value)} placeholder="Enter Odometer Reading" className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Vehicle Make</label><input value={form.make} onChange={(e) => set("make", e.target.value)} placeholder="Enter Vehicle Make" className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Model Year</label><input value={form.year} onChange={(e) => set("year", e.target.value)} placeholder="Model Year" type="number" min="1990" max="2030" className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Vehicle Type</label><select value={form.vehicleType} onChange={(e) => set("vehicleType", e.target.value)} className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 bg-[var(--st-surface)] text-[var(--st-muted)]"><option value="">Choose from the below</option>{VEHICLE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">VIN / Chassis Number</label><input value={form.vin} onChange={(e) => set("vin", e.target.value)} placeholder="Identification Number / Chassis Number" className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /></div>
+          <div className="st-field-wide border-t border-[var(--st-line)] pt-1"><p className="text-xs font-bold text-[var(--st-muted)] uppercase tracking-wider">Fuel Type &amp; Expected Mileage</p></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Fuel Type</label><select value={form.fuelType} onChange={(e) => set("fuelType", e.target.value)} className="w-full rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30 bg-[var(--st-surface)] text-[var(--st-muted)]"><option value="">Fuel Type</option>{FUEL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div><label className="block text-xs font-semibold text-[var(--st-secondary)] mb-1">Expected Mileage</label><div className="flex items-center gap-2"><input value={form.mileage} onChange={(e) => set("mileage", e.target.value)} placeholder="Expected Mileage" type="number" min="0" className="flex-1 rounded-lg border border-[var(--st-border)] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#3949ab]/30" /><span className="text-sm text-[var(--st-muted)] shrink-0">km/L</span></div></div>
+          <div className="st-field-wide">
+            <label className="block text-xs font-semibold text-[var(--st-secondary)] mb-2">Vehicle Color</label>
+            <div className="flex flex-wrap items-center gap-3">
               {["#ef4444","#f97316","#eab308","#22c55e","#3b82f6","#8b5cf6","#ec4899","#1e293b"].map((c) => (<button key={c} type="button" onClick={() => set("color", c)} className={`w-7 h-7 rounded-full border-2 transition-all ${form.color === c ? "border-gray-800 scale-110" : "border-transparent"}`} style={{ background: c }} />))}
-              <label className="flex items-center gap-2 cursor-pointer"><input type="color" value={form.color} onChange={(e) => set("color", e.target.value)} className="sr-only" /><span className="w-7 h-7 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center text-gray-400 text-xs hover:border-[#3949ab]" style={{ background: !["#ef4444","#f97316","#eab308","#22c55e","#3b82f6","#8b5cf6","#ec4899","#1e293b"].includes(form.color) ? form.color : "transparent" }}>{["#ef4444","#f97316","#eab308","#22c55e","#3b82f6","#8b5cf6","#ec4899","#1e293b"].includes(form.color) ? "+" : ""}</span><span className="text-xs text-gray-500">Pick Custom Color</span></label>
+              <label className="flex items-center gap-2 cursor-pointer"><input type="color" value={form.color} onChange={(e) => set("color", e.target.value)} className="sr-only" /><span className="w-7 h-7 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center text-gray-400 text-xs hover:border-[#3949ab]" style={{ background: !["#ef4444","#f97316","#eab308","#22c55e","#3b82f6","#8b5cf6","#ec4899","#1e293b"].includes(form.color) ? form.color : "transparent" }}>{["#ef4444","#f97316","#eab308","#22c55e","#3b82f6","#8b5cf6","#ec4899","#1e293b"].includes(form.color) ? "+" : ""}</span><span className="text-xs text-[var(--st-muted)]">Pick Custom Color</span></label>
             </div>
           </div>
-          <div className="sm:col-span-2 flex justify-end gap-3 pt-2 border-t border-gray-100">
-            <button type="button" onClick={onClose} className="px-5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
-            <button type="submit" className="px-5 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: "#3949ab" }}>{title}</button>
-          </div>
+          </div><footer>
+            <button type="button" onClick={onClose} className="px-5 py-2 rounded-lg border border-[var(--st-border)] text-sm text-[var(--st-secondary)] hover:bg-[var(--st-soft)]">Cancel</button>
+            <button type="submit" className="px-5 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: "var(--st-button)" }}>{title}</button>
+          </footer>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -94,7 +93,7 @@ export default function VehicleDirectoryPage() {
     async function loadDevices() {
       setLoading(true);
       try {
-        const res = await fetch("/api/devices?size=2000");
+        const res = await fetch("/api/devices");
         if (res.ok) {
           const data = await res.json();
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -241,8 +240,8 @@ export default function VehicleDirectoryPage() {
       </div>
 
       {/* Table */}
-      <div className="rounded-xl border border-divider bg-surface overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="st-card st-table-scroll">
+        <table className="st-table">
           <thead>
             <tr className="border-b border-divider bg-[#f5f7fa]">
               <th className="px-4 py-3 text-left w-10">
@@ -260,7 +259,7 @@ export default function VehicleDirectoryPage() {
               <th className="px-4 py-3 text-left font-semibold text-muted whitespace-nowrap">Vehicle Make</th>
               <th className="px-4 py-3 text-left font-semibold text-muted whitespace-nowrap">Model Year</th>
               <th className="px-4 py-3 text-left font-semibold text-muted whitespace-nowrap">VIN / Cl</th>
-              <th className="px-4 py-3 text-left font-semibold text-muted whitespace-nowrap">Actions</th>
+              <th className="st-row-actions-heading">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -301,22 +300,7 @@ export default function VehicleDirectoryPage() {
                   <td className="px-4 py-3 text-muted">{v.make}</td>
                   <td className="px-4 py-3 text-muted">{v.year}</td>
                   <td className="px-4 py-3 text-muted">{v.vin === "N/A" ? "N/A" : v.vin.slice(0, 8) + "..."}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setEditVehicle(v)} title="Edit" className="p-1.5 rounded hover:bg-[#e8f0fe] text-muted hover:text-[#3949ab] transition-colors">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      </button>
-                      <button className="p-1.5 rounded hover:bg-[#e8f0fe] text-muted hover:text-[#3949ab] transition-colors">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
-                          <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
-                        </svg>
-                      </button>
-                    </div>
-                  </td>
+                  <td className="st-row-actions-cell"><RowActions label={v.reg || v.displayName} items={[{ label: "Edit vehicle", onClick: () => setEditVehicle(v) }]} /></td>
                 </tr>
               ))
             )}

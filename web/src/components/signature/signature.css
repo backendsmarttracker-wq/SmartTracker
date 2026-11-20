@@ -706,7 +706,13 @@
 .st-sidebar-swatch { width: 20px; height: 24px; border: 1px solid #cbd5e1; border-radius: 4px; }
 .st-sidebar-swatch.is-blue { background: linear-gradient(180deg,#132f86,#0a1338); border-color: #132f86; }
 .st-sidebar-swatch.is-white { background: #fff; }
-.st-table .st-row-actions-heading,.st-table .st-row-actions-cell { width: 48px; min-width: 48px; padding: 4px 8px; text-align: center; }
+.st-table .st-row-actions-heading,.st-table .st-row-actions-cell { position: sticky; right: 0; width: 72px; min-width: 72px; padding: 4px 8px; text-align: center; border-left: 1px solid var(--st-line); }
+.st-table .st-row-actions-heading { z-index: 3; }
+.st-table .st-row-actions-cell { z-index: 1; background: var(--st-surface); }
+.st-register :is(th,td):first-child:not([colspan]) { position: sticky; left: 0; width: 44px; min-width: 44px; max-width: 44px; padding: 8px 14px; z-index: 2; background: var(--st-surface); }
+.st-register .st-identity { position: sticky; left: 44px; z-index: 2; background: var(--st-surface); min-width: 140px; }
+.st-register thead th:first-child, .st-register thead .st-identity { z-index: 4; background: var(--st-soft); }
+.st-register td.st-identity { font-weight: 500; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .st-state-kpi { display: grid; gap: 8px; padding: 16px; color: var(--st-ink); text-align: left; }
 .st-state-kpi > span { font-size: 13px; color: var(--st-muted); }
 .st-state-kpi > strong { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1038,6 +1044,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 .st-header-actions {
   display: flex;
@@ -1379,6 +1386,8 @@
   font-size: 12px;
   color: var(--st-muted);
 }
+.st-card.st-register-card { overflow: visible; }
+.st-register-card > .st-table-tools { border-radius: 12px 12px 0 0; }
 .st-table-tools {
   display: flex;
   align-items: center;
@@ -1386,6 +1395,8 @@
   padding: 12px 14px;
   border-bottom: 1px solid var(--st-line);
   min-width: 0;
+  flex-wrap: wrap;
+  overflow: visible;
 }
 .st-table-tools > .st-search {
   flex: 1;
@@ -1395,12 +1406,17 @@
   margin-left: auto;
   display: flex;
   gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .st-table-scroll {
   overflow: auto;
   max-height: 560px;
   min-width: 0;
   scrollbar-gutter: stable;
+  max-width: 100%;
+  overscroll-behavior: contain;
 }
 .st-table {
   width: 100%;
@@ -1451,6 +1467,7 @@
 }
 .st-table .st-number {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .st-table input[type="checkbox"] {
   accent-color: var(--st-button);
@@ -1496,7 +1513,8 @@
 }
 .st-dual-scroll {
   overflow-x: auto;
-  height: 12px;
+  overflow-y: hidden;
+  height: 20px;
 }
 .st-bulk {
   background: var(--st-blue-soft);
@@ -1616,13 +1634,13 @@ textarea.st-input {
   z-index: 200;
   background: #02061766;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: 8vh 16px 16px;
+  padding: 16px;
 }
 .st-dialog {
-  width: min(720px, 100%);
-  max-height: 84dvh;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--st-line);
@@ -1637,16 +1655,22 @@ textarea.st-input {
   gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--st-line);
+  flex-shrink: 0;
 }
 .st-dialog > header h2 {
   flex: 1;
   font-size: 16px;
   font-weight: 600;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .st-dialog-body {
   padding: 20px;
   overflow: auto;
   min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
 }
 .st-dialog > footer {
   display: flex;
@@ -1655,6 +1679,8 @@ textarea.st-input {
   padding: 12px 16px;
   border-top: 1px solid var(--st-line);
   background: var(--st-soft);
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 .st-detail-actions {
   position: relative;
@@ -1671,7 +1697,7 @@ textarea.st-input {
   box-shadow: var(--st-float);
 }
 .st-ops-dialog {
-  max-width: 760px;
+  max-width: 640px;
 }
 .st-ops-dialog > form {
   display: flex;
@@ -1690,7 +1716,25 @@ textarea.st-input {
 .st-field-wide {
   grid-column: 1/-1;
 }
-.st-native-dialog { position: fixed; inset: 0; padding: 0; margin: auto; width: min(560px,calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: var(--st-ink); }
+.st-native-dialog { position: fixed; inset: 0; padding: 0; margin: auto; width: min(640px,calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: var(--st-ink); }
+/* A single width cap per size, with a scrollable body and persistent actions. */
+dialog.st-dialog:not([open]) { display: none; }
+.st-workspace .st-modal-sm { width: min(420px,calc(100vw - 32px)); }
+.st-modal-lg { width: min(768px,calc(100vw - 32px)); }
+.st-modal-xl { width: min(960px,calc(100vw - 32px)); }
+.st-dialog > form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.st-dialog > header, .st-dialog > footer, .st-dialog > form > header, .st-dialog > form > footer { flex-shrink: 0; }
+.st-dialog > form > header h2 { font-size: 16px; font-weight: 600; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.st-dialog > form > footer { flex-wrap: wrap; }
+.st-legacy-device-modal > div, .st-legacy-device-modal > form { width: 100%; max-width: none; max-height: none !important; overflow-y: auto; background: var(--st-surface) !important; border: 0 !important; border-radius: 0; }
+.st-legacy-device-modal > div > div:first-child, .st-legacy-device-modal > form > div:first-child { position: sticky; top: 0; z-index: 2; padding: 12px 16px; background: var(--st-surface); border-bottom: 1px solid var(--st-line) !important; }
+.st-legacy-device-modal h2 { color: var(--st-ink); }
+.st-legacy-device-modal [class~="text-white"] { color: var(--st-ink); }
+.st-legacy-device-modal input, .st-legacy-device-modal select, .st-legacy-device-modal textarea { background: var(--st-bg) !important; color: var(--st-ink) !important; border-color: var(--st-border) !important; }
+.st-legacy-device-modal button[style*="background: rgb(249, 115, 22)"] { background: var(--st-button) !important; color: #fff; }
+.st-legacy-device-modal [style*="color: rgb(74, 138, 135)"], .st-legacy-device-modal [style*="color: rgb(123, 187, 184)"] { color: var(--st-secondary) !important; }
+.st-dialog .st-field, .st-dialog .st-field > span { min-width: 0; overflow-wrap: anywhere; }
+.st-dialog .st-detail-fields dd { min-width: 0; overflow-wrap: anywhere; }
 .st-device-picker { position: relative; min-width: 0; width: 100%; }
 .st-device-picker > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--st-muted); pointer-events: none; }
 .st-device-picker > .st-input { width: 100%; min-width: 0; padding-left: 36px; padding-right: 36px; text-overflow: ellipsis; }
@@ -2976,11 +3020,15 @@ textarea.st-input {
     border-right: 1px solid var(--st-line);
   }
   .st-table-tools {
-    overflow-x: auto;
+    overflow: visible;
   }
   .st-table-tools > .st-search {
     min-width: 150px;
+    max-width: none;
+    flex-basis: 100%;
   }
+  .st-table-tools .st-toolbar-right { margin-left: 0; width: 100%; }
+  .st-table-tools .st-column-picker .st-popover { left: 0; right: auto; max-width: calc(100vw - 64px); max-height: 60dvh; overflow-y: auto; }
   .st-table-footer {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -2991,6 +3039,8 @@ textarea.st-input {
   .st-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .st-legacy-device-modal .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+  .st-legacy-device-modal .col-span-2 { grid-column: auto; }
   .st-detail-fields {
     grid-template-columns: minmax(90px, 0.5fr) minmax(0, 1fr);
   }

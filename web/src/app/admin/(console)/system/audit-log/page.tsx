@@ -50,8 +50,8 @@ export default function AuditLogPage() {
       </div>
 
       <div className="rounded-2xl overflow-hidden" style={{ background: "#0A2A28", border: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="st-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
+          <table className="st-table">
             <thead>
               <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", color: "#4A8A87" }}>
                 {["Timestamp", "Actor", "Action", "Target", "IP Address"].map(h => (
