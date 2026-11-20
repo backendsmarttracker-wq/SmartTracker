@@ -4,7 +4,7 @@ import "./LeafletMap.css";
 import { useEffect, useRef, useState } from "react";
 import type { Map as Leaflet, Marker, TileLayer, Polyline, LatLng } from "leaflet";
 import type { MapProps, MarkerData } from "./MapboxMap";
-import { objectIconSvg } from "@/lib/objectIcons";
+import { normaliseObjectIcon } from "@/lib/objectIcons";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY_ROUTE: [number, number][] = [];
@@ -25,8 +25,8 @@ const GLIDE_DEFAULT_MS = 8000;
 /** A parked vehicle ignores GPS wander smaller than this. */
 const PARKED_WANDER_M = 20;
 const CARD_CLOSE_MS = 320;
-const VEHICLE_PX = 40;
-const VEHICLE_SELECTED_PX = 50;
+const VEHICLE_PX = 34;
+const VEHICLE_SELECTED_PX = 42;
 
 const MOTION_ORDER = ["moving", "idle", "stopped", "inactive"] as const;
 type Motion = (typeof MOTION_ORDER)[number];
@@ -41,10 +41,6 @@ function motionOf(data: MarkerData): Motion {
   const status = String(data.status ?? "").toLowerCase();
   if (status === "moving" || status === "idle" || status === "stopped") return status;
   return "inactive";
-}
-
-function safeColor(value: string) {
-  return /^#[0-9a-f]{3,8}$/i.test(value) ? value : "#1d4ed8";
 }
 
 function escapeText(value: string) {
@@ -92,13 +88,19 @@ function clusterHtml(count: number, counts: Record<Motion, number>) {
   </div>`;
 }
 
-/** The vehicle's own picture (car, truck, bus…) turned to its heading, with a status dot in the marker colour. */
+const MARKER_TYPE: Record<string, string> = {
+  car: "car", pickup: "car", ambulance: "car", bus: "bus", motorcycle: "motorcycle", keke: "motorcycle",
+  truck: "truck", van: "truck", trailer: "truck", container: "truck", tractor: "truck", equipment: "truck",
+};
+const MARKER_COLOUR: Record<Motion, string> = { moving: "green", idle: "yellow", stopped: "red", inactive: "black" };
+
+/** Nose-up vehicle picture in its status colour (green moving, yellow idle, red stopped, black inactive), turned to its heading. */
 function vehicleHtml(data: MarkerData, selected: boolean) {
   const size = selected ? VEHICLE_SELECTED_PX : VEHICLE_PX;
-  const color = safeColor(data.color);
-  return `<span class="st-vehicle${selected ? " is-selected" : ""}${data.moving ? " is-moving" : ""}" style="width:${size}px;height:${size}px;--status:${color}">
-    <span class="st-vehicle-rot">${objectIconSvg(data.objectIcon, color)}</span>
-    <i class="st-vehicle-dot"></i>
+  const type = MARKER_TYPE[normaliseObjectIcon(data.objectIcon)] ?? "car";
+  const src = `/map-markers/${type}-${MARKER_COLOUR[motionOf(data)]}.webp`;
+  return `<span class="st-vehicle${selected ? " is-selected" : ""}${data.moving ? " is-moving" : ""}" style="width:${size}px;height:${size}px">
+    <span class="st-vehicle-rot"><img src="${src}" alt="" width="${size}" height="${size}" draggable="false" /></span>
   </span>`;
 }
 
@@ -383,7 +385,7 @@ export default function LeafletMap({
     singles.forEach((data) => {
       shown.add(data.id);
       const selected = data.id === focused;
-      const key = `${data.color}|${data.moving ? 1 : 0}|${data.objectIcon ?? ""}|${selected ? 1 : 0}`;
+      const key = `${motionOf(data)}|${data.moving ? 1 : 0}|${data.objectIcon ?? ""}|${selected ? 1 : 0}`;
       const px = selected ? VEHICLE_SELECTED_PX : VEHICLE_PX;
       const icon = () => L.divIcon({ className: "st-map-marker", html: vehicleHtml(data, selected), iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
       let entry = vehicles.current.get(data.id);

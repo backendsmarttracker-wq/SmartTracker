@@ -25,6 +25,7 @@ import {
   FiUnlock,
   FiUser,
   FiX,
+  FiWifi,
 } from "react-icons/fi";
 import HistorySearch from "@/components/signature/HistorySearch";
 import MapFuelPanel from "@/components/signature/MapFuelPanel";
@@ -2073,24 +2074,21 @@ function FleetPage() {
           <div className="st-live-list-head">
             <div className="st-live-list-title">
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
-              <button type="button" className="st-live-list-tab" aria-current="true" onClick={() => setActiveStatus("all")}>
-                <strong>Fleet</strong>
-                <span>{statusCounts.all}</span>
-              </button>
+              <h2 className="st-live-list-name">
+                Fleet <span>{statusCounts.all}</span>
+              </h2>
               <div>
-                <div className="st-live-mode" role="group" aria-label="Status mode">
-                  {(["motion", "connectivity"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={statusMode === mode}
-                      title={mode === "motion" ? "Count vehicles by motion" : "Count vehicles by connection"}
-                      onClick={() => { setStatusMode(mode); setActiveStatus("all"); }}
-                    >
-                      {mode === "motion" ? "Motion" : "Connectivity"}
-                    </button>
-                  ))}
-                </div>
+                {/* One toggle: motion status or connectivity decides what the cells count and the rows say. */}
+                <button
+                  type="button"
+                  className={`st-icon-button st-live-mode-toggle${statusMode === "connectivity" ? " is-active" : ""}`}
+                  aria-pressed={statusMode === "connectivity"}
+                  aria-label={statusMode === "connectivity" ? "Showing connectivity. Switch to motion status" : "Showing motion status. Switch to connectivity"}
+                  title={statusMode === "connectivity" ? "Connectivity: online, offline, never connected. Click for motion status" : "Motion status. Click for connectivity"}
+                  onClick={() => { setStatusMode(statusMode === "motion" ? "connectivity" : "motion"); setActiveStatus("all"); }}
+                >
+                  {statusMode === "connectivity" ? <FiWifi size={16} /> : <FiActivity size={16} />}
+                </button>
                 <button
                   className="st-icon-button"
                   aria-label="Refresh vehicles"

@@ -102,20 +102,19 @@
 .st-vehicle.is-selected .st-vehicle-rot {
   transition: none;
 }
-.st-vehicle-dot {
-  position: absolute;
-  right: 1px;
-  bottom: 1px;
-  width: 11px;
-  height: 11px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: var(--status);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.15);
+.st-vehicle-rot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
-.st-vehicle.is-selected .st-vehicle-dot {
-  width: 13px;
-  height: 13px;
+.st-map-marker > .st-vehicle.is-selected {
+  transform: scale(1.06);
+}
+.st-map-marker > .st-vehicle.is-selected.is-moving {
+  transform: scale(1.14);
 }
 
 /* Clusters: white disc, status ring (moving, idle, stopped, inactive), count. */

@@ -519,28 +519,23 @@
   gap: 6px;
   padding: 10px 10px 8px 8px;
 }
-.st-live-list-title > .st-live-list-tab {
+.st-live-list-title > .st-live-list-name {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 4px 8px 6px;
-  border: 0;
-  border-bottom: 2px solid var(--st-blue);
-  border-radius: 0;
-  background: transparent;
+  margin: 0 0 0 2px;
   color: var(--st-ink);
-  cursor: pointer;
-}
-.st-live-list-title > .st-live-list-tab strong {
   font-size: 15px;
   font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
 }
-.st-live-list-title > .st-live-list-tab span {
+.st-live-list-title > .st-live-list-name span {
   padding: 0 7px;
   border-radius: 999px;
-  background: var(--st-blue-soft);
-  color: var(--st-blue);
+  background: var(--st-soft);
+  color: var(--st-muted);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 18px;
@@ -548,45 +543,23 @@
 }
 .st-live-list-title > div {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   margin-left: auto;
 }
-.st-live-list-title .st-live-mode {
-  display: inline-flex;
-  margin: 0 4px 0 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--st-line);
-  border-radius: 8px;
-  background: var(--st-surface);
-}
-.st-live-list-title .st-live-mode > button {
-  min-height: 28px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--st-secondary);
-  font-size: 12px;
-  box-shadow: none;
-  cursor: pointer;
-}
-.st-live-list-title .st-live-mode > button + button {
-  border-left: 1px solid var(--st-line);
-}
-.st-live-list-title .st-live-mode > button[aria-pressed="true"] {
+.st-live-list-title .st-live-mode-toggle.is-active {
   background: var(--st-blue-soft);
   color: var(--st-blue);
-  font-weight: 600;
 }
-.st-live-list-title .st-live-mode > button:focus-visible {
-  outline: 2px solid var(--st-focus);
-  outline-offset: -2px;
+.st-live-list-head {
+  min-width: 0;
+  overflow: hidden;
 }
 .st-live-states {
   display: grid;
   gap: 8px;
+  min-width: 0;
   padding: 0 12px 12px;
 }
 .st-live-states > .st-live-status {
