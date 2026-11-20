@@ -83,34 +83,39 @@
   border-radius: 8px;
 }
 
-/* Vehicle markers: status colour, heading on an inner wrapper, larger when focused. */
+/* Vehicle markers: the vehicle's own picture turned to its heading, a status glow and dot, larger when focused. */
 .st-map-marker > .st-vehicle {
-  display: grid;
-  place-items: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  color: #fff;
-  font-size: 13px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.38);
+  position: relative;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
   transition: opacity 0.2s ease;
 }
 .st-map-marker > .st-vehicle.is-selected {
-  font-size: 16px;
-  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.45);
-  transform: scale(1.06);
-}
-.st-map-marker > .st-vehicle.is-selected.is-moving {
-  transform: scale(1.14);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
 }
 .st-vehicle-rot {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
   height: 100%;
   transition: transform 0.6s ease;
 }
 .st-vehicle.is-selected .st-vehicle-rot {
   transition: none;
+}
+.st-vehicle-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--status);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.15);
+}
+.st-vehicle.is-selected .st-vehicle-dot {
+  width: 13px;
+  height: 13px;
 }
 
 /* Clusters: white disc, status ring (moving, idle, stopped, inactive), count. */
@@ -280,6 +285,41 @@
   gap: 14px;
   padding-top: 7px;
   border-top: 1px solid var(--st-line, #e3e8f0);
+}
+/* Positioned vehicle card (placed beside the focused marker by LeafletMap). */
+.st-vehicle-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 520;
+  width: 264px;
+  max-width: calc(100vw - 56px);
+  border: 1px solid var(--st-line, #e3e8f0);
+  border-radius: 10px;
+  background: var(--st-surface, #fff);
+  box-shadow: 0 1px 2px #0f172a0f, 0 8px 24px #0f172a24;
+  will-change: transform;
+}
+.st-vehicle-card[hidden] {
+  display: none;
+}
+.st-vcard-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--st-muted, #64748b);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.st-vcard-close:hover {
+  background: var(--st-soft, #f7f9fc);
+  color: var(--st-ink, #0f172a);
 }
 @media (prefers-reduced-motion: reduce) {
   .st-vehicle-rot,

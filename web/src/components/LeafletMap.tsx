@@ -4,9 +4,11 @@ import "./LeafletMap.css";
 import { useEffect, useRef, useState } from "react";
 import type { Map as Leaflet, Marker, TileLayer, Polyline, LatLng } from "leaflet";
 import type { MapProps, MarkerData } from "./MapboxMap";
+import { objectIconSvg } from "@/lib/objectIcons";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY_ROUTE: [number, number][] = [];
+const EMPTY_AVOID: string[] = [];
 
 /** Clustering: screen radius in px; individual vehicles from this zoom up. */
 const CLUSTER_RADIUS_PX = 100;
@@ -23,6 +25,8 @@ const GLIDE_DEFAULT_MS = 8000;
 /** A parked vehicle ignores GPS wander smaller than this. */
 const PARKED_WANDER_M = 20;
 const CARD_CLOSE_MS = 320;
+const VEHICLE_PX = 40;
+const VEHICLE_SELECTED_PX = 50;
 
 const MOTION_ORDER = ["moving", "idle", "stopped", "inactive"] as const;
 type Motion = (typeof MOTION_ORDER)[number];
@@ -88,10 +92,13 @@ function clusterHtml(count: number, counts: Record<Motion, number>) {
   </div>`;
 }
 
+/** The vehicle's own picture (car, truck, bus…) turned to its heading, with a status dot in the marker colour. */
 function vehicleHtml(data: MarkerData, selected: boolean) {
-  const size = selected ? 42 : 34;
-  return `<span class="st-vehicle${selected ? " is-selected" : ""}${data.moving ? " is-moving" : ""}" style="width:${size}px;height:${size}px;background:${safeColor(data.color)}">
-    <span class="st-vehicle-rot">${data.moving ? "▲" : "●"}</span>
+  const size = selected ? VEHICLE_SELECTED_PX : VEHICLE_PX;
+  const color = safeColor(data.color);
+  return `<span class="st-vehicle${selected ? " is-selected" : ""}${data.moving ? " is-moving" : ""}" style="width:${size}px;height:${size}px;--status:${color}">
+    <span class="st-vehicle-rot">${objectIconSvg(data.objectIcon, color)}</span>
+    <i class="st-vehicle-dot"></i>
   </span>`;
 }
 
@@ -116,6 +123,7 @@ export default function LeafletMap({
   routeProgress,
   fitRoute = true,
   onMapClick,
+  cardAvoid = EMPTY_AVOID,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<Leaflet | null>(null),
@@ -129,6 +137,8 @@ export default function LeafletMap({
     dragging = useRef(false),
     preFocusView = useRef<{ center: LatLng; zoom: number } | null>(null),
     cardTimer = useRef<number | null>(null),
+    card = useRef<HTMLDivElement | null>(null),
+    cardFor = useRef<string | null>(null),
     frame = useRef<number | null>(null),
     lastFollowCheck = useRef(0),
     tiles = useRef<TileLayer[]>([]),
@@ -136,7 +146,9 @@ export default function LeafletMap({
     click = useRef(onMarkerClick),
     didFit = useRef(false),
     lastFly = useRef<string | null>(null),
-    layout = useRef<() => void>(() => {});
+    layout = useRef<() => void>(() => {}),
+    placeCardRef = useRef<() => void>(() => {}),
+    hideCardRef = useRef<() => void>(() => {});
   const routeLayer = useRef<Polyline | null>(null),
     progressLayer = useRef<Polyline | null>(null),
     routeKey = useRef(""),
@@ -172,6 +184,8 @@ export default function LeafletMap({
         map.current.on("movestart", () => { cameraBusy.current = true; });
         map.current.on("moveend", () => { cameraBusy.current = false; layout.current(); });
         map.current.on("zoomend", () => layout.current());
+        map.current.on("move zoom", () => placeCardRef.current());
+        map.current.on("mousedown", () => hideCardRef.current());
         observer = new ResizeObserver(() => { if (!disposed) map.current?.invalidateSize({ animate: false }); });
         observer.observe(container.current);
         setReady(true);
@@ -226,17 +240,77 @@ export default function LeafletMap({
   function bindCard(entry: Entry) {
     const marker = entry.marker;
     marker.unbindTooltip();
-    marker.bindPopup(entry.data.popupHtml, { maxWidth: 280, minWidth: 264, className: "st-map-popup st-vehicle-card-popup", autoPan: false, closeButton: true, offset: [0, -14] });
-    const cancel = () => { if (cardTimer.current) { clearTimeout(cardTimer.current); cardTimer.current = null; } };
-    const schedule = () => { cancel(); cardTimer.current = window.setTimeout(() => marker.closePopup(), CARD_CLOSE_MS); };
-    marker.off("mouseover").off("mouseout");
-    marker.on("mouseover", () => { cancel(); marker.openPopup(); });
-    marker.on("mouseout", schedule);
-    marker.on("popupopen", (event) => {
-      const element = event.popup.getElement();
-      element?.addEventListener("mouseenter", cancel);
-      element?.addEventListener("mouseleave", schedule);
+    marker.closePopup();
+    marker.unbindPopup();
+    marker.off("mouseover").off("mouseout").off("popupopen");
+    marker.on("mouseover", () => showCard(entry.data.id));
+    marker.on("mouseout", scheduleCardClose);
+    if (cardFor.current === entry.data.id && card.current) card.current.innerHTML = cardMarkup(entry.data.popupHtml);
+  }
+
+  function cardMarkup(html: string) {
+    return `<button type="button" class="st-vcard-close" aria-label="Close vehicle card">×</button>${html}`;
+  }
+
+  function cancelCardClose() {
+    if (cardTimer.current) { clearTimeout(cardTimer.current); cardTimer.current = null; }
+  }
+
+  function scheduleCardClose() {
+    cancelCardClose();
+    cardTimer.current = window.setTimeout(hideCard, CARD_CLOSE_MS);
+  }
+
+  function hideCard() {
+    cancelCardClose();
+    cardFor.current = null;
+    if (card.current) card.current.hidden = true;
+  }
+
+  function showCard(id: string) {
+    const element = card.current, entry = vehicles.current.get(id);
+    if (!element || !entry) return;
+    cancelCardClose();
+    if (cardFor.current !== id) { element.innerHTML = cardMarkup(entry.data.popupHtml); cardFor.current = id; }
+    element.hidden = false;
+    placeCard();
+  }
+
+  /**
+   * Places the card beside the marker inside the free part of the map: right if it fits, else left, else above or
+   * below (whichever has more room), clamped. The fleet list, the map tools and the exit-focus button are kept clear.
+   */
+  function placeCard() {
+    const element = card.current, instance = map.current, id = cardFor.current;
+    if (!element || element.hidden || !instance || !id || !container.current) return;
+    const entry = vehicles.current.get(id);
+    if (!entry || !instance.hasLayer(entry.marker)) { element.hidden = true; return; }
+    const box = container.current.getBoundingClientRect();
+    let left = 8, right = box.width - 8, top = 8;
+    const bottom = box.height - 8;
+    cardAvoid.forEach((selector) => {
+      document.querySelectorAll<HTMLElement>(selector).forEach((obstacle) => {
+        const rect = obstacle.getBoundingClientRect();
+        if (!rect.width || rect.bottom <= box.top || rect.top >= box.bottom) return;
+        const mid = rect.left + rect.width / 2 - box.left;
+        if (rect.height > box.height * 0.5) {
+          if (mid < box.width / 2) left = Math.max(left, rect.right - box.left + 8);
+          else right = Math.min(right, rect.left - box.left - 8);
+        } else if (rect.top - box.top < box.height * 0.3) top = Math.max(top, rect.bottom - box.top + 8);
+      });
     });
+    const at = instance.latLngToContainerPoint(entry.marker.getLatLng());
+    if (at.x < left || at.x > right || at.y < top || at.y > bottom) { element.style.visibility = "hidden"; return; }
+    element.style.visibility = "visible";
+    const width = element.offsetWidth, height = element.offsetHeight, gap = VEHICLE_SELECTED_PX / 2 + 14;
+    const clampY = (y: number) => Math.min(Math.max(y, top), Math.max(top, bottom - height));
+    const clampX = (x: number) => Math.min(Math.max(x, left), Math.max(left, right - width));
+    let x: number, y: number;
+    if (at.x + gap + width <= right) { x = at.x + gap; y = clampY(at.y - height / 2); }
+    else if (at.x - gap - width >= left) { x = at.x - gap - width; y = clampY(at.y - height / 2); }
+    else if (at.y - top >= bottom - at.y) { x = clampX(at.x - width / 2); y = Math.max(top, at.y - gap - height); }
+    else { x = clampX(at.x - width / 2); y = Math.min(at.y + gap, bottom - height); }
+    element.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
   }
 
   function bindHoverLabel(entry: Entry) {
@@ -244,6 +318,7 @@ export default function LeafletMap({
     marker.closePopup();
     marker.unbindPopup();
     marker.off("mouseover").off("mouseout").off("popupopen");
+    if (cardFor.current === entry.data.id) hideCard();
     const label = entry.data.hoverLabel ?? entry.data.label ?? "Vehicle";
     marker.bindTooltip(escapeText(label), { direction: "top", offset: [0, -20], className: "st-vehicle-tooltip", opacity: 1 });
   }
@@ -308,8 +383,9 @@ export default function LeafletMap({
     singles.forEach((data) => {
       shown.add(data.id);
       const selected = data.id === focused;
-      const key = `${data.color}|${data.moving ? 1 : 0}|${selected ? 1 : 0}`;
-      const icon = () => L.divIcon({ className: "st-map-marker", html: vehicleHtml(data, selected), iconSize: selected ? [42, 42] : [34, 34], iconAnchor: selected ? [21, 21] : [17, 17] });
+      const key = `${data.color}|${data.moving ? 1 : 0}|${data.objectIcon ?? ""}|${selected ? 1 : 0}`;
+      const px = selected ? VEHICLE_SELECTED_PX : VEHICLE_PX;
+      const icon = () => L.divIcon({ className: "st-map-marker", html: vehicleHtml(data, selected), iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
       let entry = vehicles.current.get(data.id);
       if (!entry) {
         const marker = L.marker([data.lat, data.lng], { icon: icon(), keyboard: true, zIndexOffset: selected ? 1000 : 0 }).addTo(instance);
@@ -334,6 +410,9 @@ export default function LeafletMap({
       if (!shown.has(id)) { entry.marker.closePopup(); entry.marker.remove(); if (!latest.current.some((data) => data.id === id)) vehicles.current.delete(id); }
     });
   };
+
+  placeCardRef.current = placeCard;
+  hideCardRef.current = hideCard;
 
   function setHeading(entry: Entry, heading: number, zoomLevel: number) {
     const element = entry.marker.getElement()?.querySelector<HTMLElement>(".st-vehicle-rot");
@@ -381,6 +460,7 @@ export default function LeafletMap({
         if (progress >= 1) entry.glide = null; else active = true;
       });
       if (now - lastFollowCheck.current > 150) { lastFollowCheck.current = now; keepInView(); }
+      placeCard();
       if (active) frame.current = requestAnimationFrame(step);
     };
     frame.current = requestAnimationFrame(step);
@@ -429,6 +509,7 @@ export default function LeafletMap({
         instance.flyTo([data.lat, data.lng], Math.max(FOCUS_ZOOM, instance.getZoom()), { duration: 0.8 });
       }
     } else {
+      hideCardRef.current();
       vehicles.current.forEach((entry) => { entry.glide = null; entry.marker.closePopup(); });
       layout.current();
       const back = preFocusView.current;
@@ -486,6 +567,16 @@ export default function LeafletMap({
   return (
     <div className={"st-leaflet-map " + className} style={{ position: "relative" }}>
       <div ref={container} style={{ height: "100%", width: "100%" }} />
+      <div
+        ref={card}
+        className="st-vehicle-card"
+        role="dialog"
+        aria-label="Vehicle details"
+        hidden
+        onMouseEnter={() => cancelCardClose()}
+        onMouseLeave={() => scheduleCardClose()}
+        onClick={(event) => { if ((event.target as HTMLElement).closest(".st-vcard-close")) hideCard(); }}
+      />
       {error && (
         <div className="st-map-load-error" role="alert">
           {error}

@@ -511,71 +511,205 @@
   line-height: 1.25;
 }
 
-/* Status pills: equal tiles in one tray. The count leads, the label and status dot sit below it, and the
-   colour comes from the same palette as the map markers. Selection tints the tile; zero counts recede. */
-.st-live-list-head > .st-live-status {
-  display: grid;
-  grid-template-columns: repeat(var(--status-columns, 4), minmax(0, 1fr));
-  gap: 4px;
-  margin: 0 12px 10px;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--st-soft);
+/* Fleet header (Venus 2.0 layout): a "Fleet" tab with its count, the Motion/Connectivity switch and the list
+   actions on one row; status cells name-above-count with a share bar of the fleet below them. */
+.st-live-list-head > .st-live-list-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 8px 8px;
 }
-.st-live-list-head > .st-live-status > button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  min-height: 54px;
-  padding: 6px 4px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+.st-live-list-title > .st-live-list-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px 6px;
+  border: 0;
+  border-bottom: 2px solid var(--st-blue);
+  border-radius: 0;
   background: transparent;
   color: var(--st-ink);
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.st-live-list-head > .st-live-status > button:hover {
-  background: var(--st-surface);
+.st-live-list-title > .st-live-list-tab strong {
+  font-size: 15px;
+  font-weight: 600;
 }
-.st-live-list-head > .st-live-status > button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--status-color) 12%, var(--st-surface));
-  border-color: color-mix(in srgb, var(--status-color) 45%, transparent);
-}
-.st-live-list-head > .st-live-status > button:focus-visible {
-  outline: 2px solid var(--st-focus);
-  outline-offset: 1px;
-}
-.st-live-list-head > .st-live-status strong {
-  order: -1;
-  font-size: 18px;
-  font-weight: 650;
-  line-height: 1.1;
+.st-live-list-title > .st-live-list-tab span {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--st-blue-soft);
+  color: var(--st-blue);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
-.st-live-list-head > .st-live-status > button[aria-pressed="true"] strong {
-  color: color-mix(in srgb, var(--status-color) 80%, var(--st-ink));
-}
-.st-live-list-head > .st-live-status > button > span {
+.st-live-list-title > div {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 1.2;
-  color: var(--st-secondary);
-  white-space: nowrap;
+  gap: 4px;
+  margin-left: auto;
 }
-.st-live-list-head > .st-live-status i {
+.st-live-list-title .st-live-mode {
+  display: inline-flex;
+  margin: 0 4px 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  background: var(--st-surface);
+}
+.st-live-list-title .st-live-mode > button {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--st-secondary);
+  font-size: 12px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.st-live-list-title .st-live-mode > button + button {
+  border-left: 1px solid var(--st-line);
+}
+.st-live-list-title .st-live-mode > button[aria-pressed="true"] {
+  background: var(--st-blue-soft);
+  color: var(--st-blue);
+  font-weight: 600;
+}
+.st-live-list-title .st-live-mode > button:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+}
+.st-live-states {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.st-live-states > .st-live-status {
+  display: grid;
+  grid-template-columns: repeat(var(--status-columns, 4), minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.st-live-states > .st-live-status > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+.st-live-states > .st-live-status > button:hover {
+  background: var(--st-soft);
+}
+.st-live-states > .st-live-status > button[aria-pressed="true"] {
+  border-color: var(--status-color);
+  box-shadow: inset 0 -2px 0 var(--status-color);
+}
+.st-live-states > .st-live-status > button[data-dim="true"] {
+  opacity: 0.45;
+}
+.st-live-states > .st-live-status > button:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+}
+.st-live-states > .st-live-status > button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--st-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-live-states > .st-live-status i {
   width: 7px;
   height: 7px;
   flex: none;
   border-radius: 50%;
   background: var(--status-color);
 }
-.st-live-list-head > .st-live-status > button[data-empty="true"] strong {
+.st-live-states > .st-live-status strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.st-live-states > .st-live-status > button[data-empty="true"] strong {
   color: var(--st-muted);
 }
+.st-live-sharebar {
+  display: flex;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--st-line);
+}
+.st-live-sharebar > span {
+  flex-basis: 0;
+  margin-left: 2px;
+  transition: flex-grow 0.34s ease;
+}
+.st-live-sharebar > span:first-child {
+  margin-left: 0;
+}
 @media (prefers-reduced-motion: reduce) {
-  .st-live-list-head > .st-live-status > button { transition: none; }
+  .st-live-states > .st-live-status > button,
+  .st-live-sharebar > span {
+    transition: none;
+  }
+}
+
+/* Exit focus: a quiet chip in the map-tools row, centred over the visible map (right of the fleet list). */
+.st-live-layout .st-exit-focus {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 34px;
+  padding: 0 14px 0 10px;
+  gap: 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--st-float);
+}
+.st-live-layout:has(#st-vehicle-panel) .st-exit-focus {
+  left: calc(50% + 170px);
+}
+.st-live-layout .st-exit-focus svg {
+  color: var(--st-red);
+}
+.st-live-layout .st-exit-focus:hover {
+  background: var(--st-soft);
+}
+.st-live-layout .st-exit-focus:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .st-live-layout .st-exit-focus,
+  .st-live-layout:has(#st-vehicle-panel) .st-exit-focus {
+    left: 50%;
+    top: auto;
+    bottom: 16px;
+  }
 }

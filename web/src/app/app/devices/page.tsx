@@ -402,6 +402,9 @@ function hoverLabel(d: DeviceRow) {
   return plate || name || "Vehicle";
 }
 
+/** Panels over the map that the vehicle card must stay clear of. */
+const CARD_AVOID = ["#st-vehicle-panel", ".st-map-dock", ".st-map-tools", ".st-exit-focus", ".st-live-drawer"];
+
 const CARD_TONE: Record<string, string> = { moving: "#16a34a", idle: "#d97706", stopped: "#e5484d", offline: "#64748b" };
 const CARD_MOTION: Record<string, string> = { moving: "Moving", idle: "Idle", stopped: "Stopped", offline: "Inactive" };
 
@@ -439,7 +442,7 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
       </div>
       <div class="st-vcard-location">
         <div class="st-vcard-muted">Updated ${escapeHtml(updated)}</div>
-        <div class="st-vcard-address">${escapeHtml(location)}</div>
+        ${location && location !== coordinateText ? `<div class="st-vcard-address">${escapeHtml(location)}</div>` : ""}
         <div class="st-vcard-coords">${escapeHtml(coordinateText)}${Number.isFinite(lat) && Number.isFinite(lng) ? ` · <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open location ↗</a>` : ""}</div>
       </div>
       ${d.driverName ? `<div class="st-vcard-row">Driver <strong>${escapeHtml(d.driverName)}</strong></div>` : ""}
@@ -976,6 +979,7 @@ function VehicleStatusSummary({
 }) {
   const items = mode === "motion" ? STATUS_FILTERS.filter((item) => item.key !== "all") : CONNECTIVITY_FILTERS;
   return (
+    <div className="st-live-states">
     <div className="st-live-status" style={{ "--status-columns": items.length } as React.CSSProperties}>
       {items.map((item) => (
         <button
@@ -983,6 +987,7 @@ function VehicleStatusSummary({
           type="button"
           aria-pressed={active === item.key}
           data-empty={counts[item.key] === 0 ? "true" : undefined}
+          data-dim={active !== "all" && active !== item.key ? "true" : undefined}
           aria-label={`${item.label}: ${counts[item.key]}`}
           onClick={() => onChange(active === item.key ? "all" : item.key)}
           style={{ "--status-color": item.color } as React.CSSProperties}
@@ -994,6 +999,14 @@ function VehicleStatusSummary({
           <strong>{counts[item.key]}</strong>
         </button>
       ))}
+    </div>
+      {/* Each status's share of the fleet; with a filter, only the chosen status fills the bar. */}
+      <div className="st-live-sharebar" aria-hidden="true">
+        {items.map((item) => {
+          const grow = active === "all" ? counts[item.key] : active === item.key ? 1 : 0;
+          return <span key={item.key} style={{ flexGrow: grow, background: item.color, minWidth: grow ? 3 : 0 }} />;
+        })}
+      </div>
     </div>
   );
 }
@@ -2047,6 +2060,7 @@ function FleetPage() {
           markers={markers}
           flyToId={focusedMarkerId}
           focusId={selected}
+          cardAvoid={CARD_AVOID}
           center={[3.3792, 6.5244]}
           zoom={12}
           style={MAP_STYLES.find((item) => item.id === mapStyle)?.style}
@@ -2059,11 +2073,24 @@ function FleetPage() {
           <div className="st-live-list-head">
             <div className="st-live-list-title">
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
-              <button type="button" onClick={() => setActiveStatus("all")}>
+              <button type="button" className="st-live-list-tab" aria-current="true" onClick={() => setActiveStatus("all")}>
                 <strong>Fleet</strong>
                 <span>{statusCounts.all}</span>
               </button>
               <div>
+                <div className="st-live-mode" role="group" aria-label="Status mode">
+                  {(["motion", "connectivity"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={statusMode === mode}
+                      title={mode === "motion" ? "Count vehicles by motion" : "Count vehicles by connection"}
+                      onClick={() => { setStatusMode(mode); setActiveStatus("all"); }}
+                    >
+                      {mode === "motion" ? "Motion" : "Connectivity"}
+                    </button>
+                  ))}
+                </div>
                 <button
                   className="st-icon-button"
                   aria-label="Refresh vehicles"
@@ -2116,18 +2143,6 @@ function FleetPage() {
                 placeholder="Search fleet"
               />
             </label>
-            <div className="st-live-mode" role="group" aria-label="Status mode">
-              {(["motion", "connectivity"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={statusMode === mode}
-                  onClick={() => { setStatusMode(mode); setActiveStatus("all"); }}
-                >
-                  {mode === "motion" ? "Motion" : "Connectivity"}
-                </button>
-              ))}
-            </div>
             <VehicleStatusSummary
               counts={statusCounts}
               active={activeStatus}

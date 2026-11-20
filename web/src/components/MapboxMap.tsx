@@ -34,6 +34,8 @@ export interface MapProps {
   followId?: string | null;
   /** Focus mode: only this vehicle is shown, the camera follows it and its card opens on hover. */
   focusId?: string | null;
+  /** CSS selectors of panels the vehicle card must stay clear of (fleet list, map tools, exit-focus button). */
+  cardAvoid?: string[];
   center?: [number, number];
   zoom?: number;
   style?: string;

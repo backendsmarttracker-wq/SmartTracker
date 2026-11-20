@@ -23,6 +23,9 @@ import org.springframework.stereotype.Component;
 public class DemoFleetSimulator {
     private static final Logger log=LoggerFactory.getLogger(DemoFleetSimulator.class);
     static final long PARK_SECONDS=240;
+    /** 1 Nov 2026 00:00 UTC: the odometer counts from here, so readings stay in a realistic range. */
+    static final long DEMO_EPOCH_SECONDS=1_793_491_200L;
+    static final long[] STARTING_ODOMETER_M={48_210_000L,61_540_000L,23_870_000L,35_120_000L,112_660_000L};
 
     record Corridor(double cruiseKph,double[][] points){}
     /** Approximate Lagos road corridors (lat, lon); each vehicle drives the corridor out and back. */
@@ -70,7 +73,9 @@ public class DemoFleetSimulator {
         double heading=returning?bearing(to,from):bearing(from,to);
         // Traffic-like variation around the cruise speed; long straight corridors occasionally exceed 80 km/h.
         double speed=driving?Math.max(5,corridor.cruiseKph()*(1+0.35*Math.sin(clock/47.0+index))):0;
-        long odometer=Math.round(cycles*2*oneWay+travelled);
+        // A believable odometer: a per-vehicle starting reading plus the distance driven since the demo epoch.
+        long sinceEpoch=Math.max(0,cycles-Math.floorDiv(DEMO_EPOCH_SECONDS+index*977L,cycle));
+        long odometer=Math.round(STARTING_ODOMETER_M[index%STARTING_ODOMETER_M.length]+sinceEpoch*2*oneWay+travelled);
         return DeviceFrame.builder().imei(imei).eventTime(at).latitude(round(lat)).longitude(round(lon)).altitudeM(40.0)
                 .speedKph(Math.round(speed*10)/10.0).headingDeg((double)Math.round(heading)).accuracyM(5.0).satellites(11)
                 .ignition(driving).voltageMv(driving?13_900:12_600).gsmSignal(4).odometerM(odometer).gpsFix(true).powerCut(false).build();
