@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   FiActivity,
@@ -22,10 +23,12 @@ import {
   FiRefreshCw,
   FiSearch,
   FiShare2,
-  FiUnlock,
   FiUser,
   FiX,
   FiWifi,
+  FiPower,
+  FiCrosshair,
+  FiClock,
 } from "react-icons/fi";
 import HistorySearch from "@/components/signature/HistorySearch";
 import MapFuelPanel from "@/components/signature/MapFuelPanel";
@@ -281,40 +284,7 @@ function numberFrom(...values: unknown[]) {
   return null;
 }
 
-function todayDistanceKm(telem: DeviceRow | null, device?: DeviceRow | null) {
-  const odometerM = numberFrom(
-    telem?.odometerM,
-    telem?.odometerMeters,
-    telem?.odometer_m,
-  );
-  if (odometerM && odometerM > 0) return odometerM / 1000;
 
-  const km = numberFrom(
-    telem?.distanceKm,
-    telem?.todayKm,
-    telem?.tripKm,
-    telem?.mileageKm,
-    device?.odometerKm,
-    device?.mileageKm,
-    device?.odometer,
-    device?.mileage,
-  );
-  if (km && km > 0) return km;
-
-  const meters = numberFrom(
-    telem?.distanceM,
-    telem?.todayDistanceM,
-    telem?.tripDistanceM,
-  );
-  if (meters && meters > 0) return meters / 1000;
-
-  return 0;
-}
-
-function todayDistance(telem: DeviceRow | null, device?: DeviceRow | null) {
-  const km = todayDistanceKm(telem, device);
-  return km > 0 ? `${km.toFixed(1)} km` : null;
-}
 
 function batteryVoltage(telem: DeviceRow | null, device?: DeviceRow | null) {
   const voltageMv = numberFrom(
@@ -350,10 +320,6 @@ function batteryVoltage(telem: DeviceRow | null, device?: DeviceRow | null) {
   return "Not reported";
 }
 
-function ignitionText(telem: DeviceRow | null) {
-  if (!isRecentlyReporting(telem)) return "--";
-  return isIgnitionOn(telem) ? "ON" : "OFF";
-}
 
 function motionText(telem: DeviceRow | null) {
   if (!isRecentlyReporting(telem)) return "DISCONNECTED";
@@ -642,330 +608,196 @@ function VehicleDetailsModal({
     )
     .slice(0, 5);
 
+  const [tab, setTab] = useState<"overview" | "sensors" | "device" | "alerts">("overview");
+  const key = statKey(telem);
+  const online = isRecentlyReporting(telem);
+  const seen = telem?.receivedAt ?? telem?.eventTime;
+  const lat = Number(telem?.latitude), lng = Number(telem?.longitude);
+  const hasFix = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+  const odometerM = numberFrom(telem?.odometerM, telem?.odometerMeters, telem?.odometer_m);
+  const satellites = numberFrom(telem?.satellites);
+  const voltageText = batteryVoltage(telem, device);
+  const voltage = voltageText && !/^(—|-|none|not reported)$/i.test(voltageText) ? voltageText : null;
+  const ignition = isIgnitionOn(telem);
+  const sim = String(device.simNumber ?? device.simCard ?? "").trim();
+  const fuelText = fuelPercent != null || fuelLitres != null
+    ? [fuelPercent != null ? `${Math.round(fuelPercent)}%` : null, fuelLitres != null ? `${fuelLitres.toFixed(0)} L` : null].filter(Boolean).join(" · ")
+    : null;
+  const odometerText = odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null;
+  const tiles: { label: string; value: string; hue: string; icon: React.ReactNode; tone?: "good" | "muted" }[] = [
+    { label: "Speed", value: `${key === "moving" ? Math.round(Number(telem?.speedKph ?? 0)) : 0} km/h`, hue: "indigo", icon: <FiActivity /> },
+    { label: "Odometer", value: odometerText ?? "None", hue: "sky", icon: <FiNavigation />, tone: odometerText ? undefined : "muted" },
+    { label: "Engine", value: telem ? (ignition ? "On" : "Off") : "Unknown", hue: "amber", icon: <FiPower />, tone: ignition ? "good" : "muted" },
+    { label: "Vehicle battery", value: voltage ?? "None", hue: "emerald", icon: <FiBattery />, tone: voltage ? undefined : "muted" },
+    ...(fuelText ? [{ label: "Fuel", value: fuelText, hue: "teal", icon: <FiDroplet /> }] : []),
+  ];
+  const tabLabel = (id: string) =>
+    id === "overview" ? "Overview" : id === "sensors" ? "Sensors" : id === "device" ? "Device" : `Alerts${alerts.length ? ` (${alerts.length > 99 ? "99+" : alerts.length})` : ""}`;
+  const kv = (rows: [string, string][]) =>
+    rows.map(([label, value]) => (
+      <div key={label} className="st-vdetails-kv"><small>{label}</small><b>{value}</b></div>
+    ));
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-[#061337]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
-      onMouseDown={onClose}
-    >
+    <div className="st-vdetails-backdrop" onMouseDown={onClose}>
       <section
         role="dialog"
         aria-modal="true"
         aria-label={`${shortName(device)} vehicle details`}
         onMouseDown={(event) => event.stopPropagation()}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg bg-white shadow-2xl sm:max-w-3xl sm:rounded-lg"
+        className="st-vdetails"
       >
-        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#dce6ee] bg-white px-5 py-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Image
-              width={44}
-              height={44}
-              unoptimized
-              src={cardObjectIcon(device)}
-              alt=""
-              className="h-11 w-11 flex-shrink-0 object-contain"
-            />
-            <div className="min-w-0">
-              <h2 className="truncate text-lg font-extrabold text-[#061337]">
-                {shortName(device)}
-              </h2>
-              <p
-                className="mt-0.5 text-xs font-medium"
-                style={{ color: STATUS_COLOR[statKey(telem)] }}
-              >
-                {statusText(telem)}
-              </p>
-            </div>
+        <header className="st-vdetails-head">
+          <Image width={36} height={36} unoptimized src={cardObjectIcon(device)} alt="" className="st-vdetails-pic" />
+          <div className="st-vdetails-titles">
+            <h2>{shortName(device)}</h2>
+            <p style={{ color: STATUS_COLOR[key] }}>
+              <i style={{ background: STATUS_COLOR[key] }} />
+              {online ? "Online" : "Offline"} · {statusText(telem)}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-md text-[#536987] hover:bg-[#eef4f8]"
-            aria-label="Close vehicle details"
-          >
-            <FiX size={21} />
+          <button type="button" onClick={onClose} className="st-icon-button" aria-label="Close vehicle details">
+            <FiX size={18} />
           </button>
         </header>
-
-        <div className="space-y-6 p-5 sm:p-6">
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[#dce6ee] bg-[#dce6ee] sm:grid-cols-4">
-            <DetailMetric
-              icon={<FiActivity />}
-              label="Speed"
-              value={
-                isRecentlyReporting(telem)
-                  ? `${Math.round(Number(telem?.speedKph ?? 0))} km/h`
-                  : "--"
-              }
-            />
-            <DetailMetric
-              icon={<FiNavigation />}
-              label="Kilometres covered"
-              value={todayDistance(telem, device) ?? "No trip distance"}
-            />
-            <DetailMetric
-              icon={<FiBattery />}
-              label="Vehicle battery"
-              value={batteryVoltage(telem, device)}
-            />
-            <DetailMetric
-              icon={<FiInfo />}
-              label="Ignition"
-              value={ignitionText(telem)}
-            />
-          </div>
-
-          {onControl && <section>
-            <h3 className="text-xs font-extrabold uppercase text-[#536987]">
-              Remote vehicle control
-            </h3>
-            <p className="mt-2 text-xs leading-5 text-[#536987]">
-              Immobilisation is only sent while the asset is online and
-              stationary. Always confirm the vehicle is safely parked.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onControl(device, "immobilise")}
-                disabled={isMoving(telem)}
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-[#f24464] px-4 text-xs font-bold text-white transition hover:bg-[#d93653] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <FiLock /> Immobilise asset
-              </button>
-              <button
-                type="button"
-                onClick={() => onControl(device, "mobilise")}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-[#b9ccd8] bg-white px-4 text-xs font-bold text-[#0d5c58] transition hover:bg-[#eef7f6]"
-              >
-                <FiUnlock /> Restore engine
-              </button>
-            </div>
-          </section>}
-
-          <section>
-            <h3 className="text-xs font-extrabold uppercase text-[#536987]">
-              Live position
-            </h3>
-            <div className="mt-3 flex items-start gap-3 border-b border-[#e7edf2] pb-4">
-              <FiMapPin
-                className="mt-0.5 flex-shrink-0 text-[#33a46f]"
-                size={19}
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold leading-5 text-[#061337]">
-                  {address}
-                </p>
-                <p className="mt-1 text-xs text-[#536987]">
-                  {coords(telem)} · Last report{" "}
-                  {timeAgo(telem?.receivedAt ?? telem?.eventTime)}
-                </p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4 pt-4 text-xs sm:grid-cols-4">
-              <DetailLine label="Motion" value={motionText(telem)} />
-              <DetailLine
-                label="Satellites"
-                value={fieldText(telem?.satellites, "Not reported")}
-              />
-              <DetailLine
-                label="GPS accuracy"
-                value={
-                  telem?.accuracyM != null
-                    ? `${telem.accuracyM} m`
-                    : "Not reported"
-                }
-              />
-              <DetailLine
-                label="GSM signal"
-                value={fieldText(telem?.gsmSignal, "Not reported")}
-              />
-            </div>
-          </section>
-
-          {fuel && (fuelPercent != null || fuelLitres != null) && (
-            <section>
-              <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase text-[#536987]">
-                <FiDroplet /> Fuel
-              </h3>
-              <div className="mt-3 grid grid-cols-2 gap-4 border-b border-[#e7edf2] pb-4 sm:grid-cols-4">
-                <DetailLine
-                  label="Fuel level"
-                  value={
-                    fuelPercent == null
-                      ? "Not reported"
-                      : `${fuelPercent.toFixed(1)}%`
-                  }
-                />
-                <DetailLine
-                  label="Volume"
-                  value={
-                    fuelLitres == null
-                      ? "Not reported"
-                      : `${fuelLitres.toFixed(1)} L`
-                  }
-                />
-                <DetailLine
-                  label="Temperature"
-                  value={
-                    fuel.temperatureC == null
-                      ? "Not reported"
-                      : `${Number(fuel.temperatureC).toFixed(1)} °C`
-                  }
-                />
-                <DetailLine
-                  label="Sensor report"
-                  value={timeAgo(fuel.receivedAt)}
-                />
-              </div>
-            </section>
-          )}
-
-          <section className="grid gap-6 sm:grid-cols-2">
-            <div>
-              <h3 className="text-xs font-extrabold uppercase text-[#536987]">
-                Driver scorecard
-              </h3>
-              <div className="mt-3 flex items-center justify-between border-b border-[#e7edf2] pb-4">
-                <div>
-                  <p className="text-sm font-bold text-[#061337]">
-                    {fieldText(
-                      driver?.displayName,
-                      driver?.name,
-                      device.driverName,
-                      "Not assigned",
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs text-[#536987]">
-                    {fieldText(
-                      driver?.phoneNumber,
-                      driver?.mobileNumber,
-                      device.driverPhone,
-                      "No mobile number",
-                    )}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <div className="text-2xl font-extrabold text-[#33a46f]">
-                    {driverScore == null ? "--" : Math.round(driverScore)}
+        <div className="st-vdetails-tabs" role="tablist" aria-label="Vehicle details">
+          {(["overview", "sensors", "device", "alerts"] as const).map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {tabLabel(id)}
+            </button>
+          ))}
+        </div>
+        <div className="st-vdetails-body" role="tabpanel">
+          {tab === "overview" && (
+            <>
+              <div className="st-vdetails-tiles">
+                {tiles.map((item) => (
+                  <div key={item.label} className="st-vdetails-tile" data-hue={item.hue}>
+                    <span className="st-vdetails-ico" aria-hidden="true">{item.icon}</span>
+                    <span>
+                      <small>{item.label}</small>
+                      <b className={item.tone ? `is-${item.tone}` : undefined}>{item.value}</b>
+                    </span>
                   </div>
-                  <div className="text-[10px] font-bold uppercase text-[#536987]">
-                    Safety score
-                  </div>
-                </div>
+                ))}
               </div>
-            </div>
-            <div>
-              <h3 className="text-xs font-extrabold uppercase text-[#536987]">
-                Vehicle & device
-              </h3>
-              <div className="mt-3 grid grid-cols-2 gap-4 border-b border-[#e7edf2] pb-4">
-                <DetailLine
-                  label="Registration"
-                  value={fieldText(
-                    device.vehiclePlate,
-                    device.plateNumber,
-                    "Not set",
+              <div className="st-vdetails-box" data-hue="cyan">
+                <div className="st-vdetails-boxhead"><FiMapPin aria-hidden="true" />Location</div>
+                {address && address !== coords(telem) && <p className="st-vdetails-place">{address}</p>}
+                <div className="st-vdetails-cols">
+                  <span><small>Latitude</small><b>{hasFix ? lat.toFixed(6) : "None"}</b></span>
+                  <span><small>Longitude</small><b>{hasFix ? lng.toFixed(6) : "None"}</b></span>
+                  <span><small>Updated</small><b>{timeAgo(seen)}</b></span>
+                </div>
+                {hasFix && (
+                  <a className="st-vdetails-link" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noopener noreferrer">
+                    Open {shortName(device)} location ↗
+                  </a>
+                )}
+              </div>
+              <div className="st-vdetails-box st-vdetails-driver" data-hue="violet">
+                <FiUser aria-hidden="true" />
+                <span>
+                  {driver ? (
+                    <>
+                      <b>{String(driver.displayName ?? driver.name ?? "Driver")}</b>
+                      <small>{[driver.phone ?? driver.mobile, driverScore != null ? `Safety score ${Math.round(driverScore)}` : null].filter(Boolean).join(" · ") || "Driver"}</small>
+                    </>
+                  ) : (
+                    <>
+                      <b>No linked driver</b>
+                      <small>Assign a driver to see driver details and scores.</small>
+                    </>
                   )}
-                />
-                <DetailLine label="IMEI" value={fieldText(device.imei)} />
-                <DetailLine
-                  label="Type"
-                  value={fieldText(device.vehicleType, device.deviceType)}
-                />
-                <DetailLine
-                  label="Trip"
-                  value={fieldText(device.tripName, "Not assigned")}
-                />
+                </span>
               </div>
-            </div>
-          </section>
-
-          <section>
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase text-[#536987]">
-                <FiAlertTriangle /> Recent GPS alerts
-              </h3>
-              <span className="text-xs font-bold text-[#f24464]">
-                {alerts.length} total
-              </span>
-            </div>
-            <div className="mt-3 divide-y divide-[#e7edf2] border-y border-[#e7edf2]">
-              {loading ? (
-                <p className="py-4 text-xs text-[#536987]">
-                  Loading vehicle details...
-                </p>
-              ) : latestAlerts.length === 0 ? (
-                <p className="py-4 text-xs text-[#536987]">
-                  No alerts recorded for this vehicle.
-                </p>
-              ) : (
-                latestAlerts.map((alert, index) => (
-                  <div
-                    key={alert.id ?? `${alert.alertTime}-${index}`}
-                    className="flex items-start justify-between gap-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#061337]">
-                        {fieldText(alert.alertType, "GPS alert")}
-                      </p>
-                      <p className="mt-1 truncate text-[11px] text-[#536987]">
-                        {fieldText(
-                          alert.message,
-                          alert.address,
-                          "Vehicle alert",
-                        )}
-                      </p>
-                    </div>
-                    <time className="flex-shrink-0 text-[10px] text-[#536987]">
-                      {formatDateTime(alert.alertTime ?? alert.receivedAt)}
-                    </time>
+              {onControl && (
+                <div className="st-vdetails-box st-vdetails-control">
+                  <div className="st-vdetails-boxhead"><FiLock aria-hidden="true" />Remote control</div>
+                  <p>Engine commands are only sent while the vehicle is online and stationary. Always confirm it is safely parked.</p>
+                  <div className="st-vdetails-actions">
+                    <button type="button" className="st-button st-danger" disabled={!online} onClick={() => onControl(device, "immobilise")}>Immobilise</button>
+                    <button type="button" className="st-button" disabled={!online} onClick={() => onControl(device, "mobilise")}>Restore engine</button>
                   </div>
-                ))
+                </div>
               )}
+            </>
+          )}
+          {tab === "sensors" && (
+            <>
+              <div className="st-vdetails-pair">
+                <div className={`st-vdetails-status ${hasFix && satellites !== 0 ? "is-good" : "is-warn"}`}>
+                  <FiCrosshair aria-hidden="true" />
+                  <span><small>GPS</small><b><i />{hasFix ? (satellites != null ? `${satellites} satellites` : "Fix") : "No fix"}</b></span>
+                </div>
+                <div className={`st-vdetails-status ${online ? "is-good" : "is-bad"}`}>
+                  <FiWifi aria-hidden="true" />
+                  <span><small>Network</small><b><i />{online ? "Online" : "Offline"}</b></span>
+                </div>
+              </div>
+              <div className="st-vdetails-box">
+                {kv([
+                  ["Ignition", telem ? (ignition ? "On" : "Off") : "Unknown"],
+                  ["Vehicle battery", voltage ?? "None"],
+                  ["GSM signal", telem?.gsmSignal != null ? String(telem.gsmSignal) : "Not reported"],
+                  ["GPS accuracy", telem?.accuracyM != null ? `${Math.round(Number(telem.accuracyM))} m` : "Not reported"],
+                  ["Heading", telem?.headingDeg != null ? `${Math.round(Number(telem.headingDeg))}°` : "Not reported"],
+                  ["Altitude", telem?.altitudeM != null ? `${Math.round(Number(telem.altitudeM))} m` : "Not reported"],
+                  ["Odometer", odometerText ?? "None"],
+                  ...(fuelText ? [["Fuel", fuelText] as [string, string]] : []),
+                ])}
+              </div>
+              <div className="st-vdetails-box" data-hue="indigo">
+                <div className="st-vdetails-boxhead"><FiClock aria-hidden="true" />Report timestamps</div>
+                <div className="st-vdetails-cols is-2">
+                  <span><small>GPS fix</small><b>{telem?.eventTime ? new Date(telem.eventTime).toLocaleString() : "None"}</b></span>
+                  <span><small>Server received</small><b>{telem?.receivedAt ? new Date(telem.receivedAt).toLocaleString() : "None"}</b></span>
+                </div>
+              </div>
+            </>
+          )}
+          {tab === "device" && (
+            <div className="st-vdetails-box">
+              {kv([
+                ["Registration", String(device.vehiclePlate ?? device.plateNumber ?? "") || "None"],
+                ["Name", String(device.name ?? "") || "None"],
+                ["IMEI", String(device.imei ?? "") || "None"],
+                ["Device type", String(device.deviceType ?? "") || "None"],
+                ["Model", String(device.model ?? "") || "None"],
+                ["SIM card", sim || "None"],
+                ["Carrier", String(device.mobileCarrier ?? "") || "None"],
+                ["Account", String(device.organisationName ?? "") || "None"],
+              ])}
+              <Link className="st-vdetails-link" href={`/app/devices/${encodeURIComponent(String(device.id))}`}>Open device page ↗</Link>
             </div>
-          </section>
+          )}
+          {tab === "alerts" &&
+            (loading ? (
+              <p className="st-vdetails-muted">Loading alerts…</p>
+            ) : latestAlerts.length ? (
+              <ul className="st-vdetails-alerts">
+                {latestAlerts.map((alert, index) => (
+                  <li key={String(alert.id ?? index)}>
+                    <FiAlertTriangle aria-hidden="true" />
+                    <span>
+                      <b>{String(alert.alertType ?? alert.type ?? "Alert").replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</b>
+                      <small>{String(alert.message ?? alert.description ?? "")}</small>
+                    </span>
+                    <time>{new Date(alert.alertTime ?? alert.receivedAt ?? 0).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>
+                  </li>
+                ))}
+                <li className="st-vdetails-more"><Link href="/app/alerts">See all alerts ↗</Link></li>
+              </ul>
+            ) : (
+              <p className="st-vdetails-muted">No alerts for this vehicle.</p>
+            ))}
         </div>
       </section>
     </div>
   );
 }
 
-function DetailMetric({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="bg-white p-4">
-      <div className="flex items-center gap-2 text-[#33a46f]">
-        {icon}
-        <span className="text-[10px] font-bold uppercase text-[#536987]">
-          {label}
-        </span>
-      </div>
-      <div className="mt-2 text-sm font-extrabold text-[#061337]">{value}</div>
-    </div>
-  );
-}
 
-function DetailLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase text-[#8a9aae]">
-        {label}
-      </div>
-      <div
-        className="mt-1 truncate text-xs font-semibold text-[#061337]"
-        title={value}
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
+
 
 function VehicleStatusSummary({
   counts,
