@@ -84,8 +84,9 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
         !nextPath.startsWith("//") &&
         !/[\\\r\n]/.test(nextPath)
           ? nextPath
-          : "/app/dashboard";
-      window.location.replace(safePath || "/app/dashboard");
+          : "/app/devices";
+      // Signing in lands on the live map unless the visitor was sent here from a specific page.
+      window.location.replace(safePath || "/app/devices");
     } catch {
       setError("Unable to connect. Check your connection and try again.");
     } finally {
@@ -232,7 +233,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
                 </>
               ) : (
                 <>
-                  Access your fleet dashboard
+                  Sign in
                   <LuArrowRight aria-hidden="true" />
                 </>
               )}
