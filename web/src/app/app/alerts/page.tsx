@@ -372,7 +372,7 @@ export default function AlertsPage() {
     try {
       const [alertRes, deviceRes, settingsRes] = await Promise.all([
         fetch("/api/telemetry?type=alerts&unacknowledgedOnly=false"),
-        fetch("/api/devices"),
+        fetch("/api/devices?size=2000"),
         fetch("/api/telemetry/alert-settings"),
       ]);
 

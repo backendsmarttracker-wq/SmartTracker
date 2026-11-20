@@ -94,7 +94,7 @@ export default function VehicleDirectoryPage() {
     async function loadDevices() {
       setLoading(true);
       try {
-        const res = await fetch("/api/devices");
+        const res = await fetch("/api/devices?size=2000");
         if (res.ok) {
           const data = await res.json();
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

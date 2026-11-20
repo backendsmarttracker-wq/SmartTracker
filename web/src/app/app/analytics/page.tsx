@@ -269,7 +269,7 @@ export default function AnalyticsPage() {
     setError(null);
     try {
       const [deviceRes, alertRes, geofenceRes, historyRes, insightRes, liveRes] = await Promise.all([
-        fetch("/api/devices", { cache: "no-store" }),
+        fetch("/api/devices?size=2000", { cache: "no-store" }),
         fetch("/api/telemetry?type=alerts&unacknowledgedOnly=false", { cache: "no-store" }),
         fetch("/api/geofences", { cache: "no-store" }),
         fetch("/api/live-tracking?tab=history&limit=80", { cache: "no-store" }),

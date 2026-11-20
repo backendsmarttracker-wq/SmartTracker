@@ -26,7 +26,7 @@ export default function RoutesPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const [routesRes, devicesRes] = await Promise.all([fetch("/api/routes", { cache: "no-store" }), fetch("/api/devices", { cache: "no-store" })]);
+    const [routesRes, devicesRes] = await Promise.all([fetch("/api/routes", { cache: "no-store" }), fetch("/api/devices?size=2000", { cache: "no-store" })]);
     if (routesRes.ok) setRoutes(await routesRes.json());
     if (devicesRes.ok) setDevices(listFrom<Device>(await devicesRes.json()));
   }, []);
