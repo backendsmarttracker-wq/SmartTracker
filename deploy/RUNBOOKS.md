@@ -79,15 +79,18 @@ admin source CIDRs, the domain, a fresh secret set, an S3-compatible bucket and 
 From a clean checkout, `cd /var/www/smarttracker && sudo bash deploy/update.sh` fetches
 `main`, permits only a fast-forward, and executes the updated release script for that exact SHA.
 Local changes and concurrent deployments are refused. Private registry read access, the root-owned
-environment file, database bootstrap, domains/TLS, and a configured `BACKUP_REMOTE` with rclone
-credentials must be ready before the first release. This command does not bootstrap those services.
+environment file, database bootstrap, domains/TLS, and backup configuration must be ready before
+the first release. Offsite mode requires `BACKUP_REMOTE` and rclone credentials. When the owner
+explicitly chooses temporary local-only backups, set `DEPLOY_BACKUP_MODE=local`; backup catalogue
+and checksum checks still gate migrations, but uploads are skipped and VPS loss would lose the backups.
+Switch back to `offsite` once remote storage is available. This command does not bootstrap those services.
 
 1. Confirm the CI run for the commit passed every job and published both images.
 2. `cd /var/www/smarttracker && sudo git fetch --prune && sudo git checkout --detach <sha>` (deploy scripts and
    configuration come from the same revision as the images).
 3. `sudo deploy/deploy.sh <sha>`. The script: checks the env file and disk, pulls images, starts the data
    services, applies the D5 guard, takes unique pre-release database/role backups, verifies archive catalogues
-   and local checksums, uploads and downloads/verifies the offsite copies, runs the one-shot `migrate` job, applies `02-application-grants.sql` as the
+   and local checksums, uploads and downloads/verifies the offsite copies in offsite mode, runs the one-shot `migrate` job, applies `02-application-grants.sql` as the
    migration owner, refreshes services, waits for health and HTTPS smoke checks, and records the tag in
    `/var/lib/smarttracker/release.state`.
    Release backups remain in `/var/backups/smarttracker/releases/` and `BACKUP_REMOTE/releases/`;

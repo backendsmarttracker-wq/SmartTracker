@@ -38,6 +38,8 @@ env_value() {
     printf '%s' "${line#*=}"
 }
 
+backup_mode() { local mode; mode=$(env_value DEPLOY_BACKUP_MODE); printf '%s' "${mode:-offsite}"; }
+
 compose() {
     local files=(-f "$DEPLOY_DIR/compose.yml")
     if [ "$(env_value METTAX_PORTS_ENABLED)" = "true" ]; then files+=(-f "$DEPLOY_DIR/compose.mettax.yml"); fi
@@ -68,7 +70,6 @@ preflight() {
     command -v curl >/dev/null || die "curl is missing"
     command -v flock >/dev/null || die "flock is missing"
     command -v git >/dev/null || die "git is missing"
-    command -v rclone >/dev/null || die "rclone is required for verified offsite pre-release backups"
     [[ "$MIN_FREE_GB" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_MIN_FREE_GB must be a positive integer"
     [[ "$HEALTH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_HEALTH_TIMEOUT must be a positive integer"
     [[ "$GUARD_ROWS" =~ ^[0-9]+$ ]] || die "MIGRATION_GUARD_ROWS must be a nonnegative integer"
@@ -80,10 +81,17 @@ preflight() {
     local name missing=()
     for name in GHCR_REPOSITORY APP_DOMAIN API_DOMAIN DEVICE_HOSTNAME POSTGRES_BOOTSTRAP_PASSWORD \
                 TRACKPRO_DB_MIGRATION_PASSWORD TRACKPRO_DB_PASSWORD TRACCAR_DB_PASSWORD REDIS_PASSWORD \
-                TRACKPRO_JWT_SECRET TRACKPRO_DEVICE_SECRET_KEY TRACKPRO_ALLOWED_ORIGINS WEB_ALLOWED_ORIGINS BACKUP_REMOTE; do
+                TRACKPRO_JWT_SECRET TRACKPRO_DEVICE_SECRET_KEY TRACKPRO_ALLOWED_ORIGINS WEB_ALLOWED_ORIGINS; do
         [ -n "$(env_value "$name")" ] || missing+=("$name")
     done
     [ ${#missing[@]} -eq 0 ] || die "missing values in $ENV_FILE: ${missing[*]}"
+    case "$(backup_mode)" in
+        offsite)
+            command -v rclone >/dev/null || die "rclone is required for offsite pre-release backups"
+            [ -n "$(env_value BACKUP_REMOTE)" ] || die "BACKUP_REMOTE is required in offsite backup mode" ;;
+        local) log "local backup mode configured: VPS loss would also lose these backups" ;;
+        *) die "DEPLOY_BACKUP_MODE must be offsite or local" ;;
+    esac
     case ",$(env_value TRACKPRO_ALLOWED_ORIGINS)," in
         *",https://$(env_value APP_DOMAIN),"*) ;;
         *) die "TRACKPRO_ALLOWED_ORIGINS must include https://$(env_value APP_DOMAIN) (same-origin WebSocket)";;
@@ -99,10 +107,14 @@ preflight() {
 # A release-specific backup is never overwritten by the next deployment. Reading the
 # archive catalogue checks its structure; scheduled restore drills remain necessary.
 backup_before_migrations() {
-    local out db exists remote
+    local out db exists remote mode
+    mode=$(backup_mode)
+    case "$mode" in offsite|local) ;; *) die "invalid pre-release backup mode";; esac
     remote=$(env_value BACKUP_REMOTE)
-    [ -n "$remote" ] || die "BACKUP_REMOTE is required for a verified offsite pre-release backup"
-    command -v rclone >/dev/null || die "rclone is required for pre-release backups"
+    if [ "$mode" = offsite ]; then
+        [ -n "$remote" ] || die "BACKUP_REMOTE is required for a verified offsite pre-release backup"
+        command -v rclone >/dev/null || die "rclone is required for pre-release backups"
+    fi
     install -d -m 0700 "$BACKUP_ROOT" || die "cannot create release backup directory"
     out=$(mktemp -d "$BACKUP_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-${IMAGE_TAG:0:12}.XXXXXX") || die "cannot create unique backup directory"
     for db in smarttracker smarttracker_traccar; do
@@ -122,6 +134,10 @@ backup_before_migrations() {
         || die "database role backup failed"
     (cd "$out" && sha256sum ./*.dump globals.sql > SHA256SUMS && sha256sum --check --quiet SHA256SUMS) \
         || die "backup checksum verification failed"
+    if [ "$mode" = local ]; then
+        log "pre-release backup verified locally: $out (offsite copy not configured)"
+        return 0
+    fi
     remote="${remote%/}/releases/$(basename "$out")"
     rclone copy "$out" "$remote" --retries 3 || die "offsite pre-release upload failed"
     rclone check "$out" "$remote" --one-way --download --retries 3 \

@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 DEPLOY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 if [ $# -eq 0 ]; then
-    for test in compose_failure backup_failure corrupt_archive offsite_failure rollback success wrong_revision dirty_checkout; do
+    for test in compose_failure backup_failure corrupt_archive offsite_failure local_backup rollback success wrong_revision dirty_checkout; do
         bash "$0" "$test"
         echo "PASS: $test"
     done
@@ -29,7 +29,7 @@ wait_healthy() { event "healthy $1"; }
 run_migrations() { event migrate; }
 smoke_checks() { :; }
 compose() { event "compose $*"; }
-env_value() { echo 'offsite:test-backups'; }
+env_value() { case "$1" in BACKUP_REMOTE) echo 'offsite:test-backups';; DEPLOY_BACKUP_MODE) echo offsite;; esac; }
 export BACKUP_ROOT="$TEST_DIR/backups"
 export IMAGE_TAG=$TAG
 psql_admin() { echo 1; }
@@ -47,7 +47,7 @@ case "$1" in
         assert_absent '^migrate$'
         assert_absent '^state '
         ;;
-    corrupt_archive|offsite_failure)
+    corrupt_archive|offsite_failure|local_backup)
         compose() {
             case "$*" in
                 *pg_dumpall*) echo 'mock roles' ;;
@@ -56,7 +56,16 @@ case "$1" in
             esac
         }
         TEST_CASE=$1
+        if [[ "$1" = local_backup ]]; then
+            env_value() { if [[ "$1" = DEPLOY_BACKUP_MODE ]]; then echo local; fi; }
+        fi
         rclone() { event "rclone $1"; [[ "$TEST_CASE" != offsite_failure || "$1" != check ]]; }
+        if [[ "$1" = local_backup ]]; then
+            backup_before_migrations
+            assert_absent '^rclone '
+            find "$BACKUP_ROOT" -name SHA256SUMS | grep -q .
+            exit 0
+        fi
         if (backup_before_migrations); then echo 'Backup failure was accepted' >&2; exit 1; fi
         grep -q '^restore$' "$EVENTS"
         if [[ "$1" = corrupt_archive ]]; then assert_absent '^rclone '; else grep -q '^rclone check$' "$EVENTS"; fi

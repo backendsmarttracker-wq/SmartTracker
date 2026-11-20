@@ -4,7 +4,8 @@ COPY pom.xml .
 COPY src ./src
 RUN mvn -q -DskipTests package
 
-FROM eclipse-temurin:17-jre
+# Select the maintained distro explicitly so a moving default cannot change the runtime OS.
+FROM eclipse-temurin:17-jre-noble
 WORKDIR /app
 # Unprivileged runtime identity; uploads is the only writable application path (a volume in production).
 RUN groupadd --system --gid 10001 smarttracker \

@@ -20,7 +20,9 @@ cd "$REPO_DIR"
 [[ -z $(git status --porcelain) ]] || { echo 'Checkout has local changes; resolve them before updating' >&2; exit 1; }
 [[ $(git remote get-url origin) = git@github.com:backendsmarttracker-wq/SmartTracker.git ]] || { echo 'Unexpected repository origin' >&2; exit 1; }
 git fetch origin main
-git merge --ff-only origin/main
+# Bind-mounted source configuration must remain readable by unprivileged containers.
+# The private umask is restored when this subshell exits; secrets are outside the checkout.
+(umask 022; git merge --ff-only origin/main)
 [[ $(git rev-parse HEAD) = $(git rev-parse origin/main) ]] || { echo 'Local commits differ from origin/main; refusing unpublished release' >&2; exit 1; }
 # Exec reads the new release script from the beginning after any Git update.
 # The release script reuses the inherited lock rather than opening it again.
