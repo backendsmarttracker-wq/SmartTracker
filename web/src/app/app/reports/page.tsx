@@ -1,148 +1,105 @@
-import Image from "next/image";
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import type { IconType } from "react-icons";
+import {
+  FiActivity,
+  FiAlertTriangle,
+  FiChevronRight,
+  FiSearch,
+  FiBarChart2,
+  FiBell,
+  FiCalendar,
+  FiClock,
+  FiMapPin,
+  FiNavigation,
+  FiPower,
+  FiThermometer,
+  FiTool,
+} from "react-icons/fi";
 import PageHeader from "@/components/signature/PageHeader";
 import { pageById } from "@/components/signature/navigation";
-import Link from "next/link";
-import { FiActivity, FiBell, FiTool } from "react-icons/fi";
+import styles from "./reports.module.css";
 
-const reports = [
-  {
-    title: "Ignition Report",
-    icon: "ignition",
-    desc: "Ignition state and recorded operating activity.",
-    href: "/app/history",
-    action: "View history",
-  },
-  {
-    title: "AC Report",
-    icon: "ac",
-    desc: "Review available air conditioning and sensor events.",
-    href: "/app/alerts",
-    action: "View sensor events",
-  },
-  {
-    title: "Trip Report",
-    icon: "trip",
-    desc: "Trips, distance, duration and average speed.",
-    href: "/app/history",
-    action: "View trips",
-  },
-  {
-    title: "Stoppage Report",
-    icon: "stoppage",
-    desc: "Parking events, idle time and stop locations.",
-    href: "/app/history",
-    action: "View history",
-  },
-  {
-    title: "Summary Report",
-    icon: "summary",
-    desc: "Fleet activity, distance and vehicle performance.",
-    href: "/app/analytics",
-    action: "View analytics",
-  },
-  {
-    title: "Daily Report",
-    icon: "daily",
-    desc: "Review tracking activity for a selected day.",
-    href: "/app/history",
-    action: "View history",
-  },
-  {
-    title: "Over Speed Report",
-    icon: "overspeed",
-    desc: "Recorded speeding alerts and vehicle events.",
-    href: "/app/alerts",
-    action: "View alerts",
-  },
-  {
-    title: "Geofence Report",
-    icon: "geofence",
-    desc: "Geofence zones, visits and boundary activity.",
-    href: "/app/geofences",
-    action: "View geofences",
-  },
-];
+type Report = { title: string; desc: string; href: string; action: string; icon: IconType; tone: string };
 
-const additionalReports = [
+/** Reports grouped by the question they answer; every card opens the screen that holds that data. */
+const groups: { title: string; intro: string; reports: Report[] }[] = [
   {
-    title: "Events",
-    desc: "Speeding, SOS and custom sensor events.",
-    href: "/app/alerts",
-    icon: FiBell,
+    title: "Activity",
+    intro: "Where vehicles went and how they were used.",
+    reports: [
+      { title: "Trip report", desc: "Trips with distance, duration and average speed.", href: "/app/history", action: "Open trips", icon: FiNavigation, tone: "blue" },
+      { title: "Stoppage report", desc: "Parking events, idle time and stop locations.", href: "/app/history", action: "Open stops", icon: FiClock, tone: "amber" },
+      { title: "Ignition report", desc: "Engine on and off times and operating hours.", href: "/app/history", action: "Open ignition history", icon: FiPower, tone: "green" },
+      { title: "Daily report", desc: "Everything a vehicle did on a chosen day.", href: "/app/history", action: "Choose a day", icon: FiCalendar, tone: "violet" },
+    ],
   },
   {
-    title: "Maintenance",
-    desc: "Service schedules and upcoming maintenance.",
-    href: "/app/maintenance",
-    icon: FiTool,
+    title: "Fleet performance",
+    intro: "Totals and trends across the fleet.",
+    reports: [
+      { title: "Summary report", desc: "Fleet activity, distance and vehicle performance.", href: "/app/analytics", action: "Open summary", icon: FiBarChart2, tone: "blue" },
+      { title: "Eco-driving", desc: "Driver behaviour scores and violations.", href: "/app/drivers/performance", action: "Open driver scores", icon: FiActivity, tone: "green" },
+    ],
   },
   {
-    title: "Eco-driving",
-    desc: "Driver behavior scoring and violations.",
-    href: "/app/drivers/performance",
-    icon: FiActivity,
+    title: "Safety and alerts",
+    intro: "Events that need attention.",
+    reports: [
+      { title: "Over-speed report", desc: "Speeding alerts by vehicle, time and place.", href: "/app/alerts", action: "Open speeding alerts", icon: FiAlertTriangle, tone: "red" },
+      { title: "Events", desc: "Speeding, SOS and custom sensor events.", href: "/app/alerts", action: "Open events", icon: FiBell, tone: "amber" },
+      { title: "Sensor report", desc: "Air conditioning and other sensor events.", href: "/app/alerts", action: "Open sensor events", icon: FiThermometer, tone: "violet" },
+    ],
+  },
+  {
+    title: "Places and upkeep",
+    intro: "Zones, visits and maintenance.",
+    reports: [
+      { title: "Geofence report", desc: "Zones, visits and boundary activity.", href: "/app/geofences", action: "Open geofences", icon: FiMapPin, tone: "green" },
+      { title: "Maintenance", desc: "Service schedules and upcoming work.", href: "/app/maintenance", action: "Open maintenance", icon: FiTool, tone: "blue" },
+    ],
   },
 ];
 
 export default function ReportsPage() {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const shown = groups
+    .map((group) => ({ ...group, reports: group.reports.filter((report) => !query || `${report.title} ${report.desc}`.toLowerCase().includes(query)) }))
+    .filter((group) => group.reports.length);
+  const total = groups.reduce((sum, group) => sum + group.reports.length, 0);
   return (
-    <div className="grid gap-6">
+    <div className={styles.page}>
       <PageHeader page={pageById("report-library")!} tenant={false} />
-
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {reports.map((report) => (
-          <Link
-            key={report.icon}
-            href={report.href}
-            className="group flex flex-col items-center rounded-2xl border border-divider bg-white px-3 py-6 text-center transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:px-5"
-          >
-            <Image
-              src={`/report-icons/${report.icon}.png`}
-              width={82}
-              height={82}
-              alt=""
-              unoptimized
-              className="h-[72px] w-[72px] object-contain"
-            />
-            <h2 className="mt-4 text-sm font-semibold text-[#262626] sm:text-base">
-              {report.title}
-            </h2>
-            <p className="mt-2 flex-1 text-xs leading-5 text-[#5C6B70] sm:text-sm">
-              {report.desc}
-            </p>
-            <span className="mt-4 text-xs font-semibold text-[#0D4A47] underline-offset-4 group-hover:underline sm:text-sm">
-              {report.action}
-              <span className="sr-only"> for {report.title}</span>
-            </span>
-          </Link>
+      <div className={styles.column}>
+        <label className={styles.search}>
+          <FiSearch size={16} aria-hidden="true" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total} reports`} aria-label="Search reports" />
+        </label>
+        {!shown.length && <p className={styles.empty}>No reports match &ldquo;{search.trim()}&rdquo;.</p>}
+        {shown.map((group) => (
+          <section key={group.title} className={styles.group} aria-labelledby={`reports-${group.title}`}>
+            <header>
+              <h2 id={`reports-${group.title}`}>{group.title}</h2>
+              <p>{group.intro}</p>
+            </header>
+            <div className={styles.panel}>
+              {group.reports.map(({ title, desc, href, action, icon: Icon, tone }) => (
+                <Link key={title} href={href} className={styles.row} data-tone={tone} aria-label={`${title}: ${action}`}>
+                  <span className={styles.icon} aria-hidden="true"><Icon size={16} /></span>
+                  <span className={styles.text}>
+                    <strong>{title}</strong>
+                    <span>{desc}</span>
+                  </span>
+                  <span className={styles.action}>{action}</span>
+                  <FiChevronRight size={16} className={styles.chevron} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
-
-      <section aria-labelledby="more-reports-heading" className="grid gap-4">
-        <h2
-          id="more-reports-heading"
-          className="text-base font-semibold text-foreground"
-        >
-          More reports
-        </h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          {additionalReports.map(({ title, desc, href, icon: Icon }) => (
-            <Link
-              key={title}
-              href={href}
-              className="rounded-2xl border border-divider bg-surface p-6 transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-            >
-              <Icon
-                size={28}
-                className="mb-4 text-primary"
-                aria-hidden="true"
-              />
-              <h3 className="text-sm font-bold text-foreground">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-[#5C6B70]">{desc}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
