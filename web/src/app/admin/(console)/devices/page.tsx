@@ -110,9 +110,9 @@ function ObjectIconPicker({ value, onChange }: { value: string; onChange: (value
             onClick={() => onChange(option.key)}
             className="flex min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-xl border text-[10px] font-bold transition"
             style={{
-              borderColor: active ? "#F97316" : "rgba(255,255,255,0.1)",
-              background: active ? "rgba(249,115,22,0.14)" : "rgba(255,255,255,0.05)",
-              color: active ? "#fff" : "#7BBBB8",
+              borderColor: active ? "var(--st-blue)" : "var(--st-border)",
+              background: active ? "var(--st-blue-soft)" : "var(--st-surface)",
+              color: "var(--st-ink)",
             }}
             aria-pressed={active}
           >
@@ -310,7 +310,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
               {(["single", "bulk"] as FormMode[]).map(m => (
                 <button key={m} onClick={() => { setMode(m); setError(""); }}
                   className="h-8 px-5 rounded-lg text-xs font-semibold capitalize transition-colors"
-                  style={{ background: mode === m ? "#0D4A47" : "transparent", color: mode === m ? "#fff" : "#7BBBB8" }}>
+                  style={{ background: mode === m ? "var(--st-button)" : "transparent", color: mode === m ? "#fff" : "#7BBBB8" }}>
                   {m === "single" ? "Single Device" : "Bulk Import"}
                 </button>
               ))}
@@ -421,7 +421,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                         <button key={m} type="button"
                           onClick={() => setAssignMode(m)}
                           className="h-7 px-3 transition-colors"
-                          style={{ background: assignMode === m ? "#0D4A47" : "transparent", color: assignMode === m ? "#fff" : "#7BBBB8" }}>
+                          style={{ background: assignMode === m ? "var(--st-button)" : "transparent", color: assignMode === m ? "#fff" : "#7BBBB8" }}>
                           {m === "org" ? "Organisation" : "User"}
                         </button>
                       ))}
@@ -529,7 +529,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                         <button key={m} type="button"
                           onClick={() => setBulkAssignMode(m)}
                           className="h-7 px-3 transition-colors"
-                          style={{ background: bulkAssignMode === m ? "#0D4A47" : "transparent", color: bulkAssignMode === m ? "#fff" : "#7BBBB8" }}>
+                          style={{ background: bulkAssignMode === m ? "var(--st-button)" : "transparent", color: bulkAssignMode === m ? "#fff" : "#7BBBB8" }}>
                           {m === "org" ? "Organisation" : "User"}
                         </button>
                       ))}
