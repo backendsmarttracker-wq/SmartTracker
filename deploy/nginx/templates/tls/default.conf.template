@@ -45,6 +45,7 @@ server {
     limit_conn peraddr 200;
     include /etc/nginx/snippets/deny-sensitive.conf;
     include /etc/nginx/snippets/websocket.conf;
+    include /etc/nginx/snippets/updating.conf;
 
     # Web gateway sign-in/refresh routes.
     location ^~ /api/auth/ {
@@ -79,6 +80,7 @@ server {
     limit_conn peraddr 200;
     include /etc/nginx/snippets/deny-sensitive.conf;
     include /etc/nginx/snippets/websocket.conf;
+    include /etc/nginx/snippets/updating-api.conf;
 
     location ^~ /api/v1/auth/ {
         limit_req zone=auth burst=10 nodelay;

@@ -136,7 +136,7 @@ services:
 
   backend:
     <<: *hardening
-    image: ghcr.io/${GHCR_REPOSITORY:?set GHCR_REPOSITORY}/backend:${IMAGE_TAG:?set IMAGE_TAG}
+    image: ghcr.io/${GHCR_REPOSITORY:?set GHCR_REPOSITORY}/backend:${BACKEND_IMAGE_TAG:-${IMAGE_TAG:?set IMAGE_TAG}}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

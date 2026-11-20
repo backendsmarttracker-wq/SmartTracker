@@ -266,18 +266,20 @@ export default function WorkspaceShell({
     setSearchRows([]);
   }
   async function logout() {
-    const response = await fetch(
-      admin ? "/api/admin/logout" : "/api/auth/logout",
-      { method: "POST" },
-    ).catch(() => null);
-    if (!response?.ok) {
-      setError("Sign out failed. Please retry.");
+    // The logout route always clears the session cookies, even when the server cannot confirm the token
+    // revocation in time (503). Only a failed request (no response) leaves the session in place.
+    const response = await fetch(admin ? "/api/admin/logout" : "/api/auth/logout", {
+      method: "POST",
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    if (!response || (!response.ok && response.status !== 503)) {
+      setError("Sign out failed. Check your connection and retry.");
       return;
     }
     if (admin) useAdminAuthStore.getState().logout();
     clearScopedReads();
-    router.replace(admin ? "/admin/login" : "/login");
-    router.refresh();
+    // A full navigation drops every in-memory workspace state at once.
+    window.location.replace(admin ? "/admin/login" : "/login");
   }
   const showHub = Boolean(hub && closedHub !== hub.id),
     rail = collapsed,

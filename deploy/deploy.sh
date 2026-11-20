@@ -51,9 +51,19 @@ state_get() {
     if [ -f "$STATE_FILE" ]; then grep -E "^$1=" "$STATE_FILE" | tail -n 1 | cut -d= -f2- || true; fi
 }
 state_set() {
-    local current=$1 previous=$2 tmp
+    local current=$1 previous=$2 tmp fingerprint
+    fingerprint=$(state_get env_fingerprint)
     tmp=$(mktemp "$STATE_DIR/.release.XXXXXX")
     printf 'current=%s\nprevious=%s\nupdated=%s\n' "$current" "$previous" "$(date -u +%FT%TZ)" > "$tmp"
+    [ -z "$fingerprint" ] || printf 'env_fingerprint=%s\n' "$fingerprint" >> "$tmp"
+    mv "$tmp" "$STATE_FILE"
+}
+state_value() { state_get "$1"; }
+state_set_value() {  # state_set_value <key> <value>: replace one key, keep the rest
+    local tmp
+    tmp=$(mktemp "$STATE_DIR/.release.XXXXXX")
+    if [ -f "$STATE_FILE" ]; then grep -vE "^$1=" "$STATE_FILE" > "$tmp" || true; fi
+    printf '%s=%s\n' "$1" "$2" >> "$tmp"
     mv "$tmp" "$STATE_FILE"
 }
 
@@ -198,12 +208,82 @@ smoke_checks() {
     fi
 }
 
+running_tag() {  # running_tag <service>: image tag of the running container, or nothing
+    local id
+    id=$(compose ps -q "$1" 2>/dev/null | head -n 1)
+    [ -n "$id" ] || return 0
+    docker inspect -f '{{.Config.Image}}' "$id" 2>/dev/null | sed 's/.*://'
+}
+
+env_fingerprint() { sha256sum "$ENV_FILE" | cut -c1-64; }
+
+# The backend owns the tracker ports, so it cannot run twice: restarting it is a short API gap. Skip it
+# when nothing it runs on changed: backend code, the compose file and the server env are all the same.
+backend_needs_restart() {
+    local running=$1 tag=$2
+    [ "${FORCE_RESTART:-0}" = 1 ] && return 0
+    [ -n "$running" ] || return 0
+    [ "$running" = "$tag" ] && return 1
+    git -C "$REPO_DIR" cat-file -e "$running^{commit}" 2>/dev/null || return 0
+    git -C "$REPO_DIR" diff --quiet "$running" "$tag" -- backend deploy/compose.yml deploy/compose.mettax.yml || return 0
+    [ "$(state_value env_fingerprint)" = "$(env_fingerprint)" ] || return 0
+    return 1
+}
+
+# The web app is stateless: start the new container beside the old one, wait for it to be healthy, let
+# nginx see both, then retire the old one. Users never hit a gap.
+swap_web() {
+    local old new deadline status image
+    image="ghcr.io/$(env_value GHCR_REPOSITORY)/web:$IMAGE_TAG"
+    old=$(compose ps -q web 2>/dev/null | head -n 1)
+    if [ -z "$old" ]; then compose up -d --no-deps web || return 1; wait_healthy web; return; fi
+    if [ "$(docker inspect -f '{{.Config.Image}}' "$old" 2>/dev/null)" = "$image" ]; then return 0; fi
+    log "starting new web container beside the running one"
+    compose up -d --no-deps --no-recreate --scale web=2 web || return 1
+    new=$(compose ps -q web | grep -v "^$old" | head -n 1)
+    [ -n "$new" ] || { log "new web container did not start"; return 1; }
+    deadline=$((SECONDS + HEALTH_TIMEOUT))
+    while [ $SECONDS -lt $deadline ]; do
+        status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$new" 2>/dev/null || echo unknown)
+        [ "$status" = healthy ] && break
+        case "$status" in unhealthy|exited|dead) log "new web container is $status"; docker rm -f "$new" >/dev/null 2>&1; return 1;; esac
+        sleep 3
+    done
+    [ "$status" = healthy ] || { log "new web container not healthy in time"; docker rm -f "$new" >/dev/null 2>&1; return 1; }
+    sleep 8   # nginx re-resolves "web" every 5 s, so it is already sending traffic to both
+    docker stop -t 20 "$old" >/dev/null && docker rm "$old" >/dev/null
+    log "web switched to $IMAGE_TAG without downtime"
+}
+
 refresh_services() {
     # Explicitly propagate failures: this function is called inside an `if`, where
     # Bash disables errexit even for commands inside the function.
-    COMPOSE_PROFILES=$(profiles) compose up -d || return 1
-    local service
-    for service in postgres redis backend web traccar nginx; do wait_healthy "$service" || return 1; done
+    local service running others
+    running=$(running_tag backend)
+    if backend_needs_restart "$running" "$IMAGE_TAG"; then
+        unset BACKEND_IMAGE_TAG
+        log "backend changed: restarting it (short API gap)"
+    else
+        export BACKEND_IMAGE_TAG=$running
+        log "backend unchanged: keeping $running running"
+    fi
+    others=$(COMPOSE_PROFILES=$(profiles) compose config --services | grep -vxE 'web|migrate')
+    # shellcheck disable=SC2086
+    COMPOSE_PROFILES=$(profiles) compose up -d --no-deps $others || return 1
+    for service in postgres redis backend traccar; do wait_healthy "$service" || return 1; done
+    swap_web || return 1
+    # Templates are rendered only when nginx starts, so a changed nginx config needs a (one-second) recreate;
+    # otherwise a reload picks up changed snippets with no interruption at all.
+    local deployed
+    deployed=$(state_get current)
+    if [ -z "$deployed" ] || ! git -C "$REPO_DIR" cat-file -e "$deployed^{commit}" 2>/dev/null \
+        || ! git -C "$REPO_DIR" diff --quiet "$deployed" "$IMAGE_TAG" -- deploy/nginx; then
+        compose up -d --no-deps --force-recreate nginx || return 1
+    elif compose exec -T nginx nginx -t >/dev/null 2>&1; then
+        compose exec -T nginx nginx -s reload >/dev/null 2>&1 || log "nginx reload skipped"
+    fi
+    wait_healthy nginx || return 1
+    state_set_value env_fingerprint "$(env_fingerprint)"
     smoke_checks
 }
 

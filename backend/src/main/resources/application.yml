@@ -1,7 +1,11 @@
 server:
+  # Finish in-flight requests on stop (compose gives the container 40 s) instead of cutting them off.
+  shutdown: graceful
   port: 8080
 
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
   task:
     scheduling:
       pool:
