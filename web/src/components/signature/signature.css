@@ -1416,7 +1416,10 @@
   min-width: 0;
   scrollbar-gutter: stable;
   max-width: 100%;
-  overscroll-behavior: contain;
+  /* Contain only sideways scrolling (stops trackpad back-navigation). Vertical wheel scrolling must chain to
+     the page when the table has nothing left to scroll, or the mouse over a table freezes the page. */
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
 }
 .st-table {
   width: 100%;
@@ -2536,7 +2539,7 @@ dialog.st-dialog:not([open]) { display: none; }
   overflow: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: auto;
 }
 .st-mileage-scroll::-webkit-scrollbar {
   display: none;
