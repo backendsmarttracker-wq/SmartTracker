@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { cleanCarrier, cleanSim } from "@/lib/simText";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -619,7 +620,7 @@ function VehicleDetailsModal({
   const voltageText = batteryVoltage(telem, device);
   const voltage = voltageText && !/^(—|-|none|not reported)$/i.test(voltageText) ? voltageText : null;
   const ignition = isIgnitionOn(telem);
-  const sim = String(device.simNumber ?? device.simCard ?? "").trim();
+  const sim = cleanSim(device.simNumber ?? device.simCard);
   const fuelText = fuelPercent != null || fuelLitres != null
     ? [fuelPercent != null ? `${Math.round(fuelPercent)}%` : null, fuelLitres != null ? `${fuelLitres.toFixed(0)} L` : null].filter(Boolean).join(" · ")
     : null;
@@ -764,7 +765,7 @@ function VehicleDetailsModal({
                 ["Device type", String(device.deviceType ?? "") || "None"],
                 ["Model", String(device.model ?? "") || "None"],
                 ["SIM card", sim || "None"],
-                ["Carrier", String(device.mobileCarrier ?? "") || "None"],
+                ["Carrier", cleanCarrier(device.mobileCarrier) || "None"],
                 ["Account", String(device.organisationName ?? "") || "None"],
               ])}
               <Link className="st-vdetails-link" href={`/app/devices/${encodeURIComponent(String(device.id))}`}>Open device page ↗</Link>

@@ -1,27 +1,33 @@
 "use client";
-
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { FiActivity, FiArrowLeft, FiBattery, FiClock, FiCpu, FiMapPin, FiPower, FiX } from "react-icons/fi";
 import ConfirmDialog from "@/components/signature/ConfirmDialog";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
 import { canManageDevices } from "@/components/signature/access";
 import { clearScopedReads } from "@/lib/scopedReadCache";
+import { cleanCarrier, cleanSim } from "@/lib/simText";
+import styles from "./device.module.css";
 
 type Device = {
   id: string;
   imei: string;
   name: string;
+  vehiclePlate?: string | null;
+  deviceType?: string | null;
+  organisationName?: string | null;
+  simNumber?: string | null;
+  mobileCarrier?: string | null;
+  status?: string | null;
   createdAt?: string;
 };
-
 type Telemetry = {
-  speed?: number | null;
   speedKph?: number | null;
   ignition?: boolean | null;
-  timestamp?: string | null;
+  eventTime?: string | null;
   receivedAt?: string | null;
-  batteryVoltage?: number | null;
+  voltageMv?: number | null;
   latitude?: number | null;
   longitude?: number | null;
 } | null;
@@ -29,6 +35,16 @@ type Telemetry = {
 async function messageFrom(response: Response, fallback: string) {
   const data = (await response.json().catch(() => null)) as { message?: string } | null;
   return data?.message ?? fallback;
+}
+
+function ago(value: string | null | undefined, now: number) {
+  if (!value) return "Never";
+  const seconds = Math.max(0, Math.round((now - new Date(value).getTime()) / 1000));
+  if (!Number.isFinite(seconds)) return "Never";
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} days ago`;
 }
 
 export default function DeviceDetailPage() {
@@ -39,6 +55,8 @@ export default function DeviceDetailPage() {
   const canManage = canManageDevices(account);
   const [device, setDevice] = useState<Device | null>(null);
   const [telem, setTelem] = useState<Telemetry>(null);
+  const [telemNote, setTelemNote] = useState("");
+  const [checkedAt, setCheckedAt] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -62,8 +80,22 @@ export default function DeviceDetailPage() {
       const d = (await resp.json()) as Device;
       setDevice(d);
       setName(d.name ?? "");
-      const tr = await fetch(`/api/telemetry?type=latest&deviceId=${encodeURIComponent(id)}`).catch(() => null);
-      if (tr?.ok) setTelem(await tr.json().catch(() => null));
+      setCheckedAt(Date.now());
+      const tr = await fetch(`/api/telemetry?type=latest&deviceId=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+      if (tr?.ok) {
+        setTelem(await tr.json().catch(() => null));
+        setTelemNote("");
+      } else {
+        setTelem(null);
+        // Data withheld (suspended account or no active licence) is not the same as a silent device.
+        setTelemNote(
+          tr?.status === 403
+            ? "Live data is unavailable: this vehicle's account is suspended or its licence has ended."
+            : tr?.status === 404 || tr?.status === 204
+              ? "No data yet. It appears once the device connects."
+              : "Live data could not be loaded right now.",
+        );
+      }
     } catch {
       setLoadError("The vehicle could not be loaded.");
       setDevice(null);
@@ -93,7 +125,7 @@ export default function DeviceDetailPage() {
         return;
       }
       clearScopedReads();
-      setNotice("Vehicle saved.");
+      setNotice("Saved.");
       await load();
     } catch {
       setError("The vehicle could not be updated.");
@@ -128,69 +160,91 @@ export default function DeviceDetailPage() {
     return () => window.clearTimeout(initial);
   }, [load]);
 
-  const speed = telem?.speedKph ?? telem?.speed;
-  const lastUpdate = telem?.receivedAt ?? telem?.timestamp;
+  const seen = telem?.receivedAt ?? telem?.eventTime ?? null;
+  const online = seen ? checkedAt - new Date(seen).getTime() < 15 * 60 * 1000 : false;
+  const hasFix = telem?.latitude != null && telem?.longitude != null;
+  const sim = cleanSim(device?.simNumber);
+  const carrier = cleanCarrier(device?.mobileCarrier);
 
   return (
-    <div>
-      <Link href="/app/devices" className="st-link">Back to live map</Link>
-      {isLoading ? (
-        <p role="status" className="st-muted">Loading vehicle…</p>
-      ) : loadError ? (
-        <section className="st-card" style={{ marginTop: 16 }}>
-          <div className="st-card-body">
+    <div className={styles.wrap}>
+      <section className={styles.card} aria-labelledby="device-title">
+        <header className={styles.head}>
+          <Link href="/app/devices" className={styles.back} aria-label="Back to live map"><FiArrowLeft size={16} /></Link>
+          <div className={styles.titles}>
+            <h1 id="device-title">{device ? device.vehiclePlate || device.name : "Vehicle"}</h1>
+            {device && (
+              <p className={online ? styles.online : styles.offline}>
+                <i />
+                {telem ? (online ? "Online" : "Offline") : "No live data"} · {ago(seen, checkedAt)}
+              </p>
+            )}
+          </div>
+          <Link href="/app/devices" className={styles.close} aria-label="Close"><FiX size={18} /></Link>
+        </header>
+
+        {isLoading ? (
+          <p role="status" className={styles.muted}>Loading vehicle…</p>
+        ) : loadError ? (
+          <div className={styles.section}>
             <p className="st-error" role="alert">{loadError}</p>
             <button type="button" className="st-button" onClick={() => void load()}>Retry</button>
           </div>
-        </section>
-      ) : device ? (
-        <>
-          <section className="st-card" style={{ marginTop: 16 }}>
-            <div className="st-card-head"><h1 style={{ fontSize: 24, fontWeight: 600 }}>{device.name}</h1></div>
-            <div className="st-card-body">
-              <dl className="st-detail-fields">
-                <div><dt>IMEI</dt><dd>{device.imei}</dd></div>
-                <div><dt>Speed</dt><dd>{speed != null ? `${Math.round(Number(speed))} km/h` : "—"}</dd></div>
-                <div><dt>Ignition</dt><dd>{telem ? (telem.ignition ? "On" : "Off") : "—"}</dd></div>
-                <div><dt>Last update</dt><dd>{lastUpdate ? new Date(lastUpdate).toLocaleString() : "—"}</dd></div>
-                {telem?.batteryVoltage != null && <div><dt>Battery</dt><dd>{(telem.batteryVoltage / 1000).toFixed(2)} V</dd></div>}
-                {telem?.latitude != null && telem.longitude != null && <div><dt>Lat / Lng</dt><dd>{Number(telem.latitude).toFixed(4)}, {Number(telem.longitude).toFixed(4)}</dd></div>}
-              </dl>
-              {!telem && <p className="st-muted">No telemetry yet. Data appears once the device connects.</p>}
+        ) : device ? (
+          <>
+            {telemNote && <p className={styles.note} role="status">{telemNote}</p>}
+            <div className={styles.tiles}>
+              <div className={styles.tile} data-hue="indigo"><FiActivity aria-hidden="true" /><span><small>Speed</small><b>{telem ? `${Math.round(Number(telem.speedKph ?? 0))} km/h` : "None"}</b></span></div>
+              <div className={styles.tile} data-hue="amber"><FiPower aria-hidden="true" /><span><small>Engine</small><b>{telem?.ignition == null ? "Unknown" : telem.ignition ? "On" : "Off"}</b></span></div>
+              <div className={styles.tile} data-hue="emerald"><FiBattery aria-hidden="true" /><span><small>Vehicle battery</small><b>{telem?.voltageMv ? `${(telem.voltageMv / 1000).toFixed(2)} V` : "None"}</b></span></div>
+              <div className={styles.tile} data-hue="sky"><FiClock aria-hidden="true" /><span><small>Last update</small><b>{seen ? new Date(seen).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Never"}</b></span></div>
             </div>
-          </section>
-          {canManage && (
-            <section className="st-card" style={{ marginTop: 16 }}>
-              <div className="st-card-head"><h2>Vehicle settings</h2></div>
-              <form className="st-card-body" onSubmit={save}>
+            {hasFix && (
+              <div className={styles.location}>
+                <FiMapPin aria-hidden="true" />
+                <span>{Number(telem!.latitude).toFixed(6)}, {Number(telem!.longitude).toFixed(6)}</span>
+                <Link href={`/app/devices?vehicle=${encodeURIComponent(device.id)}`}>Show on live map</Link>
+              </div>
+            )}
+            <dl className={styles.facts}>
+              <div><dt><FiCpu aria-hidden="true" />IMEI</dt><dd>{device.imei}</dd></div>
+              <div><dt>Device type</dt><dd>{device.deviceType || "None"}</dd></div>
+              <div><dt>SIM card</dt><dd>{sim || "None"}</dd></div>
+              <div><dt>Carrier</dt><dd>{carrier || "None"}</dd></div>
+              <div><dt>Account</dt><dd>{device.organisationName || "None"}</dd></div>
+              <div><dt>Registered</dt><dd>{device.createdAt ? new Date(device.createdAt).toLocaleDateString() : "None"}</dd></div>
+            </dl>
+            {canManage && (
+              <form className={styles.section} onSubmit={save}>
                 <label className="st-field">
-                  <span>Name</span>
+                  <span>Vehicle name</span>
                   <input className="st-input" value={name} maxLength={120} required onChange={(e) => setName(e.target.value)} />
                 </label>
                 {error && <p className="st-error" role="alert">{error}</p>}
-                {notice && <p role="status">{notice}</p>}
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                  <button className="st-button st-primary" disabled={isSaving}>{isSaving ? "Saving…" : "Save changes"}</button>
-                  <button type="button" className="st-button" onClick={() => { setArchiveError(""); setArchiveOpen(true); }}>Archive vehicle</button>
-                </div>
+                {notice && <p role="status" className={styles.saved}>{notice}</p>}
+                <footer className={styles.actions}>
+                  <button type="button" className="st-button" onClick={() => { setArchiveError(""); setArchiveOpen(true); }}>Archive</button>
+                  <Link className="st-button" href={`/app/history?deviceId=${encodeURIComponent(device.id)}`}>History</Link>
+                  <button className="st-button st-primary" disabled={isSaving}>{isSaving ? "Saving…" : "Save"}</button>
+                </footer>
               </form>
-            </section>
-          )}
-          <ConfirmDialog
-            open={archiveOpen}
-            title="Archive vehicle"
-            message={`Archive ${device.name}? It leaves the live fleet; recorded history is preserved.`}
-            confirmLabel="Archive vehicle"
-            busyLabel="Archiving…"
-            busy={isArchiving}
-            error={archiveError}
-            onConfirm={() => void archive()}
-            onClose={() => setArchiveOpen(false)}
-          />
-        </>
-      ) : (
-        <p className="st-muted">No vehicle found.</p>
-      )}
+            )}
+            <ConfirmDialog
+              open={archiveOpen}
+              title="Archive vehicle"
+              message={`Archive ${device.name}? It leaves the live fleet; recorded history is preserved.`}
+              confirmLabel="Archive vehicle"
+              busyLabel="Archiving…"
+              busy={isArchiving}
+              error={archiveError}
+              onConfirm={() => void archive()}
+              onClose={() => setArchiveOpen(false)}
+            />
+          </>
+        ) : (
+          <p className={styles.muted}>No vehicle found.</p>
+        )}
+      </section>
     </div>
   );
 }

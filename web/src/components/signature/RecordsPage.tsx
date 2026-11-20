@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { cleanSim } from "@/lib/simText";
 import Link from "next/link";
 import { useState } from "react";
 import DataTable, { type Column } from "./DataTable";
@@ -29,7 +30,7 @@ const deviceColumns: Column[] = [
     key: "simNumber",
     label: "SIM card",
     sortable: false,
-    render: (row) => textOf(read(row, "simNumber", "simCard")),
+    render: (row) => cleanSim(String(read(row, "simNumber", "simCard") ?? "")) || "—",
   },
   { key: "organisationName", label: "Account" },
   { key: "status", label: "Status" },

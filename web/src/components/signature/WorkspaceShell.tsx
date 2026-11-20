@@ -342,6 +342,7 @@ export default function WorkspaceShell({
     !pathname.startsWith("/admin/system/settings");
   return (
     <div
+      data-frame-ready={frameReady ? "true" : undefined}
       className={`st-workspace${admin ? " st-admin-mode" : ""}${rail ? " st-rail" : ""}${showHub ? " st-has-hub" : ""}${map ? " st-map-page" : ""}${mobile ? " st-drawer-open" : ""}`}
       data-theme={theme}
       data-sidebar-colour={sidebarColour}
