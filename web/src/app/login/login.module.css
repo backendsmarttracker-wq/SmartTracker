@@ -479,3 +479,21 @@
     min-height: 100dvh;
   }
 }
+/* Slightly shorter card. */
+.cardHeader h1 {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+.intro {
+  font-size: 13.5px;
+}
+.inputWrap input {
+  height: 40px;
+}
+.submit,
+.demoButton {
+  height: 40px;
+}
+.field {
+  gap: 6px;
+}
