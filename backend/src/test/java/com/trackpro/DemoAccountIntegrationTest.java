@@ -104,13 +104,13 @@ class DemoAccountIntegrationTest {
         assertEquals(Boolean.FALSE,jdbc.queryForObject("SELECT o.demo FROM users u JOIN organisations o ON o.id=u.organisation_id WHERE u.id=?",Boolean.class,real.getId()));
     }
 
-    @Test void simulatedVehiclesDriveNairobiCorridorsThenParkWithTheIgnitionOff(){
+    @Test void simulatedVehiclesDriveLagosCorridorsThenParkWithTheIgnitionOff(){
         Instant start=Instant.parse("2026-11-20T08:00:00Z");
         boolean parked=false,moving=false;long odometer=-1;
         for(int step=0;step<720;step++){
             var frame=DemoFleetSimulator.frame("999001000000001",0,start.plusSeconds(step*20L));
             assertEquals(frame,DemoFleetSimulator.frame("999001000000001",0,start.plusSeconds(step*20L)),"positions are a pure function of time");
-            assertTrue(frame.latitude()>-1.40&&frame.latitude()<-1.10&&frame.longitude()>36.65&&frame.longitude()<37.00,"stays in Nairobi");
+            assertTrue(frame.latitude()>6.40&&frame.latitude()<6.66&&frame.longitude()>3.30&&frame.longitude()<3.62,"stays in Lagos");
             assertTrue(frame.odometerM()>=odometer,"odometer never runs backwards");odometer=frame.odometerM();
             if(frame.ignition()){moving=true;assertTrue(frame.speedKph()>0);}else{parked=true;assertEquals(0.0,frame.speedKph());}
         }

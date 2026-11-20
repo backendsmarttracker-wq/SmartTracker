@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Drives the demo account's vehicles along fixed Nairobi corridors through the normal ingest path, so the live map,
+ * Drives the demo account's vehicles along fixed Lagos corridors through the normal ingest path, so the live map,
  * trips, history and speed alerts behave exactly as they do for real trackers. Positions are a pure function of the
  * clock: every vehicle drives out and back along its corridor, then parks with the ignition off, and a restart simply
  * resumes the same journey. Only devices inside demo-flagged accounts are ever driven.
@@ -25,13 +25,18 @@ public class DemoFleetSimulator {
     static final long PARK_SECONDS=240;
 
     record Corridor(double cruiseKph,double[][] points){}
-    /** Approximate road corridors (lat, lon); each vehicle drives the corridor out and back. */
+    /** Approximate Lagos road corridors (lat, lon); each vehicle drives the corridor out and back. */
     static final List<Corridor> CORRIDORS=List.of(
-            new Corridor(62,new double[][]{{-1.2864,36.8172},{-1.2905,36.8220},{-1.2985,36.8248},{-1.3040,36.8260},{-1.3110,36.8330},{-1.3180,36.8400},{-1.3240,36.8480},{-1.3300,36.8600},{-1.3340,36.8700},{-1.3390,36.8850},{-1.3400,36.8950},{-1.3360,36.9100}}),
-            new Corridor(48,new double[][]{{-1.2676,36.8108},{-1.2660,36.8020},{-1.2630,36.7920},{-1.2590,36.7760},{-1.2570,36.7620},{-1.2560,36.7500},{-1.2590,36.7340},{-1.2630,36.7180}}),
-            new Corridor(70,new double[][]{{-1.2700,36.8370},{-1.2620,36.8410},{-1.2550,36.8450},{-1.2440,36.8540},{-1.2380,36.8660},{-1.2320,36.8780},{-1.2190,36.8870},{-1.2030,36.9030},{-1.1870,36.9190},{-1.1660,36.9400},{-1.1460,36.9600}}),
-            new Corridor(42,new double[][]{{-1.3010,36.8070},{-1.3000,36.7950},{-1.2995,36.7870},{-1.3005,36.7800},{-1.2985,36.7620},{-1.3000,36.7550},{-1.3080,36.7380},{-1.3150,36.7220},{-1.3190,36.7090}}),
-            new Corridor(38,new double[][]{{-1.2950,36.8650},{-1.3000,36.8560},{-1.3050,36.8500},{-1.3120,36.8600},{-1.3100,36.8700},{-1.3060,36.8750},{-1.2990,36.8720},{-1.2950,36.8650}}));
+            // Third Mainland Bridge: Oworonshoki to Adeniji Adele (Lagos Island)
+            new Corridor(62,new double[][]{{6.5530,3.3920},{6.5390,3.3960},{6.5200,3.4010},{6.5000,3.4040},{6.4800,3.4030},{6.4650,3.3990},{6.4570,3.3950}}),
+            // Ikorodu Road: Ojota to Obalende via Maryland, Yaba and Ebute Metta
+            new Corridor(48,new double[][]{{6.5870,3.3800},{6.5720,3.3670},{6.5560,3.3670},{6.5400,3.3720},{6.5170,3.3780},{6.5000,3.3800},{6.4820,3.3850},{6.4610,3.4020}}),
+            // Lekki-Epe Expressway: Lekki Phase 1 to Ajah
+            new Corridor(70,new double[][]{{6.4470,3.4720},{6.4440,3.4900},{6.4400,3.5080},{6.4380,3.5250},{6.4400,3.5420},{6.4450,3.5600},{6.4560,3.5800},{6.4660,3.5960}}),
+            // Agege Motor Road: Oshodi to Agege
+            new Corridor(42,new double[][]{{6.5560,3.3430},{6.5650,3.3390},{6.5790,3.3320},{6.5930,3.3260},{6.6060,3.3200},{6.6190,3.3180},{6.6280,3.3210}}),
+            // Apapa-Oshodi Expressway: Apapa port to Oshodi
+            new Corridor(38,new double[][]{{6.4500,3.3640},{6.4610,3.3590},{6.4760,3.3500},{6.4930,3.3440},{6.5110,3.3400},{6.5300,3.3410},{6.5480,3.3420}}));
 
     private final JdbcTemplate jdbc;private final TelemetryService telemetry;
     public DemoFleetSimulator(JdbcTemplate jdbc,TelemetryService telemetry){this.jdbc=jdbc;this.telemetry=telemetry;}
@@ -66,7 +71,7 @@ public class DemoFleetSimulator {
         // Traffic-like variation around the cruise speed; long straight corridors occasionally exceed 80 km/h.
         double speed=driving?Math.max(5,corridor.cruiseKph()*(1+0.35*Math.sin(clock/47.0+index))):0;
         long odometer=Math.round(cycles*2*oneWay+travelled);
-        return DeviceFrame.builder().imei(imei).eventTime(at).latitude(round(lat)).longitude(round(lon)).altitudeM(1650.0)
+        return DeviceFrame.builder().imei(imei).eventTime(at).latitude(round(lat)).longitude(round(lon)).altitudeM(40.0)
                 .speedKph(Math.round(speed*10)/10.0).headingDeg((double)Math.round(heading)).accuracyM(5.0).satellites(11)
                 .ignition(driving).voltageMv(driving?13_900:12_600).gsmSignal(4).odometerM(odometer).gpsFix(true).powerCut(false).build();
     }
