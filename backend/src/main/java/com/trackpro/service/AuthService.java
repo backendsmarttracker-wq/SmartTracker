@@ -57,7 +57,7 @@ public class AuthService {
         }
         var user=found.get();
 
-        var roles = user.getRoles().stream().map(r -> r.getName().name()).toList();
+        var roles = com.trackpro.security.PlatformRoles.effective(user);
         var principal = new TrackProUserPrincipal(user.getId(), user.getEmail(), user.getPasswordHash(), user.isEnabled(), roles);
 
         var accessToken = jwtService.createAccessToken(principal, now);
@@ -100,7 +100,7 @@ public class AuthService {
         }
         if (!token.isActiveAt(now)) throw new UnauthorizedException("Refresh token expired or revoked");
         IssuedRefreshToken refresh = rotateRefreshToken(token, now);
-        var roles = user.getRoles().stream().map(r -> r.getName().name()).toList();
+        var roles = com.trackpro.security.PlatformRoles.effective(user);
         var principal = new TrackProUserPrincipal(user.getId(), user.getEmail(), user.getPasswordHash(), user.isEnabled(), roles);
         var accessToken = jwtService.createAccessToken(principal, now);
 

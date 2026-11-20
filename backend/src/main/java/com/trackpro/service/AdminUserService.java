@@ -11,6 +11,8 @@ import com.trackpro.repository.OrganisationRepository;
 import com.trackpro.repository.RefreshTokenRepository;
 import com.trackpro.repository.RoleRepository;
 import com.trackpro.repository.UserRepository;
+import com.trackpro.security.CurrentUser;
+import com.trackpro.security.PlatformRoles;
 import jakarta.transaction.Transactional;
 import java.util.LinkedHashSet;
 import java.util.UUID;
@@ -69,8 +71,9 @@ public class AdminUserService {
             throw new BadRequestException("Unknown role: " + req.role());
         }
         if(roleName==RoleName.SUPER_ADMIN)throw new BadRequestException("The protected root owner is provisioned only by the one-time owner command");
-        if(roleName==RoleName.PLATFORM_ADMIN&&req.organisationId()!=null)throw new BadRequestException("Platform administrators are separate from fleet accounts");
-        if(roleName!=RoleName.PLATFORM_ADMIN&&req.organisationId()==null)throw new BadRequestException("Choose an explicit tenant account");
+        boolean platformRole=roleName==RoleName.PLATFORM_ADMIN||roleName==RoleName.PLATFORM_SUPER_ADMIN;
+        if(platformRole&&req.organisationId()!=null)throw new BadRequestException("Platform administrators are separate from fleet accounts");
+        if(!platformRole&&req.organisationId()==null)throw new BadRequestException("Choose an explicit tenant account");
         if(req.password()==null||req.password().codePointCount(0,req.password().length())<15||req.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)
             throw new BadRequestException("Password must have at least 15 characters and at most 72 UTF-8 bytes");
         RoleEntity role = roleRepository.findByName(roleName)
@@ -98,6 +101,8 @@ public class AdminUserService {
         UserEntity user = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         if(!enabled)protectRoot(user);
+        if(PlatformRoles.isProtected(user))requireProtectedRoot("Only the protected root owner can manage a protected account");
+        if(!enabled&&PlatformRoles.isPlatformSuper(user))requireProtectedRoot("Only the protected root owner can disable a platform super administrator");
         user.setEnabled(enabled);
         if (!enabled) {
             user.setTokenVersion(Math.addExact(user.getTokenVersion(),1));
@@ -111,7 +116,12 @@ public class AdminUserService {
         UserEntity user = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         protectRoot(user);
+        if(PlatformRoles.isPlatformSuper(user))requireProtectedRoot("Only the protected root owner can delete a platform super administrator");
         userRepository.delete(user);
+    }
+
+    private static void requireProtectedRoot(String message){
+        if(!CurrentUser.isProtectedRoot())throw new org.springframework.security.access.AccessDeniedException(message);
     }
 
     private static void protectRoot(UserEntity user){

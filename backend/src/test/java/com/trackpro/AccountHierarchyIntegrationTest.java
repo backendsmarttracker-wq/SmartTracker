@@ -110,18 +110,19 @@ class AccountHierarchyIntegrationTest {
             var d=new DeviceEntity();d.setImei("88"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L)));d.setName(marker);d.setOrganisation(organisation);ids.add(devices.saveAndFlush(d).getId());
         }
         for(var role:RoleName.values()){
-            String auth=token(user(role,role==RoleName.SUPER_ADMIN?null:own));
+            boolean superTier=role==RoleName.SUPER_ADMIN||role==RoleName.PLATFORM_SUPER_ADMIN;
+            String auth=token(user(role,superTier?null:own));
             var result=http.perform(get("/api/v1/devices").param("search",marker).header("Authorization",auth)).andReturn();
             if(role==RoleName.PLATFORM_ADMIN)assertEquals(403,result.getResponse().getStatus(),role.name());
             else{
                 assertEquals(200,result.getResponse().getStatus(),role.name());
-                int expected=role==RoleName.SUPER_ADMIN?3:role==RoleName.ADMIN||role==RoleName.TENANT_ADMIN?2:1;
+                int expected=superTier?3:role==RoleName.ADMIN||role==RoleName.TENANT_ADMIN?2:1;
                 assertEquals(expected,json(result).path("totalElements").asInt(),role.name());
             }
             int privileged=http.perform(get("/api/v1/admin/users").header("Authorization",auth)).andReturn().getResponse().getStatus();
-            assertEquals(role==RoleName.SUPER_ADMIN?200:403,privileged,role.name());
+            assertEquals(superTier?200:403,privileged,role.name());
             int written=http.perform(put("/api/v1/devices/"+ids.get(0)).header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("name",marker)))).andReturn().getResponse().getStatus();
-            boolean writer=Set.of(RoleName.SUPER_ADMIN,RoleName.TENANT_ADMIN,RoleName.ADMIN,RoleName.FLEET_MANAGER).contains(role);
+            boolean writer=Set.of(RoleName.SUPER_ADMIN,RoleName.PLATFORM_SUPER_ADMIN,RoleName.TENANT_ADMIN,RoleName.ADMIN,RoleName.FLEET_MANAGER).contains(role);
             assertEquals(writer?200:403,written,role.name());
             // Password confirmation is satisfied here so the scope/licence boundary itself is what is asserted.
             org.mockito.Mockito.when(reauth.consume(org.mockito.ArgumentMatchers.eq("confirmed"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(ids.get(2)),org.mockito.ArgumentMatchers.eq("IMMOBILISE"),org.mockito.ArgumentMatchers.any())).thenReturn(true);

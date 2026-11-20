@@ -252,7 +252,7 @@ public class AdminDeviceService {
         for(var accessory:accessories){licences.release(accessory.getId());dataTransfer.prepare(accessory,target);accessory.setOrganisation(target);accessory.setOwner(null);accessory.getAssignedUsers().clear();deviceRepository.save(accessory);}
     }
     private static void validateOwner(com.trackpro.model.UserEntity user,UUID account){
-        boolean defaultRoot=DefaultTenant.ID.equals(account)&&user.getRoles().stream().anyMatch(role->role.getName()==com.trackpro.model.RoleName.SUPER_ADMIN);
+        boolean defaultRoot=DefaultTenant.ID.equals(account)&&com.trackpro.security.PlatformRoles.isSuperAdmin(user);
         if(!user.isEnabled()||!defaultRoot&&(user.getOrganisation()==null||!user.getOrganisation().getId().equals(account)))throw new BadRequestException("Choose an active user in the device account");
     }
 

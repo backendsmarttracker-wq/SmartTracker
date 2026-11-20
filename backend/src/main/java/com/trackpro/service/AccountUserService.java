@@ -29,7 +29,7 @@ public class AccountUserService {
     @Transactional public void delete(UUID account,UUID id){target(account,id);administration.delete(id);}
     private void target(UUID account,UUID id){
         require(account,PlatformCapability.USER_MANAGE);var user=users.findById(id).orElseThrow(()->new NotFoundException("User not found"));
-        if(user.getOrganisation()==null||!account.equals(user.getOrganisation().getId())||user.getRoles().stream().anyMatch(role->Set.of(RoleName.SUPER_ADMIN,RoleName.PLATFORM_ADMIN).contains(role.getName())))throw new NotFoundException("Tenant user not found");
+        if(user.getOrganisation()==null||!account.equals(user.getOrganisation().getId())||user.getRoles().stream().anyMatch(role->Set.of(RoleName.SUPER_ADMIN,RoleName.PLATFORM_SUPER_ADMIN,RoleName.PLATFORM_ADMIN).contains(role.getName())))throw new NotFoundException("Tenant user not found");
         if(id.equals(CurrentUser.userId()))throw new BadRequestException("Use your profile or ask another administrator to change your access");
     }
     private void require(UUID id,PlatformCapability capability){if(!scopes.resolve(capability).permits(id))throw new org.springframework.security.access.AccessDeniedException("Account is outside your managed accounts");}

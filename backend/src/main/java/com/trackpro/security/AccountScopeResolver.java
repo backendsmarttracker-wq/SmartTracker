@@ -29,7 +29,7 @@ public class AccountScopeResolver {
         var roles=user.getRoles().stream().map(role->role.getName()).toList();
         UUID own=user.getOrganisation()==null?null:user.getOrganisation().getId();
         if(roles.isEmpty())return new Scope(actor,own,false,false,Set.of());
-        if(roles.contains(RoleName.SUPER_ADMIN))return new Scope(actor,own,true,false,Set.of());
+        if(roles.contains(RoleName.SUPER_ADMIN)||roles.contains(RoleName.PLATFORM_SUPER_ADMIN))return new Scope(actor,own,true,false,Set.of());
         if(roles.contains(RoleName.PLATFORM_ADMIN)){
             var ids=new TreeSet<UUID>();
             for(var grant:grants.findByUserIdAndCapability(actor,capability)){

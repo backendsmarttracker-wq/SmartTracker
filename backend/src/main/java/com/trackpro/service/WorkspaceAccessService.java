@@ -31,7 +31,7 @@ public class WorkspaceAccessService {
     @Transactional(readOnly=true)
     public Optional<Snapshot> snapshot(UUID userId){
         var found=users.findById(userId);if(found.isEmpty()||!found.get().isEnabled())return Optional.empty();
-        var user=found.get();var roles=user.getRoles().stream().map(role->role.getName().name()).sorted().toList();
+        var user=found.get();var roles=com.trackpro.security.PlatformRoles.effective(user);
         var access=new LinkedHashMap<String,String>();boolean root=roles.contains("SUPER_ADMIN"),writer=root||user.getOrganisation()!=null&&(roles.contains("ADMIN")||roles.contains("TENANT_ADMIN")||roles.contains("FLEET_MANAGER"));MODULES.forEach(module->access.put(module,writer?"WRITE":"READ"));
         if(!root&&user.getAccessProfileId()!=null){
             var profile=records.findById(user.getAccessProfileId());

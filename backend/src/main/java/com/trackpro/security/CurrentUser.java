@@ -21,7 +21,13 @@ public final class CurrentUser {
         return principal().userId();
     }
 
+    /** Either super-administrator tier (platform super administrators carry the effective SUPER_ADMIN role). */
     public static boolean isRoot() {
         return principal().roles().contains("SUPER_ADMIN");
+    }
+
+    /** The protected root owner only; platform super administrators are excluded. */
+    public static boolean isProtectedRoot() {
+        return PlatformRoles.isProtectedSession(principal().roles());
     }
 }

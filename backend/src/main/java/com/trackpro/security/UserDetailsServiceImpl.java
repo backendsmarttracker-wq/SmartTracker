@@ -1,7 +1,7 @@
 package com.trackpro.security;
 
 import com.trackpro.repository.UserRepository;
-import java.util.stream.Collectors;
+
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -24,7 +24,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                 user.getEmail(),
                 user.getPasswordHash(),
                 user.isEnabled(),
-                user.getRoles().stream().map(r -> r.getName().name()).collect(Collectors.toList())
+                PlatformRoles.effective(user)
         );
     }
 }

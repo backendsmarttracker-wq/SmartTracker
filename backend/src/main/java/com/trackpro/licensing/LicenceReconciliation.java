@@ -22,7 +22,7 @@ public class LicenceReconciliation {
     public record Check(UUID id,String organisationName,String planName,Long issued,long held,long active,long available,long invalid,String status){}
     public Page<Check> list(int page,int size,String search){
         var actor=users.findById(CurrentUser.userId()).orElseThrow(()->new UnauthorizedException("Account unavailable"));
-        if(!actor.isEnabled()||actor.getRoles().stream().noneMatch(role->role.getName()==RoleName.SUPER_ADMIN))throw new AccessDeniedException("Only the protected root can reconcile inventory");
+        if(!actor.isEnabled()||!com.trackpro.security.PlatformRoles.isSuperAdmin(actor))throw new AccessDeniedException("Only a super administrator can reconcile inventory");
         if(page<0||page>10000||size<1||size>100||search==null||search.length()>200)throw new BadRequestException("Choose a page size of 1–100 and a search of at most 200 characters");
         var params=new MapSqlParameterSource("search","%"+search.trim().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%")
                 .addValue("limit",size).addValue("offset",Math.multiplyExact(page,size)).addValue("now",LicenceTime.bind(Instant.now()));

@@ -35,7 +35,7 @@ public class LicenceGateway {
     public Access access(){var scope=scopes.resolve(PlatformCapability.LICENCE_DISTRIBUTE);return new Access(root(),scope.global(),scope.accountIds());}
     private record LockedPack(UUID id,UUID account,UUID source,LicencePlan plan,long duration,boolean revoked){}
     public record InventoryRequest(String plan,UUID organisationId,int quantity,int durationDays){}
-    private boolean root(){var user=users.findById(CurrentUser.userId()).orElseThrow(()->new UnauthorizedException("Account unavailable"));return user.isEnabled()&&user.getRoles().stream().anyMatch(role->role.getName()==RoleName.SUPER_ADMIN);}
+    private boolean root(){var user=users.findById(CurrentUser.userId()).orElseThrow(()->new UnauthorizedException("Account unavailable"));return user.isEnabled()&&com.trackpro.security.PlatformRoles.isSuperAdmin(user);}
     private void requireRoot(){if(!root())throw new AccessDeniedException("Only the protected root owner can issue or revoke inventory");}
     private void account(UUID id){var account=accounts.findById(id).orElseThrow(()->new NotFoundException("Account not found"));if(!AccountStatus.operational(account.getStatus())||!tree.active(id))throw new BadRequestException("Account or an ancestor is not active");}
     private AccountScopeResolver.Scope allowed(PlatformCapability capability,UUID account){var scope=scopes.resolve(capability);if(!scope.permits(account))throw new AccessDeniedException("Account is outside the permitted scope");return scope;}

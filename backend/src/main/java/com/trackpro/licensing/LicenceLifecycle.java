@@ -26,7 +26,7 @@ public class LicenceLifecycle {
         independent=new TransactionTemplate(transactions);independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     public record Policy(UUID organisationId,int graceDays,boolean autoRenew,int leadDays,boolean canChangeGrace,String trialMode,boolean approvalCurrent){}
-    private boolean root(){return users.findById(CurrentUser.userId()).orElseThrow().getRoles().stream().anyMatch(role->role.getName()==RoleName.SUPER_ADMIN);}
+    private boolean root(){return com.trackpro.security.PlatformRoles.isSuperAdmin(users.findById(CurrentUser.userId()).orElseThrow());}
     @Transactional(readOnly=true)
     public Policy get(UUID account){
         if(account==null||!scopes.resolve(PlatformCapability.LICENCE_READ).permits(account))throw new org.springframework.security.access.AccessDeniedException("Account is outside licence scope");

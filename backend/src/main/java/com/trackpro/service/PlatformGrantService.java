@@ -36,6 +36,6 @@ public class PlatformGrantService {
     private static void root(){if(!CurrentUser.isRoot())throw new org.springframework.security.access.AccessDeniedException("Only the root owner can delegate platform authority");}
     private static void target(UserEntity user){
         var roles=user.getRoles().stream().map(RoleEntity::getName).toList();
-        if(roles.contains(RoleName.SUPER_ADMIN)||!roles.contains(RoleName.PLATFORM_ADMIN))throw new BadRequestException("Choose a delegated platform administrator; root authority cannot be modified here");
+        if(roles.contains(RoleName.SUPER_ADMIN)||roles.contains(RoleName.PLATFORM_SUPER_ADMIN)||!roles.contains(RoleName.PLATFORM_ADMIN))throw new BadRequestException("Choose a delegated platform administrator; root authority cannot be modified here");
     }
 }

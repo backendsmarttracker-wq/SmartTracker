@@ -25,12 +25,13 @@ public class AdminAccessController {
     public Map<String,Object> assign(@PathVariable UUID id,@RequestBody Assignment request){
         var user=users.findById(id).orElseThrow(()->new NotFoundException("User not found"));
         if(user.getRoles().stream().anyMatch(role->role.getName()==RoleName.SUPER_ADMIN))throw new BadRequestException("Root administrators retain their built-in role");
+        if(com.trackpro.security.PlatformRoles.isPlatformSuper(user)&&!CurrentUser.isProtectedRoot())throw new org.springframework.security.access.AccessDeniedException("Only the protected root owner can change a platform super administrator's role");
         String roleName=null;
         if(request.profileId()!=null){
             var profile=records.findById(request.profileId()).filter(record->record.isActive()&&record.getRecordType().equals("OPS_ROLE_PROFILE")).orElseThrow(()->new NotFoundException("Active role profile not found"));
             try{roleName=mapper.readTree(profile.getPayload()).path("baseRole").asText();}catch(Exception invalid){throw new BadRequestException("Role profile could not be read");}
             RoleName base;try{base=RoleName.valueOf(roleName);}catch(Exception invalid){throw new BadRequestException("Invalid base role");}
-            if(base==RoleName.SUPER_ADMIN||base==RoleName.PLATFORM_ADMIN)throw new BadRequestException("Tenant profiles cannot grant platform authority");
+            if(base==RoleName.SUPER_ADMIN||base==RoleName.PLATFORM_SUPER_ADMIN||base==RoleName.PLATFORM_ADMIN)throw new BadRequestException("Tenant profiles cannot grant platform authority");
             var role=roles.findByName(base).orElseThrow(()->new NotFoundException("Base role not found"));user.getRoles().clear();user.getRoles().add(role);
         }
         user.setAccessProfileId(request.profileId());revoke(user);users.save(user);audit("ROLE_PROFILE_ASSIGNED",user,request.profileId()==null?"Built-in base role retained":request.profileId().toString());
@@ -42,6 +43,7 @@ public class AdminAccessController {
         var actor=users.findById(CurrentUser.userId()).orElseThrow(()->new NotFoundException("Administrator not found"));
         if(request.password()==null||request.password().length()>1024||!passwords.matches(request.password(),actor.getPasswordHash()))throw new BadRequestException("Administrator password is incorrect");
         if(request.userId()==null)throw new BadRequestException("Choose a user");var user=users.findById(request.userId()).orElseThrow(()->new NotFoundException("User not found"));
+        if(com.trackpro.security.PlatformRoles.isProtected(user)&&!CurrentUser.isProtectedRoot())throw new org.springframework.security.access.AccessDeniedException("Only the protected root owner can manage a protected account");
         if(request.confirmation()==null||!request.confirmation().trim().equalsIgnoreCase(user.getEmail()))throw new BadRequestException("Enter the selected user's email to confirm");
         int changed;
         if("REVOKE_SESSIONS".equals(request.action())){revoke(user);users.save(user);changed=1;}

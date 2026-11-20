@@ -16,7 +16,7 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     @Query("SELECT u FROM UserEntity u WHERE :search='' OR lower(u.email) LIKE :search ESCAPE '!' OR lower(u.displayName) LIKE :search ESCAPE '!'")
     Page<UserEntity> platformDirectory(@Param("search")String search,Pageable page);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths={"organisation"})
-    @Query("SELECT u FROM UserEntity u WHERE u.organisation.id=:account AND NOT EXISTS (SELECT r FROM u.roles r WHERE r.name IN (com.trackpro.model.RoleName.SUPER_ADMIN,com.trackpro.model.RoleName.PLATFORM_ADMIN)) AND (:search='' OR lower(u.email) LIKE :search ESCAPE '!' OR lower(u.displayName) LIKE :search ESCAPE '!')")
+    @Query("SELECT u FROM UserEntity u WHERE u.organisation.id=:account AND NOT EXISTS (SELECT r FROM u.roles r WHERE r.name IN (com.trackpro.model.RoleName.SUPER_ADMIN,com.trackpro.model.RoleName.PLATFORM_SUPER_ADMIN,com.trackpro.model.RoleName.PLATFORM_ADMIN)) AND (:search='' OR lower(u.email) LIKE :search ESCAPE '!' OR lower(u.displayName) LIKE :search ESCAPE '!')")
     Page<UserEntity> accountDirectory(@Param("account") UUID account,@Param("search") String search,Pageable page);
     long countByAccessProfileId(UUID profileId);
     Optional<UserEntity> findByEmailIgnoreCase(String email);
