@@ -4,7 +4,7 @@
 # ---- Port 80: ACME webroot + redirect to HTTPS -----------------------------------------------
 server {
     listen 80 default_server;
-    server_name ${APP_DOMAIN} ${API_DOMAIN} ${DEVICE_HOSTNAME} _;
+    server_name ${APP_DOMAIN} www.${APP_DOMAIN} ${API_DOMAIN} ${DEVICE_HOSTNAME} _;
     include /etc/nginx/snippets/acme.conf;
     location / { return 301 https://$host$request_uri; }
 }
@@ -18,6 +18,17 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${TLS_CERT_NAME}/privkey.pem;
     include /etc/nginx/snippets/tls.conf;
     return 444;
+}
+
+# ---- www.<app domain>: permanent redirect to the bare app domain ------------------------------
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name www.${APP_DOMAIN};
+    ssl_certificate     /etc/letsencrypt/live/${TLS_CERT_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${TLS_CERT_NAME}/privkey.pem;
+    include /etc/nginx/snippets/tls.conf;
+    return 301 https://${APP_DOMAIN}$request_uri;
 }
 
 # ---- app.<domain>: Next.js workspace + same-origin WebSocket to the API -----------------------

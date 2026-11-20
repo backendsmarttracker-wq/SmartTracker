@@ -173,12 +173,13 @@ Hostinger's bundled SSL applies to its web hosting products, not to a VPS; certi
 Let's Encrypt via the `certbot` container.
 
 1. DNS A records (and AAAA only if IPv6 is configured end to end) to the VPS address:
-   `app.<domain>` (browser workspace), `api.<domain>` (API/integrations), `gps.<domain>` (devices).
+   `APP_DOMAIN` (browser workspace; this deployment uses the bare domain) and `www.` (redirects to it),
+   `api.<domain>` (API/integrations), `gps.<domain>` (devices).
    Devices are configured with the `gps.` hostname (`DEVICE_HOSTNAME`), never the IP, so the server can move.
 2. Set `NGINX_MODE=bootstrap`, deploy (or `docker compose up -d nginx`), then:
    ```
    docker compose run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
-     --cert-name smarttracker -d app.<domain> -d api.<domain> -d gps.<domain> \
+     --cert-name smarttracker -d <APP_DOMAIN> -d www.<APP_DOMAIN> -d api.<domain> -d gps.<domain> \
      --email <CERTBOT_EMAIL> --agree-tos --no-eff-email
    ```
 3. Set `NGINX_MODE=tls`, `docker compose up -d nginx`, verify both hosts in a browser and with
