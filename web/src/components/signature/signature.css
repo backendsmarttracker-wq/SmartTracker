@@ -1716,9 +1716,10 @@ textarea.st-input {
 .st-field-wide {
   grid-column: 1/-1;
 }
-.st-native-dialog { position: fixed; inset: 0; padding: 0; margin: auto; width: min(640px,calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: var(--st-ink); }
+.st-native-dialog { position: fixed; inset: 0; padding: 0; margin: auto; width: min(560px,calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: var(--st-ink); }
 /* A single width cap per size, with a scrollable body and persistent actions. */
 dialog.st-dialog:not([open]) { display: none; }
+.st-modal-md { width: min(640px,calc(100vw - 32px)); }
 .st-workspace .st-modal-sm { width: min(420px,calc(100vw - 32px)); }
 .st-modal-lg { width: min(768px,calc(100vw - 32px)); }
 .st-modal-xl { width: min(960px,calc(100vw - 32px)); }
