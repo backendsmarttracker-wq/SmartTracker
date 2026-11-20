@@ -309,7 +309,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
 
         {playback?.truncated && <p className="st-error" role="status">Showing the first {playback.points.length.toLocaleString()} positions. Narrow the period for a complete replay and totals.</p>}
         {error && (
-          <div className="m-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+          <div className="m-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
             {error}
           </div>
         )}
@@ -331,7 +331,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                       {formatSegmentTime(segment.start.eventTime)}
                     </span>
                     <span
-                      className={`grid h-7 w-7 place-items-center rounded-full border-2 text-[10px] font-extrabold ${segment.moving ? "border-[#3154f5] text-[#3154f5]" : "border-[#ef334a] text-[#ef334a]"}`}
+                      className={`grid h-7 w-7 place-items-center rounded-full border-2 text-[10px] font-extrabold ${segment.moving ? "border-[var(--st-focus,#3b82f6)] text-[var(--st-blue,#1d4ed8)]" : "border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] text-[var(--st-red,#c22a31)]"}`}
                     >
                       {segment.moving ? "V" : "P"}
                     </span>
@@ -341,7 +341,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px]">
                     <span className="flex min-w-0 items-center gap-1.5 text-[var(--st-secondary)]">
-                      <FiMapPin className="shrink-0 text-[#249b65]" />
+                      <FiMapPin className="shrink-0 text-[var(--st-green,#147638)]" />
                       {formatCoordinate(segment.start)}
                     </span>
                     <span className="shrink-0 font-bold text-[var(--st-ink)]">
@@ -349,7 +349,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                     </span>
                   </div>
                   <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--st-secondary)]">
-                    <FiMapPin className="shrink-0 text-[#ef334a]" />
+                    <FiMapPin className="shrink-0 text-[var(--st-red,#c22a31)]" />
                     {formatCoordinate(segment.end)}
                   </div>
                 </button>
@@ -377,7 +377,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         {!loading && !points.length && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <div className="rounded-md bg-[var(--st-surface)] px-5 py-4 text-center shadow-lg">
-              <FiMapPin className="mx-auto text-[#f24464]" />
+              <FiMapPin className="mx-auto text-[var(--st-red,#c22a31)]" />
               <div className="mt-2 text-sm font-bold text-[var(--st-ink)]">
                 {playback ? "No positions in this period" : "Choose a vehicle and period"}
               </div>
@@ -460,11 +460,11 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
             </div>
             <div className="grid gap-3 border-t border-[var(--st-line)] px-4 py-3 md:grid-cols-[1fr_auto]">
               <div className="flex min-w-0 items-start gap-2 text-xs font-semibold text-[var(--st-ink)]">
-                <FiMapPin className="mt-0.5 shrink-0 text-[#f24464]" />
+                <FiMapPin className="mt-0.5 shrink-0 text-[var(--st-red,#c22a31)]" />
                 <span>{current ? formatCoordinate(current, 6) : "--"}</span>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--st-ink)]">
-                <FiClock className="text-[#f24464]" />
+                <FiClock className="text-[var(--st-red,#c22a31)]" />
                 {current ? new Date(current.eventTime).toLocaleString() : "--"}
               </div>
             </div>

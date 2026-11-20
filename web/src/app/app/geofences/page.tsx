@@ -223,7 +223,7 @@ export default function GeofencesPage() {
   }
 
   return (
-    <div className="flex h-full min-h-[720px] flex-col overflow-hidden bg-[#f3f4f6] text-[#111827]">
+    <div className="flex h-full min-h-[720px] flex-col overflow-hidden bg-[var(--st-soft,#f7f9fc)] text-[var(--st-ink,#0f172a)]">
       <PageHeader
         page={pageById("geofences")!}
         tenant={false}
@@ -238,14 +238,14 @@ export default function GeofencesPage() {
         }
       />
 
-      <section className="flex flex-shrink-0 flex-wrap items-center gap-3 border-b border-[#e5e7eb] bg-[#ffffff] px-5 py-4">
-        <label className="flex h-11 min-w-[170px] items-center gap-2 rounded-lg border border-[#e5e7eb] bg-white px-3 text-sm text-[#6b7280] shadow-sm">
-          <FiSearch className="h-4 w-4 text-[#9ca3af]" />
+      <section className="flex flex-shrink-0 flex-wrap items-center gap-3 border-b border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-5 py-4">
+        <label className="flex h-11 min-w-[170px] items-center gap-2 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-sm text-[var(--st-muted,#596b83)] shadow-sm">
+          <FiSearch className="h-4 w-4 text-[var(--st-muted,#596b83)]" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9ca3af]"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--st-muted,#596b83)]"
           />
         </label>
 
@@ -253,51 +253,51 @@ export default function GeofencesPage() {
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 min-w-[220px] appearance-none rounded-lg border border-[#e5e7eb] bg-white px-4 pr-10 text-sm text-[#374151] shadow-sm outline-none"
+            className="h-11 min-w-[220px] appearance-none rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-4 pr-10 text-sm text-[var(--st-secondary,#475569)] shadow-sm outline-none"
           >
             <option value="all">Geofence Category</option>
             <option value="CIRCLE">Circle Geofences</option>
             <option value="POLYGON">Polygon Geofences</option>
           </select>
-          <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" />
+          <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--st-muted,#596b83)]" />
         </label>
 
         <label className="relative">
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="h-11 min-w-[220px] appearance-none rounded-lg border border-[#e5e7eb] bg-white px-4 pr-10 text-sm text-[#374151] shadow-sm outline-none"
+            className="h-11 min-w-[220px] appearance-none rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-4 pr-10 text-sm text-[var(--st-secondary,#475569)] shadow-sm outline-none"
           >
             <option value="active">Active Geofences</option>
             <option value="inactive">Inactive Geofences</option>
             <option value="all">All Geofences</option>
           </select>
-          <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" />
+          <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--st-muted,#596b83)]" />
         </label>
 
         <div className="ml-auto flex items-center gap-3">
-          <div className="hidden items-center rounded-lg border border-[#e5e7eb] bg-white p-1 shadow-sm sm:flex">
+          <div className="hidden items-center rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-1 shadow-sm sm:flex">
             <button
-              className="grid h-8 w-8 place-items-center rounded-md bg-[#dcfce7] text-[#166534]"
+              className="grid h-8 w-8 place-items-center rounded-md bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] text-[var(--st-green,#147638)]"
               aria-label="Map view"
             >
               <FiMap className="h-4 w-4" />
             </button>
             <button
-              className="grid h-8 w-8 place-items-center rounded-md text-[#9ca3af]"
+              className="grid h-8 w-8 place-items-center rounded-md text-[var(--st-muted,#596b83)]"
               aria-label="List view"
             >
               <FiList className="h-4 w-4" />
             </button>
           </div>
           <button
-            className="grid h-11 w-11 place-items-center rounded-lg border border-[#e5e7eb] bg-white text-[#6b7280] shadow-sm"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-muted,#596b83)] shadow-sm"
             aria-label="Filter"
           >
             <FiFilter className="h-4 w-4" />
           </button>
           <button
-            className="grid h-11 w-11 place-items-center rounded-lg border border-[#e5e7eb] bg-white text-[#6b7280] shadow-sm"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-muted,#596b83)] shadow-sm"
             aria-label="More"
           >
             <FiMoreHorizontal className="h-5 w-5" />
@@ -306,8 +306,8 @@ export default function GeofencesPage() {
       </section>
 
       <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col border-r border-[#e5e7eb] bg-[#f9fafb]">
-          <div className="px-5 pb-2 pt-3 text-[11px] font-medium text-[#6b7280]">
+        <aside className="flex min-h-0 flex-col border-r border-[var(--st-line,#e3e8f0)] bg-[var(--st-soft,#f7f9fc)]">
+          <div className="px-5 pb-2 pt-3 text-[11px] font-medium text-[var(--st-muted,#596b83)]">
             {loading
               ? "Loading geofences…"
               : `${filteredZones.length} geofences`}
@@ -315,11 +315,11 @@ export default function GeofencesPage() {
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-4">
             {loading ? (
-              <div className="rounded-lg border border-[#e5e7eb] bg-white p-4 text-sm text-[#6b7280]">
+              <div className="rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-4 text-sm text-[var(--st-muted,#596b83)]">
                 Loading geofences...
               </div>
             ) : filteredZones.length === 0 ? (
-              <div className="rounded-lg border border-[#e5e7eb] bg-white p-4 text-sm text-[#6b7280]">
+              <div className="rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-4 text-sm text-[var(--st-muted,#596b83)]">
                 No matching geofences found.
               </div>
             ) : (
@@ -335,18 +335,18 @@ export default function GeofencesPage() {
                       setSelectedId(zone.id);
                     }
                   }}
-                  className={`w-full rounded-lg border bg-white p-3 text-left shadow-sm transition ${
+                  className={`w-full rounded-lg border bg-[var(--st-surface,#fff)] p-3 text-left shadow-sm transition ${
                     activeSelectedId === zone.id
-                      ? "border-[#166534]"
-                      : "border-[#e5e7eb] hover:border-[#15803d]"
+                      ? "border-[var(--st-focus,#3b82f6)]"
+                      : "border-[var(--st-line,#e3e8f0)] hover:border-[var(--st-focus,#3b82f6)]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-bold text-[#111827]">
+                      <div className="truncate text-sm font-bold text-[var(--st-ink,#0f172a)]">
                         {zone.name}
                       </div>
-                      <div className="mt-2 text-[11px] font-medium text-[#6b7280]">
+                      <div className="mt-2 text-[11px] font-medium text-[var(--st-muted,#596b83)]">
                         {formatDate(zone.updatedAt)}
                       </div>
                     </div>
@@ -356,7 +356,7 @@ export default function GeofencesPage() {
                           event.stopPropagation();
                           del(zone.id);
                         }}
-                        className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-md text-[#ef4444] hover:bg-[#fef2f2]"
+                        className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-md text-[var(--st-red,#c22a31)] hover:bg-[color-mix(in_srgb,var(--st-red,#c22a31)_12%,transparent)]"
                         aria-label={`Delete ${zone.name}`}
                       >
                         <FiTrash2 className="h-3.5 w-3.5" />
@@ -364,19 +364,19 @@ export default function GeofencesPage() {
                     )}
                   </div>
 
-                  <div className="mt-3 truncate text-xs font-medium text-[#4b5563]">
+                  <div className="mt-3 truncate text-xs font-medium text-[var(--st-secondary,#475569)]">
                     {geofenceAddress(zone)}
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 overflow-hidden rounded-md bg-[#f3f4f6]">
-                    <div className="flex min-h-[42px] items-center gap-2 px-2 text-[11px] text-[#6b7280]">
-                      <FiSquare className="h-4 w-4 text-[#166534]" />
+                  <div className="mt-3 grid grid-cols-2 overflow-hidden rounded-md bg-[var(--st-soft,#f7f9fc)]">
+                    <div className="flex min-h-[42px] items-center gap-2 px-2 text-[11px] text-[var(--st-muted,#596b83)]">
+                      <FiSquare className="h-4 w-4 text-[var(--st-green,#147638)]" />
                       <span className="leading-tight">
                         {formatRadius(zone.radiusM)}
                       </span>
                     </div>
-                    <div className="flex min-h-[42px] items-center gap-2 bg-white/60 px-2 text-[11px] text-[#6b7280]">
-                      <FiTruck className="h-4 w-4 text-[#166534]" />
+                    <div className="flex min-h-[42px] items-center gap-2 bg-[color-mix(in_srgb,var(--st-surface,#fff)_60%,transparent)] px-2 text-[11px] text-[var(--st-muted,#596b83)]">
+                      <FiTruck className="h-4 w-4 text-[var(--st-green,#147638)]" />
                       <span className="leading-tight">
                         {zone.vehicleCount ?? 0} Vehicles Currently
                       </span>
@@ -385,7 +385,7 @@ export default function GeofencesPage() {
 
                   <div className="mt-3 flex items-center justify-between">
                     <span
-                      className={`rounded-full px-2 py-1 text-[10px] font-bold ${zone.active ? "bg-[#dcfce7] text-[#166534]" : "bg-[#f3f4f6] text-[#6b7280]"}`}
+                      className={`rounded-full px-2 py-1 text-[10px] font-bold ${zone.active ? "bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] text-[var(--st-green,#147638)]" : "bg-[var(--st-soft,#f7f9fc)] text-[var(--st-muted,#596b83)]"}`}
                     >
                       {zone.active ? "Active" : "Inactive"}
                     </span>
@@ -403,7 +403,7 @@ export default function GeofencesPage() {
                             toggleActive(zone.id, zone.active);
                           }
                         }}
-                        className="text-[11px] font-bold text-[#15803d]"
+                        className="text-[11px] font-bold text-[var(--st-green,#147638)]"
                       >
                         Toggle
                       </button>
@@ -414,19 +414,19 @@ export default function GeofencesPage() {
             )}
           </div>
 
-          <div className="flex h-14 flex-shrink-0 items-center justify-between border-t border-[#e5e7eb] bg-[#f9fafb] px-5 text-sm text-[#6b7280]">
+          <div className="flex h-14 flex-shrink-0 items-center justify-between border-t border-[var(--st-line,#e3e8f0)] bg-[var(--st-soft,#f7f9fc)] px-5 text-sm text-[var(--st-muted,#596b83)]">
             <span>
               {filteredZones.length
                 ? `Showing 1–${filteredZones.length} of ${filteredZones.length}`
                 : "No matching geofences"}
             </span>
             <div className="flex items-center gap-3">
-              <FiChevronLeft className="h-4 w-4 text-[#9ca3af]" />
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-white font-bold text-[#111827] shadow-sm">
+              <FiChevronLeft className="h-4 w-4 text-[var(--st-muted,#596b83)]" />
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--st-surface,#fff)] font-bold text-[var(--st-ink,#0f172a)] shadow-sm">
                 1
               </span>
               <span>/ 1</span>
-              <FiChevronRight className="h-4 w-4 text-[#9ca3af]" />
+              <FiChevronRight className="h-4 w-4 text-[var(--st-muted,#596b83)]" />
             </div>
           </div>
         </aside>
@@ -452,18 +452,18 @@ export default function GeofencesPage() {
           {showForm && (
             <form
               onSubmit={handleSubmit}
-              className="absolute right-5 top-5 z-30 max-h-[calc(100%-2.5rem)] w-[min(520px,calc(100%-2.5rem))] overflow-y-auto rounded-lg border border-[#e5e7eb] bg-white shadow-2xl"
+              className="absolute right-5 top-5 z-30 max-h-[calc(100%-2.5rem)] w-[min(520px,calc(100%-2.5rem))] overflow-y-auto rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-2xl"
             >
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#e5e7eb] bg-white px-5 py-4">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-5 py-4">
                 <div>
-                  <div className="text-lg font-extrabold text-[#111827]">
+                  <div className="text-lg font-extrabold text-[var(--st-ink,#0f172a)]">
                     Add Geofence
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="grid h-8 w-8 place-items-center rounded-md text-[#6b7280] hover:bg-[#f3f4f6]"
+                  className="grid h-8 w-8 place-items-center rounded-md text-[var(--st-muted,#596b83)] hover:bg-[var(--st-soft,#f7f9fc)]"
                 >
                   <FiX className="h-4 w-4" />
                 </button>
@@ -471,11 +471,11 @@ export default function GeofencesPage() {
 
               <div className="space-y-5 px-5 py-5">
                 <section>
-                  <h2 className="mb-3 text-sm font-extrabold text-[#111827]">
+                  <h2 className="mb-3 text-sm font-extrabold text-[var(--st-ink,#0f172a)]">
                     Basic Information
                   </h2>
                   <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                       Name*
                     </span>
                     <input
@@ -485,22 +485,22 @@ export default function GeofencesPage() {
                       onChange={(e) =>
                         setForm((f) => ({ ...f, name: e.target.value }))
                       }
-                      className="h-11 w-full rounded-lg border border-[#d1d5db] px-3 text-sm outline-none placeholder:text-[#9ca3af] focus:border-[#166534]"
+                      className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] px-3 text-sm outline-none placeholder:text-[var(--st-muted,#596b83)] focus:border-[var(--st-focus,#3b82f6)]"
                     />
                   </label>
                 </section>
 
                 <section>
-                  <h2 className="mb-3 text-sm font-extrabold text-[#111827]">
+                  <h2 className="mb-3 text-sm font-extrabold text-[var(--st-ink,#0f172a)]">
                     Geofence Details
                   </h2>
 
                   <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                       Find Location
                     </span>
-                    <div className="flex h-11 items-center gap-2 rounded-lg border border-[#d1d5db] px-3">
-                      <FiSearch className="h-4 w-4 text-[#9ca3af]" />
+                    <div className="flex h-11 items-center gap-2 rounded-lg border border-[var(--st-border,#cfd8e6)] px-3">
+                      <FiSearch className="h-4 w-4 text-[var(--st-muted,#596b83)]" />
                       <input
                         placeholder="Search By Location"
                         value={form.locationQuery}
@@ -510,14 +510,14 @@ export default function GeofencesPage() {
                             locationQuery: e.target.value,
                           }))
                         }
-                        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9ca3af]"
+                        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--st-muted,#596b83)]"
                       />
                     </div>
                   </label>
 
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block">
-                      <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                         Latitude
                       </span>
                       <input
@@ -527,11 +527,11 @@ export default function GeofencesPage() {
                         onChange={(e) =>
                           setForm((f) => ({ ...f, centerLat: e.target.value }))
                         }
-                        className="h-11 w-full rounded-lg border border-[#d1d5db] px-3 text-sm outline-none placeholder:text-[#9ca3af] focus:border-[#166534]"
+                        className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] px-3 text-sm outline-none placeholder:text-[var(--st-muted,#596b83)] focus:border-[var(--st-focus,#3b82f6)]"
                       />
                     </label>
                     <label className="block">
-                      <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                         Longitude
                       </span>
                       <input
@@ -541,14 +541,14 @@ export default function GeofencesPage() {
                         onChange={(e) =>
                           setForm((f) => ({ ...f, centerLng: e.target.value }))
                         }
-                        className="h-11 w-full rounded-lg border border-[#d1d5db] px-3 text-sm outline-none placeholder:text-[#9ca3af] focus:border-[#166534]"
+                        className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] px-3 text-sm outline-none placeholder:text-[var(--st-muted,#596b83)] focus:border-[var(--st-focus,#3b82f6)]"
                       />
                     </label>
                   </div>
 
-                  <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#f9fafb] px-3 py-2 text-sm text-[#4b5563]">
-                    <FiMapPin className="h-4 w-4 text-[#166534]" />
-                    <span className="font-bold text-[#111827]">Location :</span>
+                  <div className="mt-3 flex items-center gap-2 rounded-lg bg-[var(--st-soft,#f7f9fc)] px-3 py-2 text-sm text-[var(--st-secondary,#475569)]">
+                    <FiMapPin className="h-4 w-4 text-[var(--st-green,#147638)]" />
+                    <span className="font-bold text-[var(--st-ink,#0f172a)]">Location :</span>
                     <span className="min-w-0 truncate">
                       {form.locationQuery ||
                         (form.centerLat && form.centerLng
@@ -559,7 +559,7 @@ export default function GeofencesPage() {
                 </section>
 
                 <section>
-                  <h2 className="mb-3 text-sm font-extrabold text-[#111827]">
+                  <h2 className="mb-3 text-sm font-extrabold text-[var(--st-ink,#0f172a)]">
                     Shape
                   </h2>
                   <div className="grid grid-cols-2 gap-2">
@@ -570,8 +570,8 @@ export default function GeofencesPage() {
                       }
                       className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition ${
                         form.geofenceType === "CIRCLE"
-                          ? "border-[#166534] bg-[#dcfce7] text-[#166534]"
-                          : "border-[#d1d5db] bg-white text-[#374151] hover:border-[#166534]"
+                          ? "border-[var(--st-focus,#3b82f6)] bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] text-[var(--st-green,#147638)]"
+                          : "border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)] hover:border-[var(--st-focus,#3b82f6)]"
                       }`}
                     >
                       <FiSquare className="h-4 w-4" />
@@ -584,8 +584,8 @@ export default function GeofencesPage() {
                       }
                       className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition ${
                         form.geofenceType === "POLYGON"
-                          ? "border-[#166534] bg-[#dcfce7] text-[#166534]"
-                          : "border-[#d1d5db] bg-white text-[#374151] hover:border-[#166534]"
+                          ? "border-[var(--st-focus,#3b82f6)] bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] text-[var(--st-green,#147638)]"
+                          : "border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)] hover:border-[var(--st-focus,#3b82f6)]"
                       }`}
                     >
                       <FiMap className="h-4 w-4" />
@@ -594,7 +594,7 @@ export default function GeofencesPage() {
                   </div>
 
                   <label className="mt-3 block">
-                    <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                    <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                       Radius (In Meters)
                     </span>
                     <input
@@ -604,9 +604,9 @@ export default function GeofencesPage() {
                       onChange={(e) =>
                         setForm((f) => ({ ...f, radiusM: e.target.value }))
                       }
-                      className="h-11 w-full rounded-lg border border-[#d1d5db] px-3 text-sm outline-none placeholder:text-[#9ca3af] focus:border-[#166534]"
+                      className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] px-3 text-sm outline-none placeholder:text-[var(--st-muted,#596b83)] focus:border-[var(--st-focus,#3b82f6)]"
                     />
-                    <span className="mt-1.5 block text-xs font-medium text-[#6b7280]">
+                    <span className="mt-1.5 block text-xs font-medium text-[var(--st-muted,#596b83)]">
                       Default Radius : 500 meters
                     </span>
                   </label>
@@ -615,7 +615,7 @@ export default function GeofencesPage() {
                 <section>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block">
-                      <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                         Geofence Category
                       </span>
                       <select
@@ -623,7 +623,7 @@ export default function GeofencesPage() {
                         onChange={(e) =>
                           setForm((f) => ({ ...f, category: e.target.value }))
                         }
-                        className="h-11 w-full rounded-lg border border-[#d1d5db] bg-white px-3 text-sm text-[#374151] outline-none focus:border-[#166534]"
+                        className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] px-3 text-sm text-[var(--st-secondary,#475569)] outline-none focus:border-[var(--st-focus,#3b82f6)]"
                       >
                         <option value="">Geofence Category</option>
                         <option value="Depot">Depot</option>
@@ -633,7 +633,7 @@ export default function GeofencesPage() {
                       </select>
                     </label>
                     <label className="block">
-                      <span className="mb-1.5 block text-xs font-bold text-[#374151]">
+                      <span className="mb-1.5 block text-xs font-bold text-[var(--st-secondary,#475569)]">
                         Tags
                       </span>
                       <select
@@ -641,7 +641,7 @@ export default function GeofencesPage() {
                         onChange={(e) =>
                           setForm((f) => ({ ...f, tags: e.target.value }))
                         }
-                        className="h-11 w-full rounded-lg border border-[#d1d5db] bg-white px-3 text-sm text-[#374151] outline-none focus:border-[#166534]"
+                        className="h-11 w-full rounded-lg border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] px-3 text-sm text-[var(--st-secondary,#475569)] outline-none focus:border-[var(--st-focus,#3b82f6)]"
                       >
                         <option value="">Select Tags</option>
                         <option value="High Priority">High Priority</option>
@@ -653,11 +653,11 @@ export default function GeofencesPage() {
                   </div>
                 </section>
 
-                <div className="flex items-center justify-end gap-2 border-t border-[#e5e7eb] pt-4">
+                <div className="flex items-center justify-end gap-2 border-t border-[var(--st-line,#e3e8f0)] pt-4">
                   <button
                     type="button"
                     onClick={() => setShowForm(false)}
-                    className="h-10 rounded-lg border border-[#d1d5db] bg-white px-4 text-sm font-bold text-[#374151] hover:bg-[#f9fafb]"
+                    className="h-10 rounded-lg border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] px-4 text-sm font-bold text-[var(--st-secondary,#475569)] hover:bg-[var(--st-soft,#f7f9fc)]"
                   >
                     Cancel
                   </button>
@@ -665,7 +665,7 @@ export default function GeofencesPage() {
                     type="submit"
                     disabled={saving}
                     className="h-10 rounded-lg px-5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-60"
-                    style={{ background: "#166534" }}
+                    style={{ background: "var(--st-button, #1d4ed8)" }}
                   >
                     {saving ? "Saving..." : "Save Geofence"}
                   </button>

@@ -347,7 +347,7 @@ function SensorDetails({
           icon={<FiBattery />}
         />
       </div>
-      <div className="space-y-2 border-t border-[#e1e9e8] pt-4">
+      <div className="space-y-2 border-t border-[var(--st-line,#e3e8f0)] pt-4">
         <Info
           label="BLE MAC"
           value={sensor.bleMacAddress || reading?.sensorMac || "Not configured"}
@@ -370,7 +370,7 @@ function SensorDetails({
         />
         <Info label="Last report" value={relativeTime(reading?.receivedAt)} />
       </div>
-      <div className="border-t border-[#e1e9e8] pt-4">
+      <div className="border-t border-[var(--st-line,#e3e8f0)] pt-4">
         <div className="mb-3 text-[12.5px] font-bold uppercase text-[var(--st-secondary)]">
           Latest 24 readings
         </div>
@@ -432,7 +432,7 @@ function EmptyState() {
   return (
     <div className="grid min-h-72 place-items-center p-8 text-center">
       <div>
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[var(--st-blue-soft)] text-[#16877f]">
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[var(--st-blue-soft)] text-[var(--st-blue,#1d4ed8)]">
           <FiDroplet size={22} />
         </span>
         <h2 className="mt-3 text-sm font-extrabold text-[var(--st-ink)]">

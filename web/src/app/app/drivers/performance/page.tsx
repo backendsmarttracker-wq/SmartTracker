@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 
 type Driver = { id: string; displayName: string; email: string; scoreTotal?: number; scoreBand?: string; totalTripsScored?: number; };
 
-const BAND_COLORS: Record<string, string> = { EXCELLENT: '#22C55E', GOOD: '#1A7A75', AVERAGE: '#F59E0B', POOR: '#EF4444' };
+const BAND_COLORS: Record<string, string> = { EXCELLENT: 'var(--st-green, #147638)', GOOD: 'var(--st-blue, #1d4ed8)', AVERAGE: 'var(--st-amber, #9a5405)', POOR: 'var(--st-red, #c22a31)' };
 
 export default function DriverPerformancePage() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -23,34 +23,34 @@ export default function DriverPerformancePage() {
   return (
     <div className="p-6 grid gap-6">
       <div className="rounded-3xl border border-divider bg-surface p-8">
-        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: '#1A7A75' }}>Drivers</div>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight" style={{ color: '#0D4A47' }}>Driver Performance</h1>
+        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: 'var(--st-blue, #1d4ed8)' }}>Drivers</div>
+        <h1 className="mt-2 text-2xl font-extrabold tracking-tight" style={{ color: 'var(--st-ink, #0f172a)' }}>Driver Performance</h1>
         <p className="mt-4 text-sm leading-6 text-muted">Monitor driving behaviour, safety scores, and performance trends across your fleet.</p>
       </div>
       <div className="rounded-3xl border border-divider bg-surface p-6">
-        <div className="text-sm font-extrabold" style={{ color: '#0D4A47' }}>Leaderboard</div>
+        <div className="text-sm font-extrabold" style={{ color: 'var(--st-ink, #0f172a)' }}>Leaderboard</div>
         {loading ? (
-          <div className="mt-6 text-center text-sm" style={{ color: '#9ca3af' }}>Loading…</div>
+          <div className="mt-6 text-center text-sm" style={{ color: 'var(--st-muted, #596b83)' }}>Loading…</div>
         ) : sorted.length === 0 ? (
           <div className="mt-6 flex flex-col items-center gap-3 py-10 text-center">
-            <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: '#E8F4F3' }}><span className="text-xl">📈</span></div>
-            <div className="text-sm font-semibold" style={{ color: '#0D4A47' }}>No performance data yet</div>
-            <div className="text-xs max-w-xs" style={{ color: '#9ca3af' }}>Scores appear once drivers with the DRIVER role complete scored trips.</div>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--st-blue-soft, #e8effd)' }}><span className="text-xl">📈</span></div>
+            <div className="text-sm font-semibold" style={{ color: 'var(--st-ink, #0f172a)' }}>No performance data yet</div>
+            <div className="text-xs max-w-xs" style={{ color: 'var(--st-muted, #596b83)' }}>Scores appear once drivers with the DRIVER role complete scored trips.</div>
           </div>
         ) : (
           <div className="mt-4 grid gap-3">
             {sorted.map((d, i) => (
-              <div key={d.id} className="flex items-center gap-4 rounded-2xl border p-4" style={{ borderColor: '#C5E0DE', background: '#fff' }}>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0" style={{ background: i === 0 ? '#FEF9C3' : '#E8F4F3', color: i === 0 ? '#CA8A04' : '#0D4A47' }}>#{i + 1}</div>
+              <div key={d.id} className="flex items-center gap-4 rounded-2xl border p-4" style={{ borderColor: 'var(--st-line, #e3e8f0)', background: 'var(--st-surface, #fff)' }}>
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0" style={{ background: i === 0 ? '#FEF9C3' : 'var(--st-blue-soft, #e8effd)', color: i === 0 ? '#854D0E' : 'var(--st-ink, #0f172a)' }}>#{i + 1}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold truncate" style={{ color: '#0D4A47' }}>{d.displayName}</div>
-                  <div className="mt-0.5 text-xs" style={{ color: '#1A7A75' }}>{d.totalTripsScored ?? 0} trips scored</div>
+                  <div className="text-sm font-extrabold truncate" style={{ color: 'var(--st-ink, #0f172a)' }}>{d.displayName}</div>
+                  <div className="mt-0.5 text-xs" style={{ color: 'var(--st-blue, #1d4ed8)' }}>{d.totalTripsScored ?? 0} trips scored</div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {d.scoreBand && (
-                    <div className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: (BAND_COLORS[d.scoreBand] ?? '#9ca3af') + '1a', color: BAND_COLORS[d.scoreBand] ?? '#9ca3af' }}>{d.scoreBand}</div>
+                    <div className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)'} 14%, transparent)`, color: BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)' }}>{d.scoreBand}</div>
                   )}
-                  <div className="text-lg font-extrabold" style={{ color: '#0D4A47' }}>{Number(d.scoreTotal ?? 0).toFixed(0)}</div>
+                  <div className="text-lg font-extrabold" style={{ color: 'var(--st-ink, #0f172a)' }}>{Number(d.scoreTotal ?? 0).toFixed(0)}</div>
                 </div>
               </div>
             ))}

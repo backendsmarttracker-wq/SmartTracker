@@ -129,18 +129,18 @@ export default function CCTVPage() {
       />
 
       {error && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-4 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] px-4 py-3 text-sm text-[var(--st-red,#c22a31)]">
           {error}
         </div>
       )}
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <section
-          className="border-r border-[#d9e3e5] pr-0 xl:pr-4"
+          className="border-r border-[var(--st-line,#e3e8f0)] pr-0 xl:pr-4"
           aria-label="Assigned dashcams"
         >
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold">Assigned cameras</h2>
-            <span className="text-xs text-[#657b7d]">{cameras.length}</span>
+            <span className="text-xs text-[var(--st-muted,#596b83)]">{cameras.length}</span>
           </div>
           <div className="grid gap-2">
             {cameras.map((camera) => (
@@ -148,34 +148,34 @@ export default function CCTVPage() {
                 key={camera.id}
                 type="button"
                 onClick={() => setSelectedId(camera.id)}
-                className="w-full rounded-md border bg-white p-3 text-left transition"
+                className="w-full rounded-md border bg-[var(--st-surface,#fff)] p-3 text-left transition"
                 style={{
                   borderColor:
-                    selected?.id === camera.id ? "#27837d" : "#d9e3e5",
+                    selected?.id === camera.id ? "var(--st-focus, #3b82f6)" : "var(--st-line, #e3e8f0)",
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{camera.name}</p>
-                    <p className="mt-0.5 truncate text-xs text-[#657b7d]">
+                    <p className="mt-0.5 truncate text-xs text-[var(--st-muted,#596b83)]">
                       {camera.vehiclePlate || camera.imei}
                     </p>
                   </div>
                   {camera.online ? (
-                    <FiWifi className="shrink-0 text-emerald-600" />
+                    <FiWifi className="shrink-0 text-[var(--st-green,#147638)]" />
                   ) : (
-                    <FiWifiOff className="shrink-0 text-[#89999b]" />
+                    <FiWifiOff className="shrink-0 text-[var(--st-muted,#596b83)]" />
                   )}
                 </div>
                 <div className="mt-3 flex items-center justify-between text-xs">
                   <span
                     className={
-                      camera.online ? "text-emerald-700" : "text-[#657b7d]"
+                      camera.online ? "text-[var(--st-green,#147638)]" : "text-[var(--st-muted,#596b83)]"
                     }
                   >
                     {camera.online ? "Online" : "Offline"}
                   </span>
-                  <span className="text-[#657b7d]">
+                  <span className="text-[var(--st-muted,#596b83)]">
                     {camera.assignedVehicleName || "Standalone"}
                   </span>
                 </div>
@@ -183,10 +183,10 @@ export default function CCTVPage() {
             ))}
           </div>
           {!loading && cameras.length === 0 && (
-            <div className="rounded-md border border-dashed border-[#cad8da] bg-white p-6 text-center">
-              <FiCamera className="mx-auto mb-2 text-2xl text-[#27837d]" />
+            <div className="rounded-md border border-dashed border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] p-6 text-center">
+              <FiCamera className="mx-auto mb-2 text-2xl text-[var(--st-blue,#1d4ed8)]" />
               <p className="text-sm font-semibold">No assigned dashcams</p>
-              <p className="mt-1 text-xs text-[#657b7d]">
+              <p className="mt-1 text-xs text-[var(--st-muted,#596b83)]">
                 Set a device type to Dashcam and assign it to this user or
                 organisation.
               </p>
@@ -197,22 +197,22 @@ export default function CCTVPage() {
         <section className="min-w-0">
           {selected ? (
             <div className="grid gap-4">
-              <div className="rounded-md border border-[#d9e3e5] bg-white p-4">
+              <div className="rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-bold">{selected.name}</h2>
-                    <p className="text-sm text-[#657b7d]">
+                    <p className="text-sm text-[var(--st-muted,#596b83)]">
                       {selected.manufacturer || "Dashcam"}{" "}
                       {selected.model || ""} · IMEI {selected.imei}
                     </p>
                     {selected.cameraId && (
-                      <p className="mt-1 text-xs text-[#657b7d]">
+                      <p className="mt-1 text-xs text-[var(--st-muted,#596b83)]">
                         Camera ID {selected.cameraId}
                       </p>
                     )}
                   </div>
                   <span
-                    className={`rounded-md px-2.5 py-1 text-xs font-bold ${selected.online ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
+                    className={`rounded-md px-2.5 py-1 text-xs font-bold ${selected.online ? "bg-[color-mix(in_srgb,var(--st-green,#147638)_16%,transparent)] text-[var(--st-green,#147638)]" : "bg-[var(--st-sunken,#eef2f8)] text-[var(--st-secondary,#475569)]"}`}
                   >
                     {selected.online ? "Connected" : "Awaiting connection"}
                   </span>
@@ -242,17 +242,17 @@ export default function CCTVPage() {
 
               <Link
                 href={`/app/cctv/tools?deviceId=${encodeURIComponent(selected.id)}`}
-                className="w-fit rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white"
+                className="w-fit rounded-lg bg-[var(--st-button,#1d4ed8)] px-4 py-3 font-semibold text-white"
               >
                 Camera tools and recordings
               </Link>
               <LiveStream key={selected.id} camera={selected} />
 
-              <div className="rounded-md border border-[#d9e3e5] bg-white">
-                <div className="border-b border-[#e3eaeb] px-4 py-3">
+              <div className="rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)]">
+                <div className="border-b border-[var(--st-line,#e3e8f0)] px-4 py-3">
                   <h2 className="text-sm font-bold">Camera events</h2>
                 </div>
-                <div className="divide-y divide-[#e8edef]">
+                <div className="divide-y divide-[var(--st-line,#e3e8f0)]">
                   {events.map((event) => (
                     <div
                       key={event.id}
@@ -262,23 +262,23 @@ export default function CCTVPage() {
                         <p className="font-semibold">
                           {event.eventType.replaceAll("_", " ")}
                         </p>
-                        <p className="text-xs text-[#657b7d]">
+                        <p className="text-xs text-[var(--st-muted,#596b83)]">
                           {dateTime(event.eventTime)}
                         </p>
                       </div>
                       {event.latitude != null && event.longitude != null && (
-                        <span className="flex items-center gap-1 text-xs text-[#657b7d]">
+                        <span className="flex items-center gap-1 text-xs text-[var(--st-muted,#596b83)]">
                           <FiMapPin /> {event.latitude.toFixed(5)},{" "}
                           {event.longitude.toFixed(5)}
                         </span>
                       )}
-                      <span className="text-xs font-semibold text-[#27837d]">
+                      <span className="text-xs font-semibold text-[var(--st-blue,#1d4ed8)]">
                         {event.clipUrl ? "Clip ready" : event.severity}
                       </span>
                     </div>
                   ))}
                   {events.length === 0 && (
-                    <p className="px-4 py-8 text-center text-sm text-[#657b7d]">
+                    <p className="px-4 py-8 text-center text-sm text-[var(--st-muted,#596b83)]">
                       No camera events received yet.
                     </p>
                   )}
@@ -287,7 +287,7 @@ export default function CCTVPage() {
             </div>
           ) : (
             !loading && (
-              <div className="rounded-md border border-dashed border-[#cad8da] bg-white p-10 text-center text-sm text-[#657b7d]">
+              <div className="rounded-md border border-dashed border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] p-10 text-center text-sm text-[var(--st-muted,#596b83)]">
                 Assign a dashcam to begin.
               </div>
             )
@@ -308,8 +308,8 @@ function Status({
   value: string;
 }) {
   return (
-    <div className="rounded-md bg-[#f4f7f8] p-3">
-      <div className="flex items-center gap-2 text-xs font-semibold text-[#657b7d]">
+    <div className="rounded-md bg-[var(--st-soft,#f7f9fc)] p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--st-muted,#596b83)]">
         {icon}
         {label}
       </div>

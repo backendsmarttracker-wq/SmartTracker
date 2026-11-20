@@ -2,8 +2,8 @@ export default function CaptainConfigurationsPage() {
   return (
     <div className="p-6 grid gap-6">
       <div className="rounded-3xl border border-divider bg-surface p-8">
-        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: '#1A7A75' }}>Configurations</div>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight" style={{ color: '#0D4A47' }}>Captain Configurations</h1>
+        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: 'var(--st-blue, #1d4ed8)' }}>Configurations</div>
+        <h1 className="mt-2 text-2xl font-extrabold tracking-tight" style={{ color: 'var(--st-ink, #0f172a)' }}>Captain Configurations</h1>
         <p className="mt-4 text-sm leading-6 text-muted">Configure captain-level access, permissions, and operational rules for fleet supervisors.</p>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -14,9 +14,9 @@ export default function CaptainConfigurationsPage() {
           { title: 'Captain Hierarchy', desc: 'Assign captains to specific vehicle groups, zones, or routes.', action: 'Configure' },
         ].map((c) => (
           <div key={c.title} className="rounded-3xl border border-divider bg-surface p-6">
-            <div className="text-sm font-extrabold" style={{ color: '#0D4A47' }}>{c.title}</div>
+            <div className="text-sm font-extrabold" style={{ color: 'var(--st-ink, #0f172a)' }}>{c.title}</div>
             <div className="mt-2 text-sm leading-6 text-muted">{c.desc}</div>
-            <button className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-white transition-all hover:brightness-110" style={{ background: '#0D4A47' }}>
+            <button className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-white transition-all hover:brightness-110" style={{ background: 'var(--st-button, #1d4ed8)' }}>
               {c.action}
             </button>
           </div>

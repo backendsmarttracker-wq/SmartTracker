@@ -375,15 +375,15 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
               >
                 <div className="whitespace-pre-wrap">{message.content}</div>
                 {message.role === "assistant" && (
-                  <div className="mt-2 flex items-center justify-between border-t border-[#edf2f2] pt-2">
-                    <span className="text-[9px] font-semibold text-[#94a3b8]">
+                  <div className="mt-2 flex items-center justify-between border-t border-[var(--st-line,#e3e8f0)] pt-2">
+                    <span className="text-[9px] font-semibold text-[var(--st-muted,#596b83)]">
                       AI advice · verify critical decisions
                     </span>
                     <button
                       type="button"
                       title="Download this report"
                       onClick={() => downloadReport(message.content)}
-                      className="grid h-7 w-7 place-items-center rounded text-[#1a7a75] hover:bg-[#e8f4f3]"
+                      className="grid h-7 w-7 place-items-center rounded text-[var(--st-blue,#1d4ed8)] hover:bg-[var(--st-blue-soft,#e8effd)]"
                     >
                       <FiDownload />
                     </button>
@@ -392,13 +392,13 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
               </article>
             ))}
             {loading && (
-              <div className="flex w-fit items-center gap-2 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-3 py-2.5 text-xs font-semibold text-[#536987]">
+              <div className="flex w-fit items-center gap-2 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-3 py-2.5 text-xs font-semibold text-[var(--st-muted,#596b83)]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--st-button)]" />
                 Analysing your fleet...
               </div>
             )}
             {pendingAction && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-[#334155]">
+              <div className="rounded-md border border-[color-mix(in_srgb,var(--st-amber,#9a5405)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-amber,#9a5405)_10%,transparent)] p-3 text-xs text-[var(--st-secondary,#475569)]">
                 <div className="font-bold">Confirmation required</div>
                 <p className="mt-1 leading-5">{pendingAction.summary}</p>
                 <div className="mt-3 flex gap-2">
@@ -422,14 +422,14 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
               </div>
             )}
             {error && (
-              <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              <div className="flex items-center justify-between gap-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] px-3 py-2 text-xs font-semibold text-[var(--st-red,#c22a31)]">
                 <span>{error}</span>
                 {lastQuestion && (
                   <button
                     type="button"
                     title="Retry"
                     onClick={() => ask(lastQuestion)}
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded hover:bg-red-100"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded hover:bg-[color-mix(in_srgb,var(--st-red,#c22a31)_16%,transparent)]"
                   >
                     <FiRefreshCw />
                   </button>
@@ -457,7 +457,7 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
               maxLength={500}
               disabled={scope?.length === 0 || hydratedKey !== storageKey}
               placeholder={scope?.length === 0 ? "Select a tenant first" : "Ask about your fleet…"}
-              className="min-h-10 flex-1 resize-none rounded-md border border-[var(--st-border)] px-3 py-2 text-xs text-[var(--st-ink)] outline-none focus:border-[#1a7a75]"
+              className="min-h-10 flex-1 resize-none rounded-md border border-[var(--st-border)] px-3 py-2 text-xs text-[var(--st-ink)] outline-none focus:border-[var(--st-focus,#3b82f6)]"
             />
             {loading ? (
               <button

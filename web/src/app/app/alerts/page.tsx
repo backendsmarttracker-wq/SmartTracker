@@ -333,12 +333,12 @@ function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-4 rounded-lg border border-[#edf2f6] bg-white px-4 py-3 text-left text-sm font-semibold text-[#536987]"
+      className="flex w-full items-center justify-between gap-4 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-4 py-3 text-left text-sm font-semibold text-[var(--st-muted,#596b83)]"
     >
       <span>{label}</span>
       <span
         className="relative h-6 w-11 rounded-full transition"
-        style={{ background: checked ? "#23b8c8" : "#d5e2ec" }}
+        style={{ background: checked ? "#23b8c8" : "var(--st-border, #cfd8e6)" }}
       >
         <span
           className="absolute top-1 h-4 w-4 rounded-full bg-white shadow transition"
@@ -573,21 +573,21 @@ export default function AlertsPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-88px)] min-h-[680px] overflow-hidden bg-[#f7faf9] text-[#102a2d] max-lg:h-auto max-lg:min-h-0 max-lg:flex-col max-lg:overflow-visible">
-      <aside className="flex w-[300px] shrink-0 flex-col border-r border-[#e2ecea] bg-white max-lg:w-full max-lg:border-b max-lg:border-r-0">
-        <div className="flex gap-2 border-b border-[#edf3f2] p-4">
+    <div className="flex h-[calc(100vh-88px)] min-h-[680px] overflow-hidden bg-[var(--st-soft,#f7f9fc)] text-[var(--st-ink,#0f172a)] max-lg:h-auto max-lg:min-h-0 max-lg:flex-col max-lg:overflow-visible">
+      <aside className="flex w-[300px] shrink-0 flex-col border-r border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] max-lg:w-full max-lg:border-b max-lg:border-r-0">
+        <div className="flex gap-2 border-b border-[var(--st-line,#e3e8f0)] p-4">
           <div className="relative min-w-0 flex-1">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7b9191]" size={16} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search alerts..." className="h-10 w-full rounded-md border border-[#dce7e5] bg-white pl-9 pr-3 text-xs font-medium outline-none focus:border-[#0b756c]" />
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--st-muted,#596b83)]" size={16} />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search alerts..." className="h-10 w-full rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] pl-9 pr-3 text-xs font-medium outline-none focus:border-[var(--st-focus,#3b82f6)]" />
           </div>
-          <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-[#dce7e5] bg-white text-[#52706e]" aria-label="Filter alert types"><FiFilter size={17} /></button>
+          <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)]" aria-label="Filter alert types"><FiFilter size={17} /></button>
         </div>
 
-        <div className="space-y-2 border-b border-[#edf3f2] p-4">
+        <div className="space-y-2 border-b border-[var(--st-line,#e3e8f0)] p-4">
           {[
-            { key: "All", label: "All Alerts", count: knownAlerts.length + configuredAlertCount, color: "#08766c", bg: "#08766c" },
-            { key: "Critical", label: "Critical", count: criticalCount, color: "#ef476f", bg: "#fff5f6" },
-            { key: "Non Critical", label: "Non Critical", count: nonCriticalCount, color: "#e49a13", bg: "#fffaf0" },
+            { key: "All", label: "All Alerts", count: knownAlerts.length + configuredAlertCount, color: "var(--st-blue, #1d4ed8)", bg: "var(--st-button, #1d4ed8)" },
+            { key: "Critical", label: "Critical", count: criticalCount, color: "var(--st-red, #c22a31)", bg: "color-mix(in srgb, var(--st-red, #c22a31) 12%, transparent)" },
+            { key: "Non Critical", label: "Non Critical", count: nonCriticalCount, color: "var(--st-amber, #9a5405)", bg: "color-mix(in srgb, var(--st-amber, #9a5405) 12%, transparent)" },
           ].map((item) => (
             <button key={item.key} type="button" onClick={() => setSeverityFilter(item.key as typeof severityFilter)} className="flex h-10 w-full items-center justify-between rounded-md px-3 text-xs font-bold transition" style={{ background: severityFilter === item.key ? item.bg : "transparent", color: severityFilter === item.key && item.key === "All" ? "white" : item.color }}>
               <span className="flex items-center gap-2">{item.key !== "All" && <FiAlertCircle size={15} />}{item.label}</span>
@@ -596,27 +596,27 @@ export default function AlertsPage() {
           ))}
         </div>
 
-        <div className="border-b border-[#edf3f2] px-4 py-4">
-          <p className="mb-2 text-[10px] font-extrabold uppercase text-[#496765]">Showing alerts from</p>
-          <div className="flex items-center gap-2 rounded-md border border-[#dce7e5] px-3 py-2 text-xs font-semibold text-[#52706e]"><FiCalendar size={14} /><span className="truncate">{showingFrom}</span></div>
+        <div className="border-b border-[var(--st-line,#e3e8f0)] px-4 py-4">
+          <p className="mb-2 text-[10px] font-extrabold uppercase text-[var(--st-secondary,#475569)]">Showing alerts from</p>
+          <div className="flex items-center gap-2 rounded-md border border-[var(--st-line,#e3e8f0)] px-3 py-2 text-xs font-semibold text-[var(--st-secondary,#475569)]"><FiCalendar size={14} /><span className="truncate">{showingFrom}</span></div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-3 max-lg:max-h-[420px]">
-          {loading ? <div className="p-5 text-sm font-semibold text-[#78908e]">Loading alerts...</div> : visibleCategories.length === 0 ? <div className="p-5 text-sm font-semibold text-[#78908e]">No alert category matches your search.</div> : visibleCategories.map((category, index) => {
+          {loading ? <div className="p-5 text-sm font-semibold text-[var(--st-muted,#596b83)]">Loading alerts...</div> : visibleCategories.length === 0 ? <div className="p-5 text-sm font-semibold text-[var(--st-muted,#596b83)]">No alert category matches your search.</div> : visibleCategories.map((category, index) => {
             const count = categoryCounts.get(category.key) ?? 0;
             const isConfigured = savedSettingsByKey.has(category.key);
             const selected = selectedCategory.key === category.key;
             const showGroup = category.group && category.group !== visibleCategories[index - 1]?.group;
             return <div key={category.key}>
-              {showGroup && <div className="mb-2 mt-3 px-1 text-[10px] font-extrabold uppercase text-[#0b756c]">{category.group}</div>}
-              <button type="button" onClick={() => selectCategory(category.key)} className="mb-2 w-full rounded-md border p-3 text-left transition" style={{ borderColor: selected ? "#b9ddd8" : "#e8efee", background: selected ? "#f2fbf9" : "#fff" }}>
+              {showGroup && <div className="mb-2 mt-3 px-1 text-[10px] font-extrabold uppercase text-[var(--st-blue,#1d4ed8)]">{category.group}</div>}
+              <button type="button" onClick={() => selectCategory(category.key)} className="mb-2 w-full rounded-md border p-3 text-left transition" style={{ borderColor: selected ? "var(--st-focus, #3b82f6)" : "var(--st-line, #e3e8f0)", background: selected ? "var(--st-blue-soft, #e8effd)" : "var(--st-surface, #fff)" }}>
                 <div className="flex gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#b9ddd8] bg-[#f2fbf9] text-[#08766c]">{category.key === "geofence" ? <FiMapPin size={18} /> : category.key === "unexpectedMovement" ? <FiTruck size={18} /> : <FiAlertCircle size={18} />}</span>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--st-border,#cfd8e6)] bg-[var(--st-blue-soft,#e8effd)] text-[var(--st-blue,#1d4ed8)]">{category.key === "geofence" ? <FiMapPin size={18} /> : category.key === "unexpectedMovement" ? <FiTruck size={18} /> : <FiAlertCircle size={18} />}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-extrabold leading-5 text-[#294946]">{category.title} <b className="text-[#08766c]">{count > 0 ? `: ${count}` : isConfigured ? ": Alert Set" : ""}</b></span>
-                    {category.description && <span className="mt-1 block text-[10px] font-medium leading-4 text-[#718986]">{category.description}</span>}
-                    <span className="mt-2 inline-flex rounded-full bg-[#ddf4ef] px-2.5 py-1 text-[9px] font-bold text-[#08766c]">{isConfigured ? "Configured" : category.autoGenerated ? "Auto Generated" : "Not Configured"}</span>
-                    <span onClick={(event) => { event.stopPropagation(); void openSettings(category); }} className="mt-2 block cursor-pointer text-[10px] font-bold text-[#0b8b80]">Set alert to receive notifications</span>
+                    <span className="block text-xs font-extrabold leading-5 text-[var(--st-ink,#0f172a)]">{category.title} <b className="text-[var(--st-blue,#1d4ed8)]">{count > 0 ? `: ${count}` : isConfigured ? ": Alert Set" : ""}</b></span>
+                    {category.description && <span className="mt-1 block text-[10px] font-medium leading-4 text-[var(--st-muted,#596b83)]">{category.description}</span>}
+                    <span className="mt-2 inline-flex rounded-full bg-[var(--st-blue-soft,#e8effd)] px-2.5 py-1 text-[9px] font-bold text-[var(--st-blue,#1d4ed8)]">{isConfigured ? "Configured" : category.autoGenerated ? "Auto Generated" : "Not Configured"}</span>
+                    <span onClick={(event) => { event.stopPropagation(); void openSettings(category); }} className="mt-2 block cursor-pointer text-[10px] font-bold text-[var(--st-blue,#1d4ed8)]">Set alert to receive notifications</span>
                   </span>
                 </div>
               </button>
@@ -627,57 +627,57 @@ export default function AlertsPage() {
 
       <main className="min-w-0 flex-1 overflow-hidden p-5 max-lg:min-h-[720px] max-sm:p-3">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-          <div><h1 className="text-2xl font-extrabold text-[#173d3a]">Alerts</h1><p className="mt-1 text-xs font-medium text-[#6d8381]">Monitor and manage all vehicle alerts in real time.</p></div>
+          <div><h1 className="text-2xl font-extrabold text-[var(--st-ink,#0f172a)]">Alerts</h1><p className="mt-1 text-xs font-medium text-[var(--st-muted,#596b83)]">Monitor and manage all vehicle alerts in real time.</p></div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-10 items-center gap-2 rounded-md border border-[#dce7e5] bg-white px-3 text-xs font-semibold text-[#45635f]"><FiCalendar size={15} /><select value={period} onChange={(event) => { setPeriod(event.target.value as PeriodKey); setPage(1); }} className="bg-transparent outline-none">{Object.entries(PERIODS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></label>
-            <button type="button" onClick={() => setSeverityFilter(severityFilter === "All" ? "Critical" : severityFilter === "Critical" ? "Non Critical" : "All")} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#dce7e5] bg-white px-3 text-xs font-bold text-[#45635f]"><FiFilter size={15} />Filters</button>
-            <button type="button" onClick={() => setTableSearch(tableSearch ? "" : search)} className="grid h-10 w-10 place-items-center rounded-md border border-[#dce7e5] bg-white text-[#45635f]" aria-label="Search table"><FiSearch size={17} /></button>
-            <button type="button" onClick={exportAlerts} className="grid h-10 w-10 place-items-center rounded-md border border-[#dce7e5] bg-white text-[#45635f]" aria-label="Download alerts"><FiDownload size={17} /></button>
-            <button type="button" className="grid h-10 w-10 place-items-center rounded-md border border-[#dce7e5] bg-white text-[#45635f]" aria-label="Send alerts"><FiMail size={17} /></button>
-            <button type="button" onClick={load} className="grid h-10 w-10 place-items-center rounded-md border border-[#dce7e5] bg-white text-[#45635f]" aria-label="Refresh alerts"><FiRefreshCw size={17} /></button>
+            <label className="flex h-10 items-center gap-2 rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-xs font-semibold text-[var(--st-secondary,#475569)]"><FiCalendar size={15} /><select value={period} onChange={(event) => { setPeriod(event.target.value as PeriodKey); setPage(1); }} className="bg-transparent outline-none">{Object.entries(PERIODS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></label>
+            <button type="button" onClick={() => setSeverityFilter(severityFilter === "All" ? "Critical" : severityFilter === "Critical" ? "Non Critical" : "All")} className="inline-flex h-10 items-center gap-2 rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-xs font-bold text-[var(--st-secondary,#475569)]"><FiFilter size={15} />Filters</button>
+            <button type="button" onClick={() => setTableSearch(tableSearch ? "" : search)} className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)]" aria-label="Search table"><FiSearch size={17} /></button>
+            <button type="button" onClick={exportAlerts} className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)]" aria-label="Download alerts"><FiDownload size={17} /></button>
+            <button type="button" className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)]" aria-label="Send alerts"><FiMail size={17} /></button>
+            <button type="button" onClick={load} className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] text-[var(--st-secondary,#475569)]" aria-label="Refresh alerts"><FiRefreshCw size={17} /></button>
           </div>
         </div>
 
-        {tableSearch !== "" && <div className="relative mb-3 max-w-sm"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#78908e]" size={15} /><input autoFocus value={tableSearch} onChange={(event) => { setTableSearch(event.target.value); setPage(1); }} placeholder="Search table..." className="h-10 w-full rounded-md border border-[#dce7e5] bg-white pl-9 pr-9 text-xs outline-none" /><button type="button" onClick={() => setTableSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78908e]" aria-label="Close search"><FiX /></button></div>}
+        {tableSearch !== "" && <div className="relative mb-3 max-w-sm"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--st-muted,#596b83)]" size={15} /><input autoFocus value={tableSearch} onChange={(event) => { setTableSearch(event.target.value); setPage(1); }} placeholder="Search table..." className="h-10 w-full rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] pl-9 pr-9 text-xs outline-none" /><button type="button" onClick={() => setTableSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--st-muted,#596b83)]" aria-label="Close search"><FiX /></button></div>}
 
-        <div className="mb-3 flex items-center gap-2"><h2 className="text-sm font-extrabold text-[#173d3a]">{selectedCategory.title} Alerts</h2><span className="rounded-full bg-[#ddf4ef] px-2.5 py-1 text-[10px] font-bold text-[#08766c]">{filteredSelectedAlerts.length}</span></div>
+        <div className="mb-3 flex items-center gap-2"><h2 className="text-sm font-extrabold text-[var(--st-ink,#0f172a)]">{selectedCategory.title} Alerts</h2><span className="rounded-full bg-[var(--st-blue-soft,#e8effd)] px-2.5 py-1 text-[10px] font-bold text-[var(--st-blue,#1d4ed8)]">{filteredSelectedAlerts.length}</span></div>
 
-        <div className="overflow-hidden rounded-md border border-[#e3ecea] bg-white">
-          <div className="grid grid-cols-[1.15fr_.8fr_.9fr_1.45fr_.65fr_28px] gap-3 bg-[#f0f7f6] px-4 py-3 text-[10px] font-extrabold text-[#55716e] max-md:hidden"><div>Vehicle Number</div><div>Driver</div><div>Alert Time</div><div>Details</div><div>Severity</div><div /></div>
+        <div className="overflow-hidden rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)]">
+          <div className="grid grid-cols-[1.15fr_.8fr_.9fr_1.45fr_.65fr_28px] gap-3 bg-[var(--st-soft,#f7f9fc)] px-4 py-3 text-[10px] font-extrabold text-[var(--st-secondary,#475569)] max-md:hidden"><div>Vehicle Number</div><div>Driver</div><div>Alert Time</div><div>Details</div><div>Severity</div><div /></div>
           <div className="max-h-[calc(100vh-300px)] min-h-[360px] overflow-auto">
-            {loading ? <div className="py-16 text-center text-sm font-semibold text-[#78908e]">Loading alerts...</div> : pagedAlerts.length === 0 ? <div className="py-16 text-center text-sm font-semibold text-[#78908e]">No records for this alert type in the selected period.</div> : pagedAlerts.map((alert) => {
+            {loading ? <div className="py-16 text-center text-sm font-semibold text-[var(--st-muted,#596b83)]">Loading alerts...</div> : pagedAlerts.length === 0 ? <div className="py-16 text-center text-sm font-semibold text-[var(--st-muted,#596b83)]">No records for this alert type in the selected period.</div> : pagedAlerts.map((alert) => {
               const severity = norm(alert.severity || "INFO");
               const critical = severity === "CRITICAL";
-              return <div key={alert.id ?? `${alert.alertType}-${alertTime(alert)}`} className="grid min-h-[68px] grid-cols-[1.15fr_.8fr_.9fr_1.45fr_.65fr_28px] items-center gap-3 border-b border-[#edf3f2] px-4 py-3 text-xs text-[#496562] last:border-b-0 max-md:grid-cols-[1fr_auto] max-md:gap-y-2">
-                <div className="flex min-w-0 items-center gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e4f6f2] text-[#08766c]"><FiTruck size={15} /></span><span className="min-w-0"><strong className="block truncate text-[#173d3a]">{vehicleName(alert, deviceMaps)}</strong><span className="mt-0.5 block truncate text-[10px]">{alert.vehiclePlate ?? alert.deviceImei ?? "Tracked vehicle"}</span></span></div>
-                <div className="flex items-center gap-2 max-md:justify-end"><span className="grid h-7 w-7 place-items-center rounded-full bg-[#e4f6f2] text-[10px] font-extrabold text-[#08766c]">{driverName(alert, deviceMaps).charAt(0).toUpperCase()}</span><span className="truncate">{driverName(alert, deviceMaps)}</span></div>
-                <div className="flex items-center gap-2"><FiCalendar className="shrink-0 text-[#08766c]" size={15} /><span>{dateText(alertTime(alert))}</span></div>
-                <div className="min-w-0 max-md:text-right"><div className="flex items-center gap-2 max-md:justify-end"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#08766c]" /><span className="truncate">{alert.message ?? alert.relatedGeofenceName ?? alert.alertType ?? "-"}</span></div>{(alert.address || alert.relatedGeofenceName) && <div className="mt-1 flex items-center gap-1 truncate text-[10px] text-[#78908e] max-md:justify-end"><FiMapPin size={11} />{alert.address ?? alert.relatedGeofenceName}</div>}</div>
-                <div><span className="inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold" style={{ color: critical ? "#df365f" : "#c67e00", background: critical ? "#fff1f4" : "#fff7e7" }}>{critical ? "Critical" : "Non Critical"}</span></div>
-                <button type="button" className="grid h-7 w-7 place-items-center text-[#59716f]" aria-label="Alert options"><FiMoreVertical size={16} /></button>
+              return <div key={alert.id ?? `${alert.alertType}-${alertTime(alert)}`} className="grid min-h-[68px] grid-cols-[1.15fr_.8fr_.9fr_1.45fr_.65fr_28px] items-center gap-3 border-b border-[var(--st-line,#e3e8f0)] px-4 py-3 text-xs text-[var(--st-secondary,#475569)] last:border-b-0 max-md:grid-cols-[1fr_auto] max-md:gap-y-2">
+                <div className="flex min-w-0 items-center gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--st-blue-soft,#e8effd)] text-[var(--st-blue,#1d4ed8)]"><FiTruck size={15} /></span><span className="min-w-0"><strong className="block truncate text-[var(--st-ink,#0f172a)]">{vehicleName(alert, deviceMaps)}</strong><span className="mt-0.5 block truncate text-[10px]">{alert.vehiclePlate ?? alert.deviceImei ?? "Tracked vehicle"}</span></span></div>
+                <div className="flex items-center gap-2 max-md:justify-end"><span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--st-blue-soft,#e8effd)] text-[10px] font-extrabold text-[var(--st-blue,#1d4ed8)]">{driverName(alert, deviceMaps).charAt(0).toUpperCase()}</span><span className="truncate">{driverName(alert, deviceMaps)}</span></div>
+                <div className="flex items-center gap-2"><FiCalendar className="shrink-0 text-[var(--st-blue,#1d4ed8)]" size={15} /><span>{dateText(alertTime(alert))}</span></div>
+                <div className="min-w-0 max-md:text-right"><div className="flex items-center gap-2 max-md:justify-end"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--st-button,#1d4ed8)]" /><span className="truncate">{alert.message ?? alert.relatedGeofenceName ?? alert.alertType ?? "-"}</span></div>{(alert.address || alert.relatedGeofenceName) && <div className="mt-1 flex items-center gap-1 truncate text-[10px] text-[var(--st-muted,#596b83)] max-md:justify-end"><FiMapPin size={11} />{alert.address ?? alert.relatedGeofenceName}</div>}</div>
+                <div><span className="inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold" style={{ color: critical ? "var(--st-red, #c22a31)" : "var(--st-amber, #9a5405)", background: critical ? "color-mix(in srgb, var(--st-red, #c22a31) 12%, transparent)" : "color-mix(in srgb, var(--st-amber, #9a5405) 12%, transparent)" }}>{critical ? "Critical" : "Non Critical"}</span></div>
+                <button type="button" className="grid h-7 w-7 place-items-center text-[var(--st-muted,#596b83)]" aria-label="Alert options"><FiMoreVertical size={16} /></button>
               </div>;
             })}
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[#5f7774]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-[var(--st-muted,#596b83)]">
           <span>Showing {filteredSelectedAlerts.length === 0 ? 0 : (Math.min(page, pageCount) - 1) * pageSize + 1} to {Math.min(Math.min(page, pageCount) * pageSize, filteredSelectedAlerts.length)} of {filteredSelectedAlerts.length} alerts</span>
-          <div className="flex items-center gap-1"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="grid h-8 w-8 place-items-center rounded-md border border-[#dce7e5] bg-white disabled:opacity-40" aria-label="Previous page"><FiChevronLeft /></button>{Array.from({ length: Math.min(pageCount, 5) }, (_, index) => index + 1).map((number) => <button key={number} type="button" onClick={() => setPage(number)} className="grid h-8 w-8 place-items-center rounded-md border text-xs font-bold" style={{ background: page === number ? "#08766c" : "white", borderColor: page === number ? "#08766c" : "#dce7e5", color: page === number ? "white" : "#496562" }}>{number}</button>)}<button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="grid h-8 w-8 place-items-center rounded-md border border-[#dce7e5] bg-white disabled:opacity-40" aria-label="Next page"><FiChevronRight /></button></div>
+          <div className="flex items-center gap-1"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="grid h-8 w-8 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] disabled:opacity-40" aria-label="Previous page"><FiChevronLeft /></button>{Array.from({ length: Math.min(pageCount, 5) }, (_, index) => index + 1).map((number) => <button key={number} type="button" onClick={() => setPage(number)} className="grid h-8 w-8 place-items-center rounded-md border text-xs font-bold" style={{ background: page === number ? "#08766c" : "white", borderColor: page === number ? "#08766c" : "#dce7e5", color: page === number ? "white" : "#496562" }}>{number}</button>)}<button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="grid h-8 w-8 place-items-center rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] disabled:opacity-40" aria-label="Next page"><FiChevronRight /></button></div>
         </div>
       </main>
 
       {settingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#061337]/45 px-4 py-6">
-          <div className="max-h-[92vh] w-full max-w-[720px] overflow-hidden rounded-xl bg-white shadow-[0_24px_80px_rgba(6,19,55,0.25)]">
-            <div className="flex items-center justify-between border-b border-[#edf2f6] px-6 py-5">
+          <div className="max-h-[92vh] w-full max-w-[720px] overflow-hidden rounded-xl bg-[var(--st-surface,#fff)] shadow-[0_24px_80px_rgba(6,19,55,0.25)]">
+            <div className="flex items-center justify-between border-b border-[var(--st-line,#e3e8f0)] px-6 py-5">
               <div>
-                <h3 className="text-lg font-extrabold text-[#061337]">Alert Details</h3>
-                <p className="mt-1 text-sm font-semibold text-[#536987]">{settingCategory.title}</p>
+                <h3 className="text-lg font-extrabold text-[var(--st-ink,#0f172a)]">Alert Details</h3>
+                <p className="mt-1 text-sm font-semibold text-[var(--st-muted,#596b83)]">{settingCategory.title}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setSettingCategory(null)}
-                className="grid h-9 w-9 place-items-center rounded-lg bg-[#f4f8fb] text-[#536987]"
+                className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--st-soft,#f7f9fc)] text-[var(--st-muted,#596b83)]"
                 aria-label="Close alert settings"
               >
                 <FiX size={20} />
@@ -686,34 +686,34 @@ export default function AlertsPage() {
 
             <div className="max-h-[calc(92vh-82px)] overflow-y-auto px-6 py-5">
               <div className="grid gap-4 md:grid-cols-2">
-                <label className="grid gap-2 text-sm font-bold text-[#536987]">
+                <label className="grid gap-2 text-sm font-bold text-[var(--st-muted,#596b83)]">
                   <span>Sub User Name</span>
                   <select
                     value={alertSettings.subUserName}
                     onChange={(event) => updateSettings("subUserName", event.target.value)}
-                    className="h-11 rounded-lg border border-[#d5e2ec] bg-white px-3 text-sm font-semibold text-[#061337] outline-none"
+                    className="h-11 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-sm font-semibold text-[var(--st-ink,#0f172a)] outline-none"
                   >
                     <option value="all">All Subusers</option>
                   </select>
                 </label>
 
-                <label className="grid gap-2 text-sm font-bold text-[#536987]">
+                <label className="grid gap-2 text-sm font-bold text-[var(--st-muted,#596b83)]">
                   <span>Vehicle Group Name</span>
                   <select
                     value={alertSettings.vehicleGroupName}
                     onChange={(event) => updateSettings("vehicleGroupName", event.target.value)}
-                    className="h-11 rounded-lg border border-[#d5e2ec] bg-white px-3 text-sm font-semibold text-[#061337] outline-none"
+                    className="h-11 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-sm font-semibold text-[var(--st-ink,#0f172a)] outline-none"
                   >
                     <option value="all">All Vehicle Group Name</option>
                   </select>
                 </label>
               </div>
 
-              <div className="mt-5 grid gap-2 text-sm font-bold text-[#536987]">
+              <div className="mt-5 grid gap-2 text-sm font-bold text-[var(--st-muted,#596b83)]">
                 <span>Vehicles*</span>
-                <div className="max-h-44 overflow-y-auto rounded-lg border border-[#d5e2ec] bg-white p-2">
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-2">
                   {uniqueDevices.length === 0 ? (
-                    <div className="px-3 py-4 text-sm font-semibold text-[#7890aa]">Select Vehicles</div>
+                    <div className="px-3 py-4 text-sm font-semibold text-[var(--st-muted,#596b83)]">Select Vehicles</div>
                   ) : (
                     uniqueDevices.map((device) => {
                       const id = String(device.id ?? device.imei ?? "");
@@ -723,14 +723,14 @@ export default function AlertsPage() {
                           key={id}
                           type="button"
                           onClick={() => toggleVehicle(device)}
-                          className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-semibold text-[#061337] hover:bg-[#f4f8fb]"
+                          className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-semibold text-[var(--st-ink,#0f172a)] hover:bg-[var(--st-soft,#f7f9fc)]"
                         >
                           <span className="truncate">{deviceOptionLabel(device)}</span>
                           <span
                             className="grid h-5 w-5 place-items-center rounded border text-[11px]"
                             style={{
-                              borderColor: checked ? "#23b8c8" : "#c9d8e5",
-                              background: checked ? "#23b8c8" : "#fff",
+                              borderColor: checked ? "#0e7490" : "var(--st-border, #cfd8e6)",
+                              background: checked ? "#0e7490" : "var(--st-surface, #fff)",
                               color: "#fff",
                             }}
                           >
@@ -744,13 +744,13 @@ export default function AlertsPage() {
               </div>
 
               {settingsError && (
-                <div className="mt-5 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm font-semibold text-[#b91c1c]">
+                <div className="mt-5 rounded-lg border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_12%,transparent)] px-4 py-3 text-sm font-semibold text-[var(--st-red,#c22a31)]">
                   {settingsError}
                 </div>
               )}
 
               <div className="mt-6">
-                <h4 className="text-base font-extrabold text-[#061337]">Notifications</h4>
+                <h4 className="text-base font-extrabold text-[var(--st-ink,#0f172a)]">Notifications</h4>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <Toggle
                     label="Web Notifications"
@@ -776,12 +776,12 @@ export default function AlertsPage() {
               </div>
 
               <div className="mt-6">
-                <h4 className="text-base font-extrabold text-[#061337]">Notification Settings</h4>
-                <p className="mt-2 text-sm font-semibold leading-6 text-[#536987]">
+                <h4 className="text-base font-extrabold text-[var(--st-ink,#0f172a)]">Notification Settings</h4>
+                <p className="mt-2 text-sm font-semibold leading-6 text-[var(--st-muted,#596b83)]">
                   Above enabled notifications will only be sent based on the following conditions.
                 </p>
-                <div className="mt-3 rounded-lg border border-[#edf2f6] bg-[#f8fafc] p-4">
-                  <div className="mb-3 text-sm font-extrabold text-[#061337]">Trips</div>
+                <div className="mt-3 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-soft,#f7f9fc)] p-4">
+                  <div className="mb-3 text-sm font-extrabold text-[var(--st-ink,#0f172a)]">Trips</div>
                   <Toggle
                     label="Send notifications only when vehicle is on a trip."
                     checked={alertSettings.tripsOnly}
@@ -790,11 +790,11 @@ export default function AlertsPage() {
                 </div>
               </div>
 
-              <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#edf2f6] pt-5">
+              <div className="mt-6 flex items-center justify-end gap-3 border-t border-[var(--st-line,#e3e8f0)] pt-5">
                 <button
                   type="button"
                   onClick={() => setSettingCategory(null)}
-                  className="h-10 rounded-lg border border-[#d5e2ec] px-5 text-sm font-bold text-[#536987]"
+                  className="h-10 rounded-lg border border-[var(--st-line,#e3e8f0)] px-5 text-sm font-bold text-[var(--st-muted,#596b83)]"
                 >
                   Cancel
                 </button>
