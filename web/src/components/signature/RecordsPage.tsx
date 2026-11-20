@@ -25,6 +25,12 @@ const deviceColumns: Column[] = [
   },
   { key: "imei", label: "IMEI" },
   { key: "deviceType", label: "Device type" },
+  {
+    key: "simNumber",
+    label: "SIM card",
+    sortable: false,
+    render: (row) => textOf(read(row, "simNumber", "simCard")),
+  },
   { key: "organisationName", label: "Account" },
   { key: "status", label: "Status" },
   {

@@ -21,7 +21,7 @@ class LiveTrackingBoundaryTest {
     final TelemetryEventRepository telemetry=mock(TelemetryEventRepository.class);
     final FuelReadingRepository fuel=mock(FuelReadingRepository.class);
     final LiveTrackingController controller=new LiveTrackingController(devices,telemetry,mock(DeviceAlertRepository.class),mock(GeofenceRepository.class),fuel,mock(UserRepository.class),mock(TelemetryService.class),directory,gate);
-    DeviceDto dto(UUID id){return new DeviceDto(id,"990000000000001","Fixture","GPS",null,"TEST",null,Instant.now(),null,null,null,null,null,null,null,null,null,null);}
+    DeviceDto dto(UUID id){return new DeviceDto(id,"990000000000001","Fixture","GPS",null,"TEST",null,Instant.now(),null,null,null,null,null,null,null,null,null,null,null,null);}
     @Test void cursorSurvivesUnlicensedPageWithoutLeakingTelemetry(){
         UUID id=UUID.randomUUID();var asOf=Instant.now();
         when(directory.cursor(null,100,"",List.of(),"vehicles")).thenReturn(new DeviceDirectoryService.CursorPage(List.of(dto(id)),"next",true,asOf));

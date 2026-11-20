@@ -94,7 +94,9 @@ public class DeviceService {
                 e.getGatewayDevice() != null ? e.getGatewayDevice().getName() : null,
                 e.getFuelMeasurementRange(),
                 e.getTankCapacityLiters(),
-                e.getSensorBatteryLowMv()
+                e.getSensorBatteryLowMv(),
+                e.getSimNumber() != null && !e.getSimNumber().isBlank() ? e.getSimNumber() : e.getSimCard(),
+                e.getMobileCarrier()
         );
     }
 }

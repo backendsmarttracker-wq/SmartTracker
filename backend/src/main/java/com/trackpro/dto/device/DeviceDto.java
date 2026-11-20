@@ -21,6 +21,8 @@ public record DeviceDto(
         String gatewayDeviceName,
         Integer fuelMeasurementRange,
         Double tankCapacityLiters,
-        Integer sensorBatteryLowMv
+        Integer sensorBatteryLowMv,
+        String simNumber,
+        String mobileCarrier
 ) {
 }
