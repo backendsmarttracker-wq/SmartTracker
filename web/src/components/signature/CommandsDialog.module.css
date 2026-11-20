@@ -90,8 +90,8 @@
   color: var(--st-secondary);
   font-size: 12.5px;
 }
-code,
-pre {
+.dialog code,
+.dialog pre {
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
   font-size: 12.5px;
 }
