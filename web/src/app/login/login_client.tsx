@@ -232,7 +232,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
                 </>
               ) : (
                 <>
-                  Sign in to dashboard
+                  Sign in
                   <LuArrowRight aria-hidden="true" />
                 </>
               )}
