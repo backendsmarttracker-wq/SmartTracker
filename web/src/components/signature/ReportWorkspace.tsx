@@ -13,6 +13,8 @@ import DataTable, { type Column } from "./DataTable";
 import { pageById } from "./navigation";
 import { escapeHtml, read, rowsFrom, textOf, type DataRow } from "./data";
 import { useWorkspace } from "./WorkspaceContext";
+import Icon from "./Icon";
+import { accentFor, accentIcon } from "./accent";
 type Definition = {
   kind: string;
   title: string;
@@ -476,8 +478,11 @@ export default function ReportWorkspace({ id }: { id: string }) {
       )}
       {definition?.note && <p className="st-report-note">{definition.note}</p>}
       <div className="st-band st-report-summary">
-        {metrics.map((metric) => (
-          <div key={metric.label} className="st-report-metric">
+        {metrics.map((metric, index) => (
+          <div key={metric.label} className="st-report-metric" data-accent={accentFor(metric.label, index)}>
+            <i className="st-accent-chip" aria-hidden="true">
+              <Icon name={accentIcon[accentFor(metric.label, index)]} size={16} />
+            </i>
             <span>{metric.label}</span>
             <strong>
               {loading

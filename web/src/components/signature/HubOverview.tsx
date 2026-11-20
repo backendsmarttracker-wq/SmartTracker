@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import PageHeader from "./PageHeader";
 import { pageById } from "./navigation";
 import { useWorkspace } from "./WorkspaceContext";
+import Icon from "./Icon";
+import { accentFor, accentIcon, type Accent } from "./accent";
 
 type Item = { id: string; title: string; status: string; href: string };
 type Overview = { metrics: { label: string; value: number }[]; recentTitle: string; recent: Item[]; attentionTitle: string; attention: Item[]; date: string };
@@ -25,12 +27,12 @@ function OverviewPanel({ id }: { id: string }) {
   return <>
     <PageHeader page={page} onRefresh={() => setRevision((current) => current + 1)} actions={target ? <Link className="st-button st-primary" href={target.href}>{target.label}</Link> : undefined} />
     {scope?.length === 0 ? <section className="st-card st-card-body"><p>Select an account to view this overview.</p></section> : result?.error ? <div className="st-error" role="alert">{result.error} <button className="st-button st-small" onClick={() => setRevision((current) => current + 1)}>Retry</button></div> : !result?.data ? <section className="st-card st-card-body" role="status">Loading overview…</section> : <>
-      <div className="st-band st-band-metrics">{result.data.metrics.map((metric) => <div key={metric.label}><span>{metric.label}</span><strong>{metric.value.toLocaleString()}</strong></div>)}</div>
-      <div className="st-grid st-grid-2" style={{ marginTop: 16 }}><Feed title={result.data.recentTitle} rows={result.data.recent} empty="No records in this scope." href={target.href} /><Feed title={result.data.attentionTitle} rows={result.data.attention} empty="No outstanding checks in this scope." /></div>
+      <div className="st-band st-band-metrics">{result.data.metrics.map((metric, index) => { const accent = accentFor(metric.label, index); return <div key={metric.label} data-accent={accent}><i className="st-accent-chip" aria-hidden="true"><Icon name={accentIcon[accent]} size={16} /></i><span>{metric.label}</span><strong>{metric.value.toLocaleString()}</strong></div>; })}</div>
+      <div className="st-grid st-grid-2" style={{ marginTop: 16 }}><Feed title={result.data.recentTitle} rows={result.data.recent} empty="No records in this scope." href={target.href} accent="blue" /><Feed title={result.data.attentionTitle} rows={result.data.attention} empty="No outstanding checks in this scope." accent="amber" /></div>
       {hub === "maintenance" && <p className="st-muted">Overdue dates are before {result.data.date} (UTC).</p>}
     </>}
   </>;
 }
-function Feed({ title, rows, empty, href }: { title: string; rows: Item[]; empty: string; href?: string }) {
-  return <section className="st-card st-hub-feed"><div className="st-card-head"><h2>{title}</h2>{href && <Link className="st-link" href={href}>View all</Link>}</div><div className="st-card-body">{rows.length ? rows.map((row) => <div className="st-activity-row" key={row.id}><span>{row.title}<small className="st-muted">{row.status.replaceAll("_", " ")}</small></span><Link className="st-link" href={row.href}>Review</Link></div>) : <p className="st-muted">{empty}</p>}</div></section>;
+function Feed({ title, rows, empty, href, accent }: { title: string; rows: Item[]; empty: string; href?: string; accent: Accent }) {
+  return <section className="st-card st-hub-feed" data-accent={accent}><div className="st-card-head"><h2>{title}</h2>{href && <Link className="st-link" href={href}>View all</Link>}</div><div className="st-card-body">{rows.length ? rows.map((row) => <div className="st-activity-row" key={row.id}><span>{row.title}<small className="st-muted">{row.status.replaceAll("_", " ")}</small></span><Link className="st-link" href={row.href}>Review</Link></div>) : <p className="st-muted">{empty}</p>}</div></section>;
 }

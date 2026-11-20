@@ -3125,3 +3125,114 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-table tbody tr:focus-visible td {
   background: color-mix(in srgb, var(--st-blue) 7%, var(--st-surface));
 }
+
+/* ==========================================================================
+   Colour accents ("less white" pass)
+   Semantic hue per tile/card via [data-accent]; every colour is a theme token
+   or a color-mix of one, so light and dark themes both stay legible.
+   Mapping: blue=fleet/vehicles, green=moving/healthy, amber=idle/pending,
+   red=alerts/faults, teal=fuel, violet=drivers/maintenance, slate=neutral.
+   ========================================================================== */
+.st-workspace {
+  --st-teal: color-mix(in srgb, var(--st-green) 50%, var(--st-blue));
+}
+.st-workspace [data-accent] { --st-hue: var(--st-blue); }
+.st-workspace [data-accent="green"] { --st-hue: var(--st-green); }
+.st-workspace [data-accent="amber"] { --st-hue: var(--st-amber); }
+.st-workspace [data-accent="red"] { --st-hue: var(--st-red); }
+.st-workspace [data-accent="teal"] { --st-hue: var(--st-teal); }
+.st-workspace [data-accent="violet"] { --st-hue: var(--st-violet); }
+.st-workspace [data-accent="slate"] { --st-hue: var(--st-secondary); }
+
+/* Icon chip shared by tiles */
+.st-accent-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-hue, var(--st-blue)) 14%, transparent);
+  color: var(--st-hue, var(--st-blue));
+  font-style: normal;
+}
+
+/* Card headers: soft tinted band behind the head, accent tick before the title */
+.st-card:has(> .st-card-head) {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--st-hue, var(--st-blue)) 7%, transparent), transparent 56px),
+    var(--st-surface);
+}
+.st-card > .st-card-head > h2:first-child::before,
+.st-card > .st-card-head > h3:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: -2px;
+  background: var(--st-hue, var(--st-blue));
+}
+.st-card[data-accent] .st-large-figure { color: var(--st-hue); }
+
+/* Dashboard section titles: icon becomes a hue chip */
+.st-widget[data-accent] > .st-section-title svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--st-hue) 14%, transparent);
+  color: var(--st-hue);
+}
+
+/* Solid motion KPIs: translucent icon chip and a light sheen */
+.st-kpi {
+  background-image: linear-gradient(150deg, color-mix(in srgb, currentColor 14%, transparent), transparent 60%);
+}
+.st-kpi > span > svg {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Standalone accent tile (e.g. fuel monitoring summary strip) */
+.st-accent-tile[data-accent] {
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--st-hue) 12%, transparent), transparent 72%),
+    var(--st-surface);
+}
+
+/* Band / metric tiles (dashboard bands, hub overview, report summary) */
+.st-band > [data-accent] {
+  position: relative;
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--st-hue) 12%, transparent), transparent 72%),
+    var(--st-surface);
+}
+.st-band > [data-accent]:has(> .st-accent-chip) { padding-right: 56px; }
+.st-band > [data-accent] > .st-accent-chip {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.st-band > a[data-accent] { transition: background .15s ease; }
+.st-band > a[data-accent]:hover {
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--st-hue) 20%, transparent), transparent 80%),
+    var(--st-surface);
+}
+.st-band > .st-band-action[data-accent] .st-band-action-arrow { color: var(--st-hue); }
+.st-band > [data-accent]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--st-hue) 55%, transparent);
+}
+@media (max-width: 860px) {
+  .st-band > [data-accent]:has(> .st-accent-chip) { padding-right: 46px; }
+  .st-band > [data-accent] > .st-accent-chip { top: 10px; right: 10px; width: 28px; height: 28px; }
+}

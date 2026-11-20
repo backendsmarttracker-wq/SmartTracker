@@ -11,6 +11,7 @@ import {
 import PageHeader from "@/components/signature/PageHeader";
 import { pageById } from "@/components/signature/navigation";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
+import type { Accent } from "@/components/signature/accent";
 
 
 type FuelSensor = {
@@ -146,25 +147,25 @@ function FuelMonitoringWorkspace() {
             icon={FiDroplet}
             label="Fuel sensors"
             value={loading ? "…" : error ? "—" : total}
-            color="#0d7770"
+            accent="teal"
           />
           <Metric
             icon={FiWifi}
             label="Reporting now"
             value={loading ? "…" : error ? "—" : summary.reporting}
-            color="#22a878"
+            accent="green"
           />
           <Metric
             icon={FiAlertTriangle}
             label="Low fuel"
             value={loading ? "…" : error ? "—" : summary.lowFuel}
-            color="#e3a313"
+            accent="amber"
           />
           <Metric
             icon={FiBattery}
             label="Low battery"
             value={loading ? "…" : error ? "—" : summary.lowBattery}
-            color="#ef5268"
+            accent="red"
           />
         </section>
 
@@ -251,19 +252,16 @@ function Metric({
   icon: Icon,
   label,
   value,
-  color,
+  accent,
 }: {
   icon: typeof FiDroplet;
   label: string;
   value: number | string;
-  color: string;
+  accent: Accent;
 }) {
   return (
-    <div className="flex min-h-20 items-center gap-3 border-r border-[var(--st-line)] px-4 last:border-r-0">
-      <span
-        className="grid h-9 w-9 place-items-center rounded-md"
-        style={{ background: `${color}18`, color }}
-      >
+    <div data-accent={accent} className="st-accent-tile flex min-h-20 items-center gap-3 border-r border-[var(--st-line)] px-4 last:border-r-0">
+      <span className="st-accent-chip h-9 w-9" aria-hidden="true">
         <Icon />
       </span>
       <div>

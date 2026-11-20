@@ -14,6 +14,7 @@ import {
 import PageHeader from "./PageHeader";
 import Icon from "./Icon";
 import { pageById } from "./navigation";
+import { accentIcon, type Accent } from "./accent";
 import { useDashboardData } from "./useDashboardData";
 import { useMileageData } from "./useMileageData";
 import { useWorkspace } from "./WorkspaceContext";
@@ -27,27 +28,29 @@ import {
 } from "./data";
 
 const WIDGETS = [
-  ["motion", "Fleet motion", "activity"],
-  ["fuel", "Fuel snapshot", "fuel"],
-  ["connectivity", "Status charts", "dashboard"],
-  ["drivers", "Driver intelligence", "users"],
-  ["telemetry", "Telemetry", "activity"],
-  ["video", "Video snapshot", "video"],
-  ["activity", "Recent activity", "history"],
-  ["mileage", "Mileage by vehicle", "truck"],
+  ["motion", "Fleet motion", "activity", "green"],
+  ["fuel", "Fuel snapshot", "fuel", "teal"],
+  ["connectivity", "Status charts", "dashboard", "blue"],
+  ["drivers", "Driver intelligence", "users", "violet"],
+  ["telemetry", "Telemetry", "activity", "blue"],
+  ["video", "Video snapshot", "video", "red"],
+  ["activity", "Recent activity", "history", "amber"],
+  ["mileage", "Mileage by vehicle", "truck", "green"],
 ] as const;
 type Layout = { order: string[]; hidden: string[] };
 const DEFAULT: Layout = { order: WIDGETS.map(([id]) => id), hidden: [] };
 function Donut({
   label,
   values,
+  accent,
 }: {
   label: string;
   values: { label: string; value: number; color: string }[];
+  accent?: Accent;
 }) {
   const total = values.reduce((sum, item) => sum + item.value, 0);
   return (
-    <article className="st-card">
+    <article className="st-card" data-accent={accent}>
       <div className="st-card-head">
         <h2>{label}</h2>
       </div>
@@ -117,6 +120,8 @@ function Band({
     note?: string;
     href?: string;
     action?: boolean;
+    accent?: Accent;
+    icon?: string;
   }[];
 }) {
   return (
@@ -135,6 +140,11 @@ function Band({
               </>
             ) : (
               <>
+                {item.accent && (
+                  <i className="st-accent-chip" aria-hidden="true">
+                    <Icon name={item.icon ?? accentIcon[item.accent]} size={16} />
+                  </i>
+                )}
                 <span>{item.label}</span>
                 <strong>{item.value}</strong>
               </>
@@ -147,11 +157,12 @@ function Band({
             href={item.href}
             key={item.label}
             className={item.action ? "st-band-action" : undefined}
+            data-accent={item.accent}
           >
             {body}
           </Link>
         ) : (
-          <div key={item.label}>{body}</div>
+          <div key={item.label} data-accent={item.accent}>{body}</div>
         );
       })}
     </div>
@@ -339,7 +350,7 @@ function Mileage({ revision }: { revision: number }) {
 }
 export default function Dashboard() {
   const { account } = useWorkspace();
-  if (account.roles.includes("PLATFORM_ADMIN")) return <><PageHeader page={pageById("dashboard")!} tenant={false} /><div className="st-grid st-grid-2"><section className="st-card"><div className="st-card-head"><h2>Managed accounts</h2></div><div className="st-card-body st-form-stack"><p>View authorised tenants and subaccounts.</p><Link className="st-button st-primary" href="/app/settings/accounts">Open accounts</Link></div></section><section className="st-card"><div className="st-card-head"><h2>Licence inventory</h2></div><div className="st-card-body st-form-stack"><p>Manage seats within your delegated account scope.</p><Link className="st-button" href="/app/settings/licences">Open licences</Link></div></section></div></>;
+  if (account.roles.includes("PLATFORM_ADMIN")) return <><PageHeader page={pageById("dashboard")!} tenant={false} /><div className="st-grid st-grid-2"><section className="st-card" data-accent="blue"><div className="st-card-head"><h2>Managed accounts</h2></div><div className="st-card-body st-form-stack"><p>View authorised tenants and subaccounts.</p><Link className="st-button st-primary" href="/app/settings/accounts">Open accounts</Link></div></section><section className="st-card" data-accent="violet"><div className="st-card-head"><h2>Licence inventory</h2></div><div className="st-card-body st-form-stack"><p>Manage seats within your delegated account scope.</p><Link className="st-button" href="/app/settings/licences">Open licences</Link></div></section></div></>;
   return <FleetDashboard />;
 }
 function FleetDashboard() {
@@ -460,25 +471,25 @@ function FleetDashboard() {
       <Band
         items={[
           {
-            label: "Vehicles with fuel data",
+            label: "Vehicles with fuel data", accent: "blue", icon: "truck",
             value: snapshot?.fuel?.vehicles ?? "—",
             href: "/app/fuel/sensors",
           },
           {
-            label: "Average fuel",
+            label: "Average fuel", accent: "teal", icon: "gauge",
             value: snapshot?.fuel?.averagePercent != null
               ? fmt(snapshot.fuel.averagePercent) + "%"
               : "—",
             href: "/app/fuel-monitoring",
           },
           {
-            label: "Fuel in tanks",
+            label: "Fuel in tanks", accent: "teal", icon: "fuel",
             value: snapshot?.fuel?.totalLitres != null
               ? fmt(snapshot.fuel.totalLitres) + " L"
               : "—",
           },
           {
-            label: "Low fuel vehicles",
+            label: "Low fuel vehicles", accent: "red", icon: "alert",
             value: snapshot?.fuel?.averagePercent != null
               ? snapshot.fuel.lowFuel
               : "—",
@@ -492,6 +503,7 @@ function FleetDashboard() {
       <div className="st-grid st-grid-3">
         <Donut
           label="Device connectivity"
+          accent="teal"
           values={[
             { label: "Online", value: fresh, color: "#0ea5a4" },
             { label: "Offline", value: seenCount - fresh, color: "#e5484d" },
@@ -504,6 +516,7 @@ function FleetDashboard() {
         />
         <Donut
           label="Fleet motion"
+          accent="green"
           values={[
             { label: "Moving", value: counts.moving, color: "#159957" },
             { label: "Idle", value: counts.idle, color: "#d28b08" },
@@ -511,7 +524,7 @@ function FleetDashboard() {
             { label: "Inactive", value: counts.inactive, color: "#8b5cf6" },
           ]}
         />
-        <article className="st-card">
+        <article className="st-card" data-accent="violet">
           <div className="st-card-head">
             <h2>Driver directory</h2>
             <Link href="/app/drivers" className="st-link">
@@ -534,24 +547,24 @@ function FleetDashboard() {
       <Band
         items={[
           {
-            label: "Scored drivers",
+            label: "Scored drivers", accent: "violet", icon: "users",
             value:
               snapshot?.drivers.scored ?? "—",
             href: "/app/drivers",
           },
           {
-            label: "Driver performance",
+            label: "Driver performance", accent: "violet",
             value: "View scores",
             action: true,
             href: "/app/drivers/performance",
           },
           {
-            label: "Open alerts",
+            label: "Open alerts", accent: "red", icon: "bell",
             value: snapshot?.openAlerts ?? "—",
             href: "/app/alerts",
           },
           {
-            label: "Fleet health score",
+            label: "Fleet health score", accent: "green", icon: "shield",
             value:
               fleet.insights?.fleetHealthScore != null
                 ? textOf(fleet.insights.fleetHealthScore) + "/100"
@@ -564,21 +577,21 @@ function FleetDashboard() {
     telemetry: (
       <Band
         items={[
-          { label: "Reporting vehicles", value: seenCount },
+          { label: "Reporting vehicles", value: seenCount, accent: "blue", icon: "truck" },
           {
-            label: "Average speed",
+            label: "Average speed", accent: "green", icon: "gauge",
             value: snapshot?.fleet.averageSpeedKph != null
               ? fmt(snapshot.fleet.averageSpeedKph) + " km/h"
               : "—",
           },
           {
-            label: "Average voltage",
+            label: "Average voltage", accent: "amber", icon: "sensor",
             value: snapshot?.fleet.averageVoltageV != null
               ? fmt(snapshot.fleet.averageVoltageV) + " V"
               : "—",
           },
           {
-            label: "Latest reports",
+            label: "Latest reports", accent: "violet", icon: "cpu",
             value: snapshot?.fleet.total ?? "—",
             href: "/app/devices",
           },
@@ -589,24 +602,24 @@ function FleetDashboard() {
       <Band
         items={[
           {
-            label: "Registered cameras",
+            label: "Registered cameras", accent: "blue", icon: "camera",
             value: snapshot?.cameras ?? "—",
             href: "/app/video/cameras",
           },
           {
-            label: "Streaming",
+            label: "Streaming", accent: "teal",
             value: "View streams",
             href: "/app/cctv",
             action: true,
           },
           {
-            label: "Video events",
+            label: "Video events", accent: "red",
             value: "Review evidence",
             action: true,
             href: "/app/video/events",
           },
           {
-            label: "Driver scores",
+            label: "Driver scores", accent: "violet",
             value: "View scores",
             action: true,
             href: "/app/drivers/performance",
@@ -616,7 +629,7 @@ function FleetDashboard() {
     ),
     activity: (
       <div className={`st-grid${canReadFleetInsights(account) ? " st-grid-2" : ""}`}>
-        {canReadFleetInsights(account) && <article className="st-card">
+        {canReadFleetInsights(account) && <article className="st-card" data-accent="blue">
           <div className="st-card-head">
             <h2>Fleet insights</h2>
             <Link href="/app/analytics" className="st-link">
@@ -651,7 +664,7 @@ function FleetDashboard() {
             )}
           </div>
         </article>}
-        <article className="st-card">
+        <article className="st-card" data-accent="red">
           <div className="st-card-head">
             <h2>Recent activity</h2>
             <Link href="/app/alerts" className="st-link">
@@ -799,6 +812,7 @@ function FleetDashboard() {
               <section
                 key={id}
                 data-widget={id}
+                data-accent={definition[3]}
                 draggable={arranging}
                 className={arranging ? "st-widget is-arranging" : "st-widget"}
                 onDragStart={() => setDrag(id)}
