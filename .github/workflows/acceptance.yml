@@ -268,6 +268,14 @@ jobs:
           grep " $archive$" checksums.txt | sha256sum --check
           tar -xzf "$archive"
           "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "smarttracker-$COMPONENT:${{ github.sha }}"
+      - name: Exercise production backend health command in its runtime
+        if: matrix.component == 'backend'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 deploy/ci/dummy-env.py deploy/env.example "$RUNNER_TEMP/health.env"
+          docker compose -f deploy/compose.yml --env-file "$RUNNER_TEMP/health.env" config --format json > "$RUNNER_TEMP/health-compose.json"
+          python3 deploy/ci/check-backend-health.py "smarttracker-backend:${{ github.sha }}" "$RUNNER_TEMP/health-compose.json"
       - name: Smoke-test the unprivileged standalone web image
         if: matrix.component == 'web'
         shell: bash
