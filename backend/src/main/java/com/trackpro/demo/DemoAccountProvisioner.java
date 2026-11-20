@@ -82,6 +82,7 @@ public class DemoAccountProvisioner implements ApplicationRunner {
                 device.setDeviceType("GPS Tracker");device.setManufacturer("Smart Tracker");device.setModel("Demo simulator");device.setStatus("Offline");
             }
             device.setName(vehicle.name());device.setVehiclePlate(vehicle.plate());
+            device.setSimNumber("Demo SIM");device.setMobileCarrier("Simulated");
             devices.save(device);
         }
         log.info("Demo account ready with {} simulated vehicles",VEHICLES.size());

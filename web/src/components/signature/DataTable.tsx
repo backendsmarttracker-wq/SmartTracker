@@ -1,4 +1,5 @@
 "use client";
+import StatusBadge from "./StatusBadge";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -28,6 +29,9 @@ export type Column = {
 };
 const EMPTY_ROWS: DataRow[] = [];
 const EMPTY_SELECTION: string[] = [];
+/** Plain status-like columns render as coloured badges everywhere this table is used. */
+const STATUS_KEY = /^(status|state|connection|connectionStatus|accountStatus|licenceStatus|licenseStatus)$/i;
+
 export default function DataTable({
   id,
   endpoint,
@@ -532,7 +536,9 @@ export default function DataTable({
                         >
                           {column.render
                             ? column.render(row)
-                            : textOf(read(row, column.key))}
+                            : STATUS_KEY.test(column.key)
+                              ? <StatusBadge value={read(row, column.key)} />
+                              : textOf(read(row, column.key))}
                         </td>
                       ))}
                       <td className="st-row-actions-cell"><RowActions label={textOf(read(row,columns[0].key))} items={[

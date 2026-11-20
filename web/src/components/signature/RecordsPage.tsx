@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { cleanSim } from "@/lib/simText";
 import Link from "next/link";
 import { useState } from "react";
+import StatusBadge from "./StatusBadge";
 import DataTable, { type Column } from "./DataTable";
 import { isOperationsPage, isReportWorkspace } from "./workspacePages";
 import PageHeader from "./PageHeader";
@@ -33,7 +34,7 @@ const deviceColumns: Column[] = [
     render: (row) => cleanSim(String(read(row, "simNumber", "simCard") ?? "")) || "—",
   },
   { key: "organisationName", label: "Account" },
-  { key: "status", label: "Status" },
+  { key: "status", label: "Status", render: (row) => <StatusBadge value={read(row, "status")} /> },
   {
     key: "createdAt",
     label: "Registered",
@@ -55,7 +56,7 @@ const cameraColumns: Column[] = [
     label: "Device ID",
     render: (row) => textOf(read(row, "deviceId", "imei", "serialNo")),
   },
-  { key: "status", label: "Connection" },
+  { key: "status", label: "Connection", render: (row) => <StatusBadge value={read(row, "status")} /> },
   { key: "channels", label: "Channels", numeric: true },
 ];
 const placeColumns: Column[] = [
@@ -100,7 +101,7 @@ const maintenanceColumns: Column[] = [
     render: (row) => textOf(read(row, "task", "title", "name", "serviceType")),
   },
   { key: "dueDate", label: "Due date" },
-  { key: "status", label: "Status" },
+  { key: "status", label: "Status", render: (row) => <StatusBadge value={read(row, "status")} /> },
   { key: "cost", label: "Cost", numeric: true },
 ];
 const sensorColumns: Column[] = [
@@ -113,7 +114,7 @@ const sensorColumns: Column[] = [
   { key: "gatewayDeviceName", label: "Linked vehicle" },
   { key: "tankCapacityLiters", label: "Tank (L)", numeric: true },
   { key: "fuelMeasurementRange", label: "Measurement range", numeric: true },
-  { key: "status", label: "Status" },
+  { key: "status", label: "Status", render: (row) => <StatusBadge value={read(row, "status")} /> },
 ];
 const configs: Record<
   string,

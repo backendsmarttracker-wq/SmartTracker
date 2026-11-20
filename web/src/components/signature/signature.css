@@ -3079,3 +3079,49 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-workspace:not([data-frame-ready]) {
   visibility: hidden;
 }
+
+/* Status badges: tinted pill with a dot; theme tokens keep them legible in light and dark. */
+.st-status-badge {
+  --tone: var(--st-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--tone) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 13%, var(--st-surface));
+  color: color-mix(in srgb, var(--tone) 82%, var(--st-ink));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.st-status-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.st-status-badge[data-tone="good"] { --tone: var(--st-green); }
+.st-status-badge[data-tone="warn"] { --tone: var(--st-amber); }
+.st-status-badge[data-tone="bad"] { --tone: var(--st-red); }
+
+/* Tables: a tinted header band, gentle zebra rows and a clear hover, instead of plain white. */
+.st-table th {
+  background: color-mix(in srgb, var(--st-blue) 7%, var(--st-surface));
+  color: var(--st-ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--st-blue) 18%, var(--st-line));
+}
+.st-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--st-blue) 2.5%, var(--st-surface));
+}
+.st-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--st-blue) 7%, var(--st-surface));
+}
+.st-table tbody tr[data-selected="true"] td,
+.st-table tbody tr[data-selected="true"]:hover td {
+  background: var(--st-blue-soft);
+}
+.st-table tbody tr:focus-visible td {
+  background: color-mix(in srgb, var(--st-blue) 7%, var(--st-surface));
+}
