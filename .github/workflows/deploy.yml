@@ -1,0 +1,49 @@
+name: Deploy to production
+# Deploys main to the VPS after "Production acceptance" passes, so anyone who pushes to main ships without
+# holding registry credentials. The VPS key is restricted to one forced command (deploy <sha>), which deploys
+# only while that commit is still the head of main. The registry token is this job's GITHUB_TOKEN
+# (read-only packages, expires with the job) and is passed on stdin.
+on:
+  workflow_run:
+    workflows: ["Production acceptance"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Deploy
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/deploy' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | ssh -p "$DEPLOY_PORT" -i ~/.ssh/deploy \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "root@$DEPLOY_HOST" "deploy $SHA"
