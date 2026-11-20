@@ -82,3 +82,208 @@
   border: 1px solid var(--st-border, #ddd);
   border-radius: 8px;
 }
+
+/* Vehicle markers: status colour, heading on an inner wrapper, larger when focused. */
+.st-map-marker > .st-vehicle {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.38);
+  transition: opacity 0.2s ease;
+}
+.st-map-marker > .st-vehicle.is-selected {
+  font-size: 16px;
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.45);
+  transform: scale(1.06);
+}
+.st-map-marker > .st-vehicle.is-selected.is-moving {
+  transform: scale(1.14);
+}
+.st-vehicle-rot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s ease;
+}
+.st-vehicle.is-selected .st-vehicle-rot {
+  transition: none;
+}
+
+/* Clusters: white disc, status ring (moving, idle, stopped, inactive), count. */
+.st-cluster-marker {
+  background: transparent;
+  border: 0;
+}
+.st-cluster {
+  position: relative;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.28), 0 3px 8px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
+}
+.st-cluster-ring {
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+}
+.st-cluster-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #17201a;
+  font: 750 12px/1 Inter, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hover label on vehicles and clusters. */
+.leaflet-tooltip.st-vehicle-tooltip {
+  padding: 4px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  font: 700 11px/1.4 Inter, system-ui, sans-serif;
+  white-space: pre-line;
+  box-shadow: 0 8px 18px rgba(2, 6, 23, 0.35);
+}
+.leaflet-tooltip-top.st-vehicle-tooltip::before {
+  border-top-color: rgba(15, 23, 42, 0.94);
+}
+
+/* Focused vehicle card. */
+.st-vehicle-card-popup .leaflet-popup-content {
+  width: 264px !important;
+}
+.st-vcard {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px 11px;
+  font: 12px/1.45 Inter, system-ui, sans-serif;
+  color: var(--st-ink, #0f172a);
+}
+.st-vcard-head {
+  display: grid;
+  padding-right: 22px;
+}
+.st-vcard-head strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.st-vcard-head span,
+.st-vcard-muted,
+.st-vcard-device {
+  color: var(--st-muted, #64748b);
+  font-size: 11px;
+}
+.st-vcard-device {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-vcard-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.st-vcard-state i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+.st-vcard-engine {
+  color: var(--st-muted, #64748b);
+}
+.st-vcard-engine.is-on {
+  color: #16a34a;
+}
+.st-vcard-warning {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(229, 72, 77, 0.12);
+  color: #c42b31;
+  font-size: 11px;
+  font-weight: 600;
+}
+.st-vcard-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--st-line, #e3e8f0);
+  border-radius: 8px;
+  background: var(--st-line, #e3e8f0);
+}
+.st-vcard-tile {
+  display: grid;
+  gap: 1px;
+  padding: 5px 8px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--hue) 12%, transparent), transparent 72%), var(--st-surface, #fff);
+}
+.st-vcard-tile span {
+  color: var(--st-muted, #64748b);
+  font-size: 10.5px;
+}
+.st-vcard-tile strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+.st-vcard-tile strong.is-none {
+  color: var(--st-muted, #64748b);
+  font-weight: 500;
+}
+.st-vcard-location {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: linear-gradient(150deg, rgba(8, 145, 178, 0.1), transparent 72%), var(--st-soft, #f7f9fc);
+}
+.st-vcard-address {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.st-vcard-coords {
+  color: var(--st-blue, #1d4ed8);
+  font-weight: 600;
+  font-size: 11px;
+}
+.st-vcard-coords a,
+.st-vcard-actions a {
+  color: var(--st-blue, #1d4ed8);
+  font-weight: 600;
+  text-decoration: none;
+}
+.st-vcard-coords a:hover,
+.st-vcard-actions a:hover {
+  text-decoration: underline;
+}
+.st-vcard-row strong {
+  margin-left: 4px;
+}
+.st-vcard-actions {
+  display: flex;
+  gap: 14px;
+  padding-top: 7px;
+  border-top: 1px solid var(--st-line, #e3e8f0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-vehicle-rot,
+  .st-map-marker > .st-vehicle {
+    transition: none;
+  }
+}

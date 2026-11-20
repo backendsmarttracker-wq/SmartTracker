@@ -18,12 +18,22 @@ export type MarkerData = {
   motionLabel?: string;
   objectIcon?: string;
   label?: string;
+  /** Motion bucket for cluster rings: moving, idle, stopped or inactive. */
+  status?: string;
+  /** Text for the hover label on the map. */
+  hoverLabel?: string;
+  /** Data is old: the marker is drawn faded. */
+  stale?: boolean;
+  /** Device time of this fix (ms), used to pace the focused vehicle's glide. */
+  fixTime?: number;
 };
 
 export interface MapProps {
   markers: MarkerData[];
   flyToId?: string | null;
   followId?: string | null;
+  /** Focus mode: only this vehicle is shown, the camera follows it and its card opens on hover. */
+  focusId?: string | null;
   center?: [number, number];
   zoom?: number;
   style?: string;

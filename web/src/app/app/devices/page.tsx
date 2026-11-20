@@ -394,6 +394,62 @@ function fieldText(...values: unknown[]) {
   return "NA";
 }
 
+/** "Plate - Name" when both exist and differ, else whichever exists. */
+function hoverLabel(d: DeviceRow) {
+  const plate = String(d.vehiclePlate ?? d.plateNumber ?? "").trim();
+  const name = String(d.name ?? "").trim();
+  if (plate && name && plate.toLowerCase() !== name.toLowerCase()) return `${plate} - ${name}`;
+  return plate || name || "Vehicle";
+}
+
+const CARD_TONE: Record<string, string> = { moving: "#16a34a", idle: "#d97706", stopped: "#e5484d", offline: "#64748b" };
+const CARD_MOTION: Record<string, string> = { moving: "Moving", idle: "Idle", stopped: "Stopped", offline: "Inactive" };
+
+/** Focused-vehicle card: header, state, device, warnings, value tiles and location. Every value is escaped. */
+function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: string, coordinateText: string, voltage: string) {
+  const online = isRecentlyReporting(t);
+  const seen = t.receivedAt ?? t.eventTime;
+  const engineOn = isIgnitionOn(t);
+  const speed = key === "moving" ? `${Math.round(Number(t.speedKph ?? 0))} km/h` : "0 km/h";
+  const odometerM = numberFrom(t.odometerM, t.odometerMeters, t.odometer_m);
+  const todayKm = numberFrom(t.todayKm, t.todayDistanceKm);
+  const todayM = numberFrom(t.todayDistanceM);
+  const today = todayKm != null ? `${todayKm.toFixed(1)} km` : todayM != null ? `${(todayM / 1000).toFixed(1)} km` : null;
+  const updated = seen ? new Date(seen).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
+  const tile = (label: string, value: string | null, hue: string) =>
+    `<div class="st-vcard-tile" style="--hue:${hue}"><span>${escapeHtml(label)}</span><strong${value ? "" : ' class="is-none"'}>${escapeHtml(value ?? "None")}</strong></div>`;
+  const plate = String(d.vehiclePlate ?? d.plateNumber ?? "").trim();
+  const device = [d.model, d.imei ? `IMEI ${d.imei}` : null].filter(Boolean).join(" · ");
+  const lat = Number(t.latitude), lng = Number(t.longitude);
+  return `
+    <div class="st-vcard">
+      <div class="st-vcard-head"><strong>${escapeHtml(plate || shortName(d))}</strong>${plate && d.name && plate !== d.name ? `<span>${escapeHtml(d.name)}</span>` : ""}</div>
+      <div class="st-vcard-state">
+        <span style="color:${CARD_TONE[key]}"><i style="background:${CARD_TONE[key]}"></i>${online ? "Online" : "Offline"} · ${CARD_MOTION[key]}</span>
+        <span class="st-vcard-muted">${escapeHtml(timeAgo(seen))}</span>
+        ${key !== "offline" ? `<span class="st-vcard-engine${engineOn ? " is-on" : ""}">Engine ${engineOn ? "on" : "off"}</span>` : ""}
+      </div>
+      ${device ? `<div class="st-vcard-device">Device · ${escapeHtml(device)}</div>` : ""}
+      ${online ? "" : `<div class="st-vcard-warning">No signal · last report ${escapeHtml(timeAgo(seen))}</div>`}
+      <div class="st-vcard-tiles">
+        ${tile("Speed", speed, "#4f46e5")}
+        ${tile("Today", today, "#0891b2")}
+        ${tile("Odometer", odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null, "#0284c7")}
+        ${tile("Battery", voltage && !/^(—|-|none)$/i.test(voltage) ? voltage : null, "#059669")}
+      </div>
+      <div class="st-vcard-location">
+        <div class="st-vcard-muted">Updated ${escapeHtml(updated)}</div>
+        <div class="st-vcard-address">${escapeHtml(location)}</div>
+        <div class="st-vcard-coords">${escapeHtml(coordinateText)}${Number.isFinite(lat) && Number.isFinite(lng) ? ` · <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open location ↗</a>` : ""}</div>
+      </div>
+      ${d.driverName ? `<div class="st-vcard-row">Driver <strong>${escapeHtml(d.driverName)}</strong></div>` : ""}
+      <div class="st-vcard-actions">
+        <a href="/app/history?deviceId=${encodeURIComponent(d.id)}">History</a>
+        <a href="/app/devices/${encodeURIComponent(d.id)}">Device details</a>
+      </div>
+    </div>`;
+}
+
 function escapeHtml(value: unknown) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -1447,25 +1503,27 @@ function FleetPage() {
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
   // One continuous list: batches of 100 are appended as the user scrolls; refresh reloads every batch shown.
-  const [batches, setBatches] = useState(1);
+  const [batchState, setBatchState] = useState<{ key: string; count: number }>({ key: "", count: 1 });
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const listEnd = useRef<HTMLDivElement | null>(null);
   const focusedDevice = params.get("vehicle");
   const scopeKey = JSON.stringify(scope);
-  useEffect(() => { setBatches(1); }, [scopeKey]);
+  // Batches reset whenever the account scope changes; a status filter needs the whole fleet loaded.
+  const batches = batchState.key === scopeKey ? batchState.count : 1;
+  const loadAll = activeStatus !== "all";
   useEffect(() => {
     // Load the next batch when the end of the list scrolls into view.
     const marker = listEnd.current;
     if (!marker || !nextCursor) return;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setBatches((count) => count + 1);
+      if (entries.some((entry) => entry.isIntersecting)) setBatchState((current) => ({ key: scopeKey, count: (current.key === scopeKey ? current.count : 1) + 1 }));
     }, { rootMargin: "200px" });
     observer.observe(marker);
     return () => observer.disconnect();
-  }, [nextCursor, loading]);
+  }, [nextCursor, loading, scopeKey]);
   useEffect(() => {
-    const timer = setTimeout(() => { setServerSearch(vehicleSearch.trim()); setBatches(1); }, 250);
+    const timer = setTimeout(() => { setServerSearch(vehicleSearch.trim()); setBatchState({ key: "", count: 1 }); }, 250);
     return () => clearTimeout(timer);
   }, [vehicleSearch]);
   const tabKey = JSON.stringify([scopeKey, selected, activePanelTab]);
@@ -1562,7 +1620,7 @@ function FleetPage() {
       if (selectedScope?.length === 0) { setDevices([]); setTelemetry({}); setFuelByVehicle({}); setDashcamByVehicle({}); setNextCursor(null); return; }
       const allDevices: DeviceRow[] = [];
       let cursor: string | null = null, focused: DeviceRow | null = null, ok = true;
-      for (let batch = 0; batch < batches; batch++) {
+      for (let batch = 0; batch < (loadAll ? 50 : batches); batch++) {
         const query = new URLSearchParams({ tab: "objects-page", limit: "100", search: serverSearch });
         if (cursor) query.set("after", cursor);
         if (focusedDevice) query.set("deviceId", focusedDevice);
@@ -1620,7 +1678,7 @@ function FleetPage() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [scopeKey, batches, serverSearch, focusedDevice]);
+  }, [scopeKey, batches, loadAll, serverSearch, focusedDevice]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => { void load(true); }, 0);
@@ -1792,10 +1850,6 @@ function FleetPage() {
   const fleetWide = fleetCounts?.key === scopeKey ? fleetCounts.counts : null;
   const statusCounts = nextCursor ? (fleetWide ?? pageCounts) : pageCounts;
   useEffect(() => {
-    // A status filter must cover the whole fleet, not only the batches scrolled so far.
-    if (activeStatus !== "all" && nextCursor && !loading) setBatches((count) => count + 1);
-  }, [activeStatus, nextCursor, loading]);
-  useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
     const loadCounts = async () => {
@@ -1871,14 +1925,12 @@ function FleetPage() {
           const key = statKey(t ?? null);
           const motionActive = isMotionActive(t ?? null);
           const ignitionOn = isIgnitionOn(t ?? null);
-          const title = shortName(d);
           const location = locationLine(
             d,
             t ?? null,
             addresses[addressKey(t ?? null) ?? ""],
           );
           const coordinateText = coords(t ?? null);
-          const today = todayDistance(t ?? null, d);
           const voltage = batteryVoltage(t ?? null, d);
           return {
             id: d.id,
@@ -1892,24 +1944,11 @@ function FleetPage() {
             motionLabel: motionText(t ?? null),
             objectIcon: d.objectIcon ?? d.icon ?? d.assetIcon ?? d.vehicleType,
             label: markerLabel(d),
-            popupHtml: `
-              <div class="tp-popup-inner">
-                <div class="tp-popup-title">${escapeHtml(title)}</div>
-                <div class="tp-popup-status">
-                  <strong>${escapeHtml(statusText(t ?? null))}</strong>
-                  ${today ? `<span>| Today: ${escapeHtml(today)}</span>` : ""}
-                </div>
-                <div class="tp-popup-muted">Last data received ${escapeHtml(timeAgo(t.receivedAt ?? t.eventTime))}</div>
-                <div class="tp-popup-location">${escapeHtml(location)}</div>
-                <div class="tp-popup-coords">${escapeHtml(coordinateText)}</div>
-                ${d.driverName ? `<div class="tp-popup-row">Driver: <strong>${escapeHtml(d.driverName)}</strong></div>` : ""}
-                <div class="tp-popup-row">Battery: <strong>${escapeHtml(voltage)}</strong></div>
-                <div class="tp-popup-actions">
-                  <a href="/app/history?deviceId=${encodeURIComponent(d.id)}">History</a>
-                  <a href="/app/devices/${encodeURIComponent(d.id)}">Device details</a>
-                </div>
-              </div>
-            `,
+            status: key === "offline" ? "inactive" : key,
+            hoverLabel: hoverLabel(d),
+            stale: !isRecentlyReporting(t ?? null),
+            fixTime: latestTime(t ?? null) ?? undefined,
+            popupHtml: vehicleCardHtml(d, t, key, location, coordinateText, voltage),
           };
         }),
     [addresses, visibleDevices, telemetry],
@@ -2007,6 +2046,7 @@ function FleetPage() {
         <MapboxMap
           markers={markers}
           flyToId={focusedMarkerId}
+          focusId={selected}
           center={[3.3792, 6.5244]}
           zoom={12}
           style={MAP_STYLES.find((item) => item.id === mapStyle)?.style}
