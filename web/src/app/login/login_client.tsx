@@ -253,20 +253,14 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
               </button>
             </>
           )}
-          <p className={styles.access}>
-            New to Smart Tracker?{" "}
-            <Link href="/company/contact-us">Talk to our team</Link>
-          </p>
           <p className={styles.secure}>
             <LuShieldCheck aria-hidden="true" />
             Protected by an encrypted connection
           </p>
+          <p className={styles.cardCopyright}>
+            © {new Date().getFullYear()} Smart Tracker Telematics. All rights reserved.
+          </p>
         </div>
-        <p className={styles.copyright}>
-          © {new Date().getFullYear()} Smart Tracker Telematics.
-          <br />
-          All rights reserved.
-        </p>
       </section>
     </main>
   );
