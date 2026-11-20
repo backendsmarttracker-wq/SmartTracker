@@ -51,7 +51,8 @@ public class UserController {
                 user.getAvatarUrl(),
                 principal.roles(),
                 user.getCreatedAt(),
-                access==null?java.util.Map.of():access.snapshot(user.getId()).map(com.trackpro.service.WorkspaceAccessService.Snapshot::moduleAccess).orElse(java.util.Map.of())
+                access==null?java.util.Map.of():access.snapshot(user.getId()).map(com.trackpro.service.WorkspaceAccessService.Snapshot::moduleAccess).orElse(java.util.Map.of()),
+                user.getOrganisation()!=null&&user.getOrganisation().isDemo()
         );
     }
 }

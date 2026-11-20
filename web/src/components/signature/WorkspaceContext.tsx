@@ -6,6 +6,8 @@ export type WorkspaceAccount = {
   email: string;
   roles: string[];
   moduleAccess?: Record<string, string>;
+  /** View-only demo session: the server refuses every write. */
+  demo?: boolean;
 };
 export type Tenant = { id: string; name: string };
 export type WorkspaceState = {

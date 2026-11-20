@@ -131,6 +131,7 @@ export default function WorkspaceShell({
               data.moduleAccess && typeof data.moduleAccess === "object"
                 ? data.moduleAccess
                 : undefined,
+            demo: data.demo === true,
           });
           setError("");
         }
@@ -467,7 +468,9 @@ export default function WorkspaceShell({
                   <small>
                     {admin
                       ? "Root superadmin"
-                      : (account?.roles[0]
+                      : account?.demo
+                        ? "Demo"
+                        : (account?.roles[0]
                           ?.replaceAll("_", " ")
                           .toLowerCase() ?? "")}
                   </small>

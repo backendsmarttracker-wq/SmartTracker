@@ -37,6 +37,12 @@ public class OrganisationEntity {
     public UUID getParentId(){return parentId;}
     public void setParentId(UUID value){parentId=value;}
 
+    /** View-only showcase tenant: the API refuses every write from its users. */
+    @Column(nullable=false)
+    private boolean demo;
+    public boolean isDemo(){return demo;}
+    public void setDemo(boolean value){demo=value;}
+
     @Column(nullable = false, length = 32)
     private String plan = "Basic + AI";
 

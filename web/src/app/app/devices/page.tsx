@@ -67,6 +67,11 @@ const MAP_STYLES = [
     label: "Satellite",
     style: "mapbox://styles/mapbox/satellite-v9",
   },
+  {
+    id: "hybrid",
+    label: "Hybrid",
+    style: "mapbox://styles/mapbox/satellite-streets-v12",
+  },
   { id: "dark", label: "Dark", style: "mapbox://styles/mapbox/dark-v11" },
   { id: "light", label: "Light", style: "mapbox://styles/mapbox/light-v11" },
   {

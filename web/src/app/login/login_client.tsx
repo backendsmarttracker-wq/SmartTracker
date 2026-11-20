@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -14,6 +14,7 @@ import {
   LuMapPinned,
   LuFuel,
   LuVideo,
+  LuPlay,
 } from "react-icons/lu";
 import BrandMark from "@/components/BrandMark";
 import styles from "./login.module.css";
@@ -23,9 +24,31 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
     [password, setPassword] = useState(""),
     [showPassword, setShowPassword] = useState(false),
     [submitting, setSubmitting] = useState(false),
-    [error, setError] = useState("");
-  async function signIn(event: FormEvent<HTMLFormElement>) {
+    [error, setError] = useState(""),
+    [demo, setDemo] = useState<{ email: string; password: string } | null>(null);
+  useEffect(() => {
+    // The demo button appears only while the server confirms a verified view-only demo user.
+    const controller = new AbortController();
+    fetch("/api/auth/demo-account", { cache: "no-store", signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (body?.available && typeof body.email === "string" && typeof body.password === "string")
+          setDemo({ email: body.email, password: body.password });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void performLogin(email.trim(), password);
+  }
+  function tryDemo() {
+    if (!demo) return;
+    setEmail(demo.email);
+    setPassword("");
+    void performLogin(demo.email, demo.password);
+  }
+  async function performLogin(loginEmail: string, loginPassword: string) {
     if (submitting) return;
     setError("");
     setSubmitting(true);
@@ -34,7 +57,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -208,6 +231,20 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
               )}
             </button>
           </form>
+          {demo && (
+            <>
+              <p className={styles.divider}><span>or</span></p>
+              <button
+                type="button"
+                className={styles.demoButton}
+                onClick={tryDemo}
+                disabled={submitting}
+              >
+                <LuPlay aria-hidden="true" />
+                Try demo account
+              </button>
+            </>
+          )}
           <p className={styles.access}>
             Need an account?{" "}
             <Link href="/company/contact-us">Request access</Link>

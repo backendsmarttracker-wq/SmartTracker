@@ -27,6 +27,8 @@ public class FleetAiAssistantController {
     private final FleetAiInsightsService insights;
     private final FleetAiCapabilityCatalog capabilities;
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.demo.DemoAiBudget demoBudget;
+
     public FleetAiAssistantController(FleetAiOrchestrator assistant, FleetAiInsightsService insights,
             FleetAiCapabilityCatalog capabilities) {
         this.assistant = assistant;
@@ -36,6 +38,7 @@ public class FleetAiAssistantController {
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<StreamingResponseBody> chat(@Valid @RequestBody ChatRequest request) {
+        if(demoBudget!=null)demoBudget.consume(com.trackpro.security.CurrentUser.userId());
         FleetAiOrchestrator.PreparedChat prepared;
         try(var selected=com.trackpro.ai.AiTenantScope.select(request.organisationIds())){prepared=assistant.prepare(request.message(),request.history());}
         StreamingResponseBody stream = output -> assistant.stream(prepared, output);

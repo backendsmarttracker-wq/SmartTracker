@@ -11,5 +11,6 @@ public record UserMeResponse(
         String avatarUrl,
         List<String> roles,
         Instant createdAt,
-        java.util.Map<String,String> moduleAccess
+        java.util.Map<String,String> moduleAccess,
+        boolean demo
 ) {}

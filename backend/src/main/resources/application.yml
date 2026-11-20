@@ -27,6 +27,15 @@ spring:
       port: ${TRACKPRO_REDIS_PORT:6379}
 
 trackpro:
+  demo:
+    # View-only showcase account behind the login page's "Try demo" button. Off unless enabled.
+    enabled: ${TRACKPRO_DEMO_ENABLED:false}
+    email: ${TRACKPRO_DEMO_EMAIL:}
+    password: ${TRACKPRO_DEMO_PASSWORD:}
+    ai-daily-cap: ${TRACKPRO_DEMO_AI_DAILY_CAP:20}
+    simulator:
+      enabled: ${TRACKPRO_DEMO_SIMULATOR_ENABLED:false}
+      interval: ${TRACKPRO_DEMO_SIMULATOR_INTERVAL:PT20S}
   db:
     # Connections kept free of HTTP API requests for tracker ingestion, realtime delivery and background jobs.
     reserved-background-connections: ${TRACKPRO_DB_RESERVED_CONNECTIONS:4}

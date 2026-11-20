@@ -85,19 +85,18 @@ export default function LeafletMap({
       const instance = map.current;
       if (!instance) return;
       tiles.current.forEach((layer) => instance.removeLayer(layer));
-      const dark =
-        container.current
-          ?.closest(".st-workspace")
-          ?.getAttribute("data-theme") === "dark";
-      const satellite = /satellite/i.test(style),
-        terrain = /outdoors|terrain/i.test(style);
-      const services = satellite
-        ? ["World_Imagery", "Reference/World_Boundaries_and_Places"]
-        : dark
-          ? ["Canvas/World_Dark_Gray_Base", "Canvas/World_Dark_Gray_Reference"]
-          : terrain
-            ? ["World_Topo_Map"]
-            : ["World_Street_Map"];
+      // The chosen style decides the basemap; the workspace theme never swaps it for a dark canvas.
+      const services = /satellite-streets|hybrid/i.test(style)
+        ? ["World_Imagery", "Reference/World_Transportation", "Reference/World_Boundaries_and_Places"]
+        : /satellite/i.test(style)
+          ? ["World_Imagery"]
+          : /dark/i.test(style)
+            ? ["Canvas/World_Dark_Gray_Base", "Canvas/World_Dark_Gray_Reference"]
+            : /light/i.test(style)
+              ? ["Canvas/World_Light_Gray_Base", "Canvas/World_Light_Gray_Reference"]
+              : /outdoors|terrain/i.test(style)
+                ? ["World_Topo_Map"]
+                : ["World_Street_Map"];
       tiles.current = services.map((service, index) =>
         L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", {
           attribution: index ? "" : "Tiles © Esri",
@@ -107,14 +106,6 @@ export default function LeafletMap({
       );
     };
     apply();
-    const host = container.current?.closest(".st-workspace");
-    const observer = new MutationObserver(apply);
-    if (host)
-      observer.observe(host, {
-        attributes: true,
-        attributeFilter: ["data-theme"],
-      });
-    return () => observer.disconnect();
   }, [ready, style]);
   useEffect(() => {
     const instance = map.current,
