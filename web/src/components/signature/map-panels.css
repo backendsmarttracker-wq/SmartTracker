@@ -511,7 +511,7 @@
   line-height: 1.25;
 }
 
-/* Fleet header (Venus 2.0 layout): a "Fleet" tab with its count, the Motion/Connectivity switch and the list
+/* Fleet header: a "Fleet" tab with its count, the Motion/Connectivity switch and the list
    actions on one row; status cells name-above-count with a share bar of the fleet below them. */
 .st-live-list-head > .st-live-list-title {
   display: flex;

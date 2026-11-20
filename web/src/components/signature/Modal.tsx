@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
-/** Fleetpro's content-sized dialog pattern, using Signature surfaces and native focus containment. */
+/** Content-sized dialog: Signature surfaces and native focus containment. */
 export default function Modal({ title, onClose, children, size = "md", busy = false, className = "" }: {
   title: string;
   onClose: () => void;
