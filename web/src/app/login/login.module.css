@@ -415,3 +415,67 @@
   opacity: 0.65;
   cursor: wait;
 }
+
+/* Fixed, non-scrolling sign-in screen: the page is exactly one viewport tall and the card is
+   compacted to fit. Only genuinely tiny screens (shorter than the card itself) may scroll. */
+.page {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.marketing {
+  min-height: 0;
+  height: 100dvh;
+}
+.formSide {
+  height: 100dvh;
+  min-height: 0;
+  gap: 16px;
+  padding-top: 24px;
+  padding-bottom: 16px;
+}
+.card {
+  padding: 28px 36px 22px;
+}
+.cardHeader {
+  margin-bottom: 18px;
+}
+.form {
+  gap: 14px;
+}
+.divider {
+  margin: 12px 0 10px;
+}
+.access {
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.secure {
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .formSide {
+    height: 100dvh;
+    min-height: 0;
+    padding: 20px 16px 12px;
+    gap: 12px;
+  }
+  .card {
+    padding: 22px 20px 18px;
+  }
+  .cardBrand {
+    margin-bottom: 10px;
+  }
+}
+@media (max-height: 640px) {
+  .page {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .formSide,
+  .marketing {
+    height: auto;
+    min-height: 100dvh;
+  }
+}
