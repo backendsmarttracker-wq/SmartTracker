@@ -6,7 +6,7 @@ OnFailure=smarttracker-alert@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/smarttracker/deploy/traccar/gateway-retention.sh
+ExecStart=/var/www/smarttracker/deploy/traccar/gateway-retention.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=30min

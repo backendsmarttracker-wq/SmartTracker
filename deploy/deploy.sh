@@ -24,10 +24,12 @@ STATE_FILE="$STATE_DIR/release.state"
 GUARD_ROWS=${MIGRATION_GUARD_ROWS:-500000}
 MIN_FREE_GB=${DEPLOY_MIN_FREE_GB:-5}
 HEALTH_TIMEOUT=${DEPLOY_HEALTH_TIMEOUT:-300}
+BACKUP_ROOT=${DEPLOY_BACKUP_DIR:-/var/backups/smarttracker/releases}
 GRANTS_SQL="$REPO_DIR/backend/deploy/security/02-application-grants.sql"
 
 log() { printf '%s deploy: %s\n' "$(date -u +%FT%TZ)" "$*"; logger -t smarttracker-deploy -- "$*" 2>/dev/null || true; }
 die() { log "ERROR: $*"; exit 1; }
+trap 'log "ERROR: command failed at line $LINENO (exit $?)"' ERR
 
 # Reads one value from the env file without sourcing it (values may contain shell metacharacters).
 env_value() {
@@ -64,6 +66,12 @@ preflight() {
     command -v docker >/dev/null || die "docker is not installed"
     docker compose version >/dev/null 2>&1 || die "docker compose v2 plugin is missing"
     command -v curl >/dev/null || die "curl is missing"
+    command -v flock >/dev/null || die "flock is missing"
+    command -v git >/dev/null || die "git is missing"
+    command -v rclone >/dev/null || die "rclone is required for verified offsite pre-release backups"
+    [[ "$MIN_FREE_GB" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_MIN_FREE_GB must be a positive integer"
+    [[ "$HEALTH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_HEALTH_TIMEOUT must be a positive integer"
+    [[ "$GUARD_ROWS" =~ ^[0-9]+$ ]] || die "MIGRATION_GUARD_ROWS must be a nonnegative integer"
     [ -f "$ENV_FILE" ] || die "environment file $ENV_FILE not found (copy deploy/env.example)"
     local owner mode
     owner=$(stat -c %U "$ENV_FILE"); mode=$(stat -c %a "$ENV_FILE")
@@ -72,7 +80,7 @@ preflight() {
     local name missing=()
     for name in GHCR_REPOSITORY APP_DOMAIN API_DOMAIN DEVICE_HOSTNAME POSTGRES_BOOTSTRAP_PASSWORD \
                 TRACKPRO_DB_MIGRATION_PASSWORD TRACKPRO_DB_PASSWORD TRACCAR_DB_PASSWORD REDIS_PASSWORD \
-                TRACKPRO_JWT_SECRET TRACKPRO_DEVICE_SECRET_KEY TRACKPRO_ALLOWED_ORIGINS WEB_ALLOWED_ORIGINS; do
+                TRACKPRO_JWT_SECRET TRACKPRO_DEVICE_SECRET_KEY TRACKPRO_ALLOWED_ORIGINS WEB_ALLOWED_ORIGINS BACKUP_REMOTE; do
         [ -n "$(env_value "$name")" ] || missing+=("$name")
     done
     [ ${#missing[@]} -eq 0 ] || die "missing values in $ENV_FILE: ${missing[*]}"
@@ -86,6 +94,39 @@ preflight() {
     [ -f "$GRANTS_SQL" ] || die "grant script not found at $GRANTS_SQL"
     mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
     compose config -q || die "compose configuration is invalid"
+}
+
+# A release-specific backup is never overwritten by the next deployment. Reading the
+# archive catalogue checks its structure; scheduled restore drills remain necessary.
+backup_before_migrations() {
+    local out db exists remote
+    remote=$(env_value BACKUP_REMOTE)
+    [ -n "$remote" ] || die "BACKUP_REMOTE is required for a verified offsite pre-release backup"
+    command -v rclone >/dev/null || die "rclone is required for pre-release backups"
+    install -d -m 0700 "$BACKUP_ROOT" || die "cannot create release backup directory"
+    out=$(mktemp -d "$BACKUP_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-${IMAGE_TAG:0:12}.XXXXXX") || die "cannot create unique backup directory"
+    for db in smarttracker smarttracker_traccar; do
+        exists=$(psql_admin postgres "SELECT 1 FROM pg_database WHERE datname='$db'") || die "cannot inspect databases before backup"
+        if [ "$exists" != 1 ]; then
+            [ "$db" = smarttracker_traccar ] && continue
+            die "smarttracker database is missing"
+        fi
+        compose exec -T postgres pg_dump -U postgres -d "$db" -Fc --no-password > "$out/$db.dump.partial" \
+            || die "pre-release backup failed for $db; migration not started"
+        [ -s "$out/$db.dump.partial" ] || die "empty pre-release backup for $db"
+        compose exec -T postgres pg_restore --list < "$out/$db.dump.partial" > /dev/null \
+            || die "unreadable pre-release backup for $db"
+        mv "$out/$db.dump.partial" "$out/$db.dump"
+    done
+    compose exec -T postgres pg_dumpall -U postgres --globals-only --no-role-passwords > "$out/globals.sql" \
+        || die "database role backup failed"
+    (cd "$out" && sha256sum ./*.dump globals.sql > SHA256SUMS && sha256sum --check --quiet SHA256SUMS) \
+        || die "backup checksum verification failed"
+    remote="${remote%/}/releases/$(basename "$out")"
+    rclone copy "$out" "$remote" --retries 3 || die "offsite pre-release upload failed"
+    rclone check "$out" "$remote" --one-way --download --retries 3 \
+        || die "offsite pre-release backup verification failed"
+    log "pre-release backup verified locally and offsite: $out"
 }
 
 wait_healthy() {
@@ -136,13 +177,15 @@ smoke_checks() {
     if [ "$(env_value NGINX_MODE)" != bootstrap ]; then
         local app code
         app=$(env_value APP_DOMAIN)
-        code=$(curl -ksS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$app:443:127.0.0.1" "https://$app/login" || true)
+        code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$app:443:127.0.0.1" "https://$app/login" || true)
         [ "$code" = 200 ] || { log "https://$app/login via local nginx returned $code"; return 1; }
     fi
 }
 
 refresh_services() {
-    COMPOSE_PROFILES=$(profiles) compose up -d --remove-orphans
+    # Explicitly propagate failures: this function is called inside an `if`, where
+    # Bash disables errexit even for commands inside the function.
+    COMPOSE_PROFILES=$(profiles) compose up -d || return 1
     local service
     for service in postgres redis backend web traccar nginx; do wait_healthy "$service" || return 1; done
     smoke_checks
@@ -151,6 +194,8 @@ refresh_services() {
 release() {
     local tag=$1 allow=$2 previous
     [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || die "image tag must be a full 40-character git SHA"
+    [ "$(git -C "$REPO_DIR" rev-parse HEAD)" = "$tag" ] || die "checkout HEAD must match the release image tag"
+    [ -z "$(git -C "$REPO_DIR" status --porcelain)" ] || die "checkout has local changes; commit or resolve them before releasing"
     previous=$(state_get current)
     export IMAGE_TAG=$tag
     log "release $tag (previous: ${previous:-none})"
@@ -159,6 +204,7 @@ release() {
     wait_healthy postgres || die "postgres is not healthy"
     wait_healthy redis || die "redis is not healthy"
     migration_guard "$allow"
+    backup_before_migrations
     run_migrations
     if refresh_services; then
         state_set "$tag" "${previous:-}"
@@ -193,7 +239,7 @@ status() {
 }
 
 main() {
-    exec 9>/run/smarttracker-deploy.lock
+    if [ "${SMARTTRACKER_DEPLOY_LOCK_HELD:-}" != yes ]; then exec 9>/run/smarttracker-deploy.lock; fi
     flock -n 9 || die "another deployment is running"
     case "${1:-}" in
         --status) IMAGE_TAG=$(state_get current); export IMAGE_TAG=${IMAGE_TAG:-none}; status ;;
@@ -208,4 +254,4 @@ main() {
     esac
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" = "$0" ]]; then main "$@"; fi

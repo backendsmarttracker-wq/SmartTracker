@@ -4,6 +4,6 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/smarttracker/deploy/monitoring/checks.sh all
+ExecStart=/var/www/smarttracker/deploy/monitoring/checks.sh all
 SuccessExitStatus=1
 TimeoutStartSec=5min

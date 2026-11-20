@@ -1,7 +1,8 @@
 # Smart Tracker operations runbooks
 
-Target: one Hostinger VPS (4 GB RAM, 1–2 vCPU, ~50 GB NVMe), Ubuntu 24.04 LTS minimal, no control panel.
-Everything runs from the repository checkout at `/opt/smarttracker` with secrets in
+Target: one Hostinger VPS (4 vCPU, 16 GB RAM, 200 GB disk), Ubuntu 26.04 LTS, no control panel.
+The Compose limits retain the conservative 4 GB baseline until measured tuning is justified.
+Everything runs from the repository checkout at `/var/www/smarttracker` with secrets in
 `/etc/smarttracker/smarttracker.env` (root, 0600). Images come from CI only:
 `ghcr.io/<repo>/{backend,web}:<git-sha>`. Nothing is built on the server.
 
@@ -37,22 +38,22 @@ admin source CIDRs, the domain, a fresh secret set, an S3-compatible bucket and 
      IdentitiesOnly yes
    ```
    Verify the host key fingerprint against GitHub's published fingerprints, then
-   `sudo git clone git@github-smarttracker:<owner>/<repo>.git /opt/smarttracker`.
+   `sudo git clone git@github-smarttracker:<owner>/<repo>.git /var/www/smarttracker`.
 4. **Registry token**: create a fine-grained/classic token with `read:packages` only. Log in once:
    `sudo docker login ghcr.io -u <account>` and paste the token at the prompt (never as an argument).
 5. **Harden** (keep the current SSH session open throughout):
-   `cd /opt/smarttracker/deploy/host && sudo SSH_PORT=<port> ADMIN_USER=<user> ADMIN_ALLOW_IPS="<cidr>" ./harden.sh`.
+   `cd /var/www/smarttracker/deploy/host && sudo SSH_PORT=<port> ADMIN_USER=<user> ADMIN_ALLOW_IPS="<cidr>" ./harden.sh`.
    From a second terminal confirm `ssh -p <port> <user>@<host>` works before closing the first.
    Then configure the provider panel firewall exactly as `host/hostinger-firewall.md`.
    Re-run with `--check` at any time; exit code 2 means drift.
-6. **Environment**: `sudo install -m 600 -o root -g root /opt/smarttracker/deploy/env.example /etc/smarttracker/smarttracker.env`
+6. **Environment**: `sudo install -m 600 -o root -g root /var/www/smarttracker/deploy/env.example /etc/smarttracker/smarttracker.env`
    and fill in values with an editor. Generate secrets with `openssl rand -base64 32`; every identity distinct.
    `TRACKPRO_ALLOWED_ORIGINS` and `WEB_ALLOWED_ORIGINS` must contain `https://app.<domain>` (see §11).
-7. **Units**: `sudo /opt/smarttracker/deploy/host/install-units.sh` (creates state/backup/log directories,
+7. **Units**: `sudo /var/www/smarttracker/deploy/host/install-units.sh` (creates state/backup/log directories,
    installs timers).
 8. **Database identities** (new cluster only):
    ```
-   cd /opt/smarttracker/deploy
+   cd /var/www/smarttracker/deploy
    sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env up -d postgres
    sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env exec -T postgres \
         psql -U postgres -d postgres -v smarttracker_new_cluster=1 -f - < ../backend/deploy/security/01-bootstrap-roles.sql
@@ -64,24 +65,34 @@ admin source CIDRs, the domain, a fresh secret set, an S3-compatible bucket and 
    ```
    Paste each password from the env file at the prompt (never on a command line).
 9. **DNS and first certificate**: §8.
-10. **First release**: `sudo /opt/smarttracker/deploy/deploy.sh <git-sha>` (§2).
+10. **First release**: `sudo /var/www/smarttracker/deploy/deploy.sh <git-sha>` (§2).
 11. **Owner account** (once, private input, nothing echoed):
     `sudo IMAGE_TAG=<sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm -i backend create-owner --credentials-stdin`
     then type the email and password lines. The command creates only the protected owner.
 12. **Backups**: configure rclone for root (`sudo rclone config`, S3-compatible remote with credentials limited
     to the bucket), set `BACKUP_REMOTE`, then run `sudo systemctl start smarttracker-pg-backup smarttracker-offsite-upload`
-    and `sudo /opt/smarttracker/deploy/backup/restore-drill.sh` once. Configure alerts (§13) and test
-    `sudo /opt/smarttracker/deploy/monitoring/alert.sh "test"`.
+    and `sudo /var/www/smarttracker/deploy/backup/restore-drill.sh` once. Configure alerts (§13) and test
+    `sudo /var/www/smarttracker/deploy/monitoring/alert.sh "test"`.
 
 ## 2. Deploy
 
+From a clean checkout, `cd /var/www/smarttracker && sudo bash deploy/update.sh` fetches
+`main`, permits only a fast-forward, and executes the updated release script for that exact SHA.
+Local changes and concurrent deployments are refused. Private registry read access, the root-owned
+environment file, database bootstrap, domains/TLS, and a configured `BACKUP_REMOTE` with rclone
+credentials must be ready before the first release. This command does not bootstrap those services.
+
 1. Confirm the CI run for the commit passed every job and published both images.
-2. `cd /opt/smarttracker && sudo git fetch --prune && sudo git checkout --detach <sha>` (deploy scripts and
+2. `cd /var/www/smarttracker && sudo git fetch --prune && sudo git checkout --detach <sha>` (deploy scripts and
    configuration come from the same revision as the images).
 3. `sudo deploy/deploy.sh <sha>`. The script: checks the env file and disk, pulls images, starts the data
-   services, applies the D5 guard, runs the one-shot `migrate` job, applies `02-application-grants.sql` as the
+   services, applies the D5 guard, takes unique pre-release database/role backups, verifies archive catalogues
+   and local checksums, uploads and downloads/verifies the offsite copies, runs the one-shot `migrate` job, applies `02-application-grants.sql` as the
    migration owner, refreshes services, waits for health and HTTPS smoke checks, and records the tag in
    `/var/lib/smarttracker/release.state`.
+   Release backups remain in `/var/backups/smarttracker/releases/` and `BACKUP_REMOTE/releases/`;
+   automatic retention is intentionally not applied to these incident recovery archives. Monitor their disk use.
+   A readable archive catalogue does not replace a successful restore drill. HTTPS smoke checks validate certificates.
 4. If health checks fail it rolls API/web images back to the previous tag automatically and exits non-zero.
 5. Pending V45/V46/V48 on a large `telemetry_events` (default > 500 000 rows) are refused. Schedule a window,
    announce it, then `sudo deploy/deploy.sh <sha> --allow-maintenance-migrations`. These builds lock ingest.

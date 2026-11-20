@@ -171,6 +171,8 @@ jobs:
           set -euo pipefail
           mapfile -t scripts < "$RUNNER_TEMP/scripts.txt"
           docker run --rm -v "$GITHUB_WORKSPACE:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -x -S warning "${scripts[@]}"
+      - name: Release failure and rollback regression checks
+        run: bash deploy/ci/test-release.sh
       - name: Generate dummy environment (no secrets)
         shell: bash
         run: |

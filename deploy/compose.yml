@@ -372,7 +372,7 @@ services:
     mem_limit: 3g
     command: ["-m", "/models/${FLEET_AI_MODEL_FILE:-model.gguf}", "--host", "0.0.0.0", "--port", "8000", "-c", "4096", "--parallel", "1"]
     volumes:
-      - ${FLEET_AI_MODELS_DIR:-/opt/smarttracker/models}:/models:ro
+      - ${FLEET_AI_MODELS_DIR:-/var/www/smarttracker/models}:/models:ro
     networks: [data]
 
 volumes:

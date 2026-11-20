@@ -6,7 +6,7 @@ OnFailure=smarttracker-alert@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/smarttracker/deploy/backup/pg-backup.sh
+ExecStart=/var/www/smarttracker/deploy/backup/pg-backup.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=2h

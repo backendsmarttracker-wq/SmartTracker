@@ -6,7 +6,7 @@ OnFailure=smarttracker-alert@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/smarttracker/deploy/backup/offsite-upload.sh
+ExecStart=/var/www/smarttracker/deploy/backup/offsite-upload.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=3h
