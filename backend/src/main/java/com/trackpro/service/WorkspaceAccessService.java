@@ -76,7 +76,7 @@ public class WorkspaceAccessService {
         if(path.startsWith("/api/v1/playback")||path.startsWith("/api/v1/trips")||path.startsWith("/api/v1/routes"))return "history";
         if(path.startsWith("/api/v1/fleet-records/")){String type=path.substring("/api/v1/fleet-records/".length()).split("/")[0];return switch(type){case "maintenance-schedule"->"maintenance";case "report-schedule"->"reports";case "trip-schedule"->"history";case "branding","preferences"->"settings";default->"control";};}
         if(path.startsWith("/api/v1/users/"))return "settings";
-        if(List.of("/api/v1/devices","/api/v1/drivers","/api/v1/geofences","/api/v1/locations","/api/v1/live-tracking","/api/v1/telemetry","/api/v1/dashboard","/api/v1/realtime","/api/v1/assistant","/api/fleet-ai","/api/v1/fleet-records","/api/v1/geocode").stream().anyMatch(prefix->path.equals(prefix)||path.startsWith(prefix+"/")))return "control";
+        if(List.of("/api/v1/devices","/api/v1/drivers","/api/v1/geofences","/api/v1/places","/api/v1/locations","/api/v1/live-tracking","/api/v1/telemetry","/api/v1/dashboard","/api/v1/realtime","/api/v1/assistant","/api/fleet-ai","/api/v1/fleet-records","/api/v1/geocode").stream().anyMatch(prefix->path.equals(prefix)||path.startsWith(prefix+"/")))return "control";
         return "unmapped";
     }
 }

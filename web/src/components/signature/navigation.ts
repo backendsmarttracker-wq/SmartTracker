@@ -111,7 +111,7 @@ export const pages: PageDefinition[] = [
     hub: "control",
     group: "Places",
     icon: "map-pin",
-    api: "/api/live-tracking?tab=landmark",
+    api: "/api/places",
   },
   {
     id: "fuel-overview",

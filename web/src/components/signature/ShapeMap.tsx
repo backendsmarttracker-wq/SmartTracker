@@ -21,7 +21,8 @@ export default function ShapeMap({ outlines = [], draft, onChange, focus, onPick
       instance.on("click", (event) => {
         const { draft: value, onChange: change, onPick: pick } = current.current;
         const point: Coordinate = [event.latlng.lng, event.latlng.lat];
-        if (!value || !change) { pick?.(point); return; }
+        if (pick) { pick(point); return; }
+        if (!value || !change) return;
         if (value.kind === "CIRCLE") {
           if (!value.points.length) change({ ...value, points: [point] });
           else change({ ...value, radiusM: Math.round(instance.distance([value.points[0][1], value.points[0][0]], event.latlng)) });

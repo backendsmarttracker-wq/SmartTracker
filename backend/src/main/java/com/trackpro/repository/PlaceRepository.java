@@ -1,0 +1,8 @@
+package com.trackpro.repository;
+import com.trackpro.model.PlaceEntity;
+import java.util.*;
+import org.springframework.data.jpa.repository.JpaRepository;
+public interface PlaceRepository extends JpaRepository<PlaceEntity, UUID> {
+    List<PlaceEntity> findByOrganisationIdOrderByNameAsc(UUID organisationId);
+    Optional<PlaceEntity> findByIdAndOrganisationId(UUID id, UUID organisationId);
+}

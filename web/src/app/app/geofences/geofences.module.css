@@ -8,3 +8,4 @@
 .editor header, .editor footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .editor h2 { margin: 0; font-size: 16px; }
 .hint { margin: 0; color: var(--st-muted); font-size: 12px; line-height: 1.5; }
+.editor textarea { padding: 8px; border: 1px solid var(--st-line); border-radius: 7px; background: var(--st-surface); color: var(--st-ink); }
