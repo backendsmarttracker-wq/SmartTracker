@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FleetAiInsightsService {
     private static final String HEALTH_FORMULA =
-            "100 - (critical x 15) - (high x 8) - (medium x 3) - (low x 1), clamped to 0-100";
+            "Average of per-vehicle health: each vehicle starts at 100 and loses 40 per critical, 20 per high, 8 per medium and 2 per low open insight (floor 0); vehicles without open insights count as 100.";
     private final FleetToolRegistry tools;
     private final FleetInsightEngine engine;
     private final FleetInsightRepository repository;
@@ -88,7 +88,7 @@ public class FleetAiInsightsService {
         SeveritySummary summary = summarize(filtered);
         Map<String, Long> categories = new LinkedHashMap<>();
         filtered.forEach(item -> categories.merge(item.category(), 1L, Long::sum));
-        Dashboard value = new Dashboard(Instant.now(), scope.fleet().size(), healthScore(summary), HEALTH_FORMULA,
+        Dashboard value = new Dashboard(Instant.now(), scope.fleet().size(), healthScore(filtered, scope.fleet().size()), HEALTH_FORMULA,
                 summary, categories, filtered.stream().limit(limit).toList());
         cache.entrySet().removeIf(entry->entry.getValue().expiresAt().isBefore(Instant.now()));
         if(cache.size()>=64)cache.entrySet().stream().min(java.util.Comparator.comparing(entry->entry.getValue().expiresAt())).ifPresent(entry->cache.remove(entry.getKey()));
@@ -136,9 +136,23 @@ public class FleetAiInsightsService {
 
     public FleetInsightEngine.ScanHealth health() { return engine.health(); }
 
-    static int healthScore(SeveritySummary summary) {
-        long deductions = summary.critical() * 15 + summary.high() * 8 + summary.medium() * 3 + summary.low();
-        return (int) Math.max(0, Math.min(100, 100 - deductions));
+    /**
+     * Fleet health as the average of per-vehicle health, so the score means the same for 10 or 10,000 vehicles:
+     * a handful of issues on one vehicle lowers that vehicle, not the whole fleet to zero.
+     */
+    static int healthScore(List<InsightDto> open, int totalAssets) {
+        Map<Object, Integer> penalties = new java.util.HashMap<>();
+        for (InsightDto item : open) {
+            int weight = switch (String.valueOf(item.severity()).toUpperCase(java.util.Locale.ROOT)) {
+                case "CRITICAL" -> 40; case "HIGH" -> 20; case "MEDIUM" -> 8; case "LOW" -> 2; default -> 0;
+            };
+            Object key = item.entityId() != null ? item.entityId() : item.id();
+            penalties.merge(key, weight, (a, b) -> Math.min(100, a + b));
+        }
+        int assets = Math.max(totalAssets, penalties.size());
+        if (assets == 0) return 100;
+        long lost = penalties.values().stream().mapToLong(Integer::longValue).sum();
+        return (int) Math.round(Math.max(0, Math.min(100, 100.0 - lost / (double) assets)));
     }
 
     private void expireOld(List<FleetInsight> items) {

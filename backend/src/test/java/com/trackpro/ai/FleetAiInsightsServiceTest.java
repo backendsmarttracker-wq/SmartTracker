@@ -32,18 +32,25 @@ class FleetAiInsightsServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(()->service.acknowledge(oldId)).isInstanceOf(com.trackpro.exception.NotFoundException.class);
         assertThat(service.detail(currentId)).isNotNull();
     }
-    @Test
-    void healthScoreUsesPublishedSeverityWeights() {
-        var summary = new FleetAiInsightsService.SeveritySummary(1, 2, 3, 4, 8);
-
-        assertThat(FleetAiInsightsService.healthScore(summary)).isEqualTo(56);
+    private static FleetAiInsightsService.InsightDto open(java.util.UUID vehicle, String severity) {
+        return new FleetAiInsightsService.InsightDto(java.util.UUID.randomUUID(), "T", "DEVICES", severity, "t", "s", "r", "DEVICE", vehicle, "v",
+                java.util.Map.of(), "a", "ACTIVE", java.time.Instant.now(), java.time.Instant.now(), null, null);
     }
 
     @Test
-    void healthScoreIsClampedToValidRange() {
-        assertThat(FleetAiInsightsService.healthScore(
-                new FleetAiInsightsService.SeveritySummary(20, 0, 0, 0, 0))).isZero();
-        assertThat(FleetAiInsightsService.healthScore(
-                new FleetAiInsightsService.SeveritySummary(0, 0, 0, 0, 100))).isEqualTo(100);
+    void healthScoreAveragesPerVehicleHealthAcrossTheFleet() {
+        var one = java.util.UUID.randomUUID();
+        // One vehicle with a high and a medium issue (100 - 28 = 72) among ten vehicles: (72 + 9 x 100) / 10 = 97.2.
+        assertThat(FleetAiInsightsService.healthScore(java.util.List.of(open(one, "HIGH"), open(one, "MEDIUM")), 10)).isEqualTo(97);
+        assertThat(FleetAiInsightsService.healthScore(java.util.List.of(), 11)).isEqualTo(100);
+    }
+
+    @Test
+    void aVehicleCannotLoseMoreThanItsOwnHundredPoints() {
+        var one = java.util.UUID.randomUUID();
+        var many = java.util.stream.IntStream.range(0, 20).mapToObj(i -> open(one, "CRITICAL")).toList();
+        // Twenty critical issues on one of four vehicles: that vehicle is 0, the fleet is 75.
+        assertThat(FleetAiInsightsService.healthScore(many, 4)).isEqualTo(75);
+        assertThat(FleetAiInsightsService.healthScore(many, 1)).isZero();
     }
 }
