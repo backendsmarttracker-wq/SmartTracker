@@ -3,8 +3,10 @@ import Link from "next/link";
 import PageHeader from "@/components/signature/PageHeader";
 import { pageById } from "@/components/signature/navigation";
 import Icon from "@/components/signature/Icon";
+import { useWorkspace } from "@/components/signature/WorkspaceContext";
 
 export default function SettingsPage() {
+  const { theme, setTheme, sidebarColour, setSidebarColour } = useWorkspace();
   return (
     <>
       <PageHeader page={pageById("settings")!} tenant={false} />
@@ -35,7 +37,8 @@ export default function SettingsPage() {
             <span className="st-muted">This browser</span>
           </div>
           <div className="st-card-body st-form-stack">
-            <p>Switch between light and dark mode with the theme pill in the top bar.</p>
+            <fieldset><legend>Theme</legend><div className="st-toolbar-right">{(["light", "dark"] as const).map((value) => <button type="button" className={`st-button${theme === value ? " st-primary" : ""}`} key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>{value === "light" ? "Light" : "Dark"}</button>)}</div></fieldset>
+            <fieldset><legend>Sidebar colour</legend><div className="st-toolbar-right">{(["blue", "white"] as const).map((value) => <button type="button" className={`st-button${sidebarColour === value ? " st-primary" : ""}`} key={value} aria-pressed={sidebarColour === value} onClick={() => setSidebarColour(value)}>{value === "blue" ? "Blue" : "Neutral"}</button>)}</div></fieldset>
             <p className="st-muted">
               Manage your name and account details in{" "}
               <Link className="st-link" href="/app/profile">
