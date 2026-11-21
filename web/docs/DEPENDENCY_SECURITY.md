@@ -4,12 +4,16 @@
 runtime included libssl3t64 3.5.7 with CVE-2026-124709. Debian 13 has no packaged fix
 yet; Debian 12's OpenSSL 3.0 is not affected (see
 [Debian's tracker](https://security-tracker.debian.org/tracker/CVE-2026-124709)).
-Both web build and runtime now use the maintained official Node 24 Bookworm slim
-image, with runtime OS security updates. Numeric UID/GID 65532, the standalone build,
-and direct Node entrypoint remain. This runtime includes package-management/shell
-tools and is larger than distroless; it removes the vulnerable distribution package
-without ignoring the finding or reducing scan severity. CI must still scan the entire
-result and smoke-test the unprivileged login route before publishing or deployment.
+The web build uses official Node 24 Bookworm slim. The final runtime uses Ubuntu
+24.04 (the same OS family as the API) with ca-certificates and libstdc++6, OS security
+updates, and only the upstream Node binary copied from the build image. The full
+Node image also included vulnerable unused OS tools and npm/yarn dependencies;
+those build-time toolchains are not part of the application runtime. Numeric UID/GID
+65532, the standalone build and direct Node entrypoint remain. Build-time checks
+exercise Node 24 and crypto. This runtime includes package-management/shell tools
+and is larger than distroless; CI must scan the entire result and smoke-test the
+unprivileged login route before publishing or deployment. No CVE is ignored and scan
+severity is unchanged.
 
 13 November 2026: Next.js and its matching ESLint configuration were upgraded from 16.2.3 to 16.4.6 and pinned. Compatible transitive fixes were applied without forced major updates or install scripts. The initial production audit reported one critical, four high and one moderate package finding; the follow-up `npm audit --omit=dev` reports zero findings. The complete development audit still reports seven moderate findings in the TypeScript ESLint/minimatch chain; these are not claimed resolved.
 
