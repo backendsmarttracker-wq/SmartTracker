@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FiAlertTriangle,
   FiBattery,
   FiDroplet,
   FiThermometer,
-  FiWifi,
 } from "react-icons/fi";
+import FuelOverview from "@/components/signature/FuelOverview";
 import PageHeader from "@/components/signature/PageHeader";
 import { pageById } from "@/components/signature/navigation";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
-import type { Accent } from "@/components/signature/accent";
 
 
 type FuelSensor = {
@@ -142,34 +140,11 @@ function FuelMonitoringWorkspace() {
 
         {error && <p role="alert" className="st-error">{error} Use Refresh to retry.</p>}
 
-        <section className="grid grid-cols-2 border border-[var(--st-line)] bg-[var(--st-surface)] md:grid-cols-4">
-          <Metric
-            icon={FiDroplet}
-            label="Fuel sensors"
-            value={loading ? "…" : error ? "—" : total}
-            accent="teal"
-          />
-          <Metric
-            icon={FiWifi}
-            label="Reporting now"
-            value={loading ? "…" : error ? "—" : summary.reporting}
-            accent="green"
-          />
-          <Metric
-            icon={FiAlertTriangle}
-            label="Low fuel"
-            value={loading ? "…" : error ? "—" : summary.lowFuel}
-            accent="amber"
-          />
-          <Metric
-            icon={FiBattery}
-            label="Low battery"
-            value={loading ? "…" : error ? "—" : summary.lowBattery}
-            accent="red"
-          />
-        </section>
+        <FuelOverview />
 
-        <div className="st-table-tools"><label className="st-search"><input aria-label="Search fuel sensors" placeholder="Search sensors or IMEI" maxLength={200} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label><span className="st-muted">Health counts use available readings on this page.</span></div>
+        <h2 className="m-0 pt-2 text-[15px] font-semibold text-[var(--st-ink)]">Fuel sensors</h2>
+
+        <div className="st-table-tools"><label className="st-search"><input aria-label="Search fuel sensors" placeholder="Search sensors or IMEI" maxLength={200} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label><span className="st-muted">{loading ? "" : `${total} sensor${total === 1 ? "" : "s"} · ${summary.reporting} reporting now · ${summary.lowFuel} low fuel · ${summary.lowBattery} low battery on this page`}</span></div>
         <section className="grid min-h-[520px] border border-[var(--st-line)] bg-[var(--st-surface)] lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="overflow-x-auto border-b border-[var(--st-line)] lg:border-b-0 lg:border-r">
             <div className="border-b border-[var(--st-line)] px-4 py-3 text-xs font-extrabold text-[var(--st-ink)]">
@@ -245,32 +220,6 @@ function FuelMonitoringWorkspace() {
         <div className="st-table-footer"><span>{loading ? "Loading…" : `Showing ${total ? page * 25 + 1 : 0}–${Math.min((page + 1) * 25, total)} of ${total} sensors`}</span><div className="st-pagination"><button type="button" className="st-button" disabled={loading || page === 0} onClick={() => setPage((current) => current - 1)}>Previous sensors</button><button type="button" className="st-button" disabled={loading || (page + 1) * 25 >= total} onClick={() => setPage((current) => current + 1)}>Next sensors</button></div></div>
       </div>
     </main>
-  );
-}
-
-function Metric({
-  icon: Icon,
-  label,
-  value,
-  accent,
-}: {
-  icon: typeof FiDroplet;
-  label: string;
-  value: number | string;
-  accent: Accent;
-}) {
-  return (
-    <div data-accent={accent} className="st-accent-tile flex min-h-20 items-center gap-3 border-r border-[var(--st-line)] px-4 last:border-r-0">
-      <span className="st-accent-chip h-9 w-9" aria-hidden="true">
-        <Icon />
-      </span>
-      <div>
-        <div className="text-2xl font-semibold tabular-nums text-[var(--st-ink)]">{value}</div>
-        <div className="text-[12.5px] font-semibold uppercase text-[var(--st-muted)]">
-          {label}
-        </div>
-      </div>
-    </div>
   );
 }
 

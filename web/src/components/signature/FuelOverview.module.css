@@ -1,0 +1,126 @@
+/* Fuel Hub overview panels: local classes only (CSS modules), theme tokens via [data-accent] → --st-hue. */
+.wrap {
+  display: grid;
+  gap: 14px;
+}
+.sub {
+  color: var(--st-muted);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.period :global(.st-field) {
+  min-width: 160px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.panel {
+  --st-hue: var(--st-blue);
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--st-line);
+  border-top: 3px solid var(--st-hue);
+  border-radius: 12px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--st-hue) 7%, transparent), transparent 55%), var(--st-surface);
+}
+.panel h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.panel h3 small {
+  color: var(--st-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.bars {
+  display: grid;
+  gap: 8px;
+}
+.barRow {
+  --st-hue: var(--st-blue);
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.barRow > span:first-child {
+  color: var(--st-secondary);
+}
+.barRow b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-hue) 12%, var(--st-soft));
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--st-hue);
+}
+.list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: grid;
+  gap: 4px;
+}
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.listHead time,
+.list small {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+.meter {
+  --st-hue: var(--st-amber);
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-hue) 14%, var(--st-soft));
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--st-hue);
+}
+.muted {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 12.5px;
+}
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
