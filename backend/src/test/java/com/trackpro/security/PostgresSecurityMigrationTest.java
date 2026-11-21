@@ -10,6 +10,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Explicit disposable loopback CI database only. Never reads application/.env credentials. */
 @EnabledIfEnvironmentVariable(named="SMARTTRACKER_SECURITY_TEST_JDBC_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/smarttracker_security_test")
 class PostgresSecurityMigrationTest {
+    @Test void fleetSummaryGroupingAcceptsPostgresTimestampBindParameters() throws Exception {
+        String url=System.getenv("SMARTTRACKER_SECURITY_TEST_JDBC_URL");
+        Flyway.configure().dataSource(url,"postgres","").configuration(Map.of("flyway.postgresql.transactional.lock","false")).locations("classpath:db/migration").load().migrate();
+        try(var connection=DriverManager.getConnection(url,"postgres","")){
+            var scopes=org.mockito.Mockito.mock(DeviceScope.class);
+            org.mockito.Mockito.when(scopes.resolve(org.mockito.ArgumentMatchers.<UUID>anyList())).thenReturn(new DeviceScope.Selection(UUID.randomUUID(),true,false,Set.of()));
+            var jdbc=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+            var controller=new com.trackpro.controller.FleetDirectoryController(scopes,null,jdbc,null,null,null);
+            for(String kind:List.of("vehicles","all")){
+                var counts=controller.summary(new com.trackpro.controller.FleetDirectoryController.Filters(kind,null,null,null,null,null,null,List.of()));
+                assertEquals(counts.get("total"),counts.get("online")+counts.get("offline")+counts.get("never"));
+                assertEquals(counts.get("total"),counts.get("moving")+counts.get("idle")+counts.get("stopped")+counts.get("inactive"));
+            }
+        }
+    }
     @Test void fullMigrationChainAndAppendOnlyAuditWorkOnPostgis()throws Exception {
         String url=System.getenv("SMARTTRACKER_SECURITY_TEST_JDBC_URL");
         var flyway=Flyway.configure().dataSource(url,"postgres","")

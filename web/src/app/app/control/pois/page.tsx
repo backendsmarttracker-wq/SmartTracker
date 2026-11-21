@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { FiPlus, FiUpload, FiX } from "react-icons/fi";
 import DataTable, { type Column } from "@/components/signature/DataTable";
 import PageHeader from "@/components/signature/PageHeader";
+import SummaryCards from "@/components/signature/SummaryCards";
 import ConfirmDialog from "@/components/signature/ConfirmDialog";
 import ImportDialog from "@/components/signature/ImportDialog";
 import { pageById } from "@/components/signature/navigation";
@@ -20,14 +21,18 @@ const columns: Column[] = [{ key: "name", label: "Name" }, { key: "category", la
 function outline(place: Place): Outline { return { kind: "CIRCLE", points: place.longitude != null && place.latitude != null ? [[place.longitude, place.latitude]] : [], radiusM: Math.max(1, place.radiusM), color: place.color || "var(--st-blue)" }; }
 
 export default function PlacesPage() {
+  const [loading, setLoading] = useState(true), [loaded, setLoaded] = useState(false), [status, setStatus] = useState("");
   const [places, setPlaces] = useState<Place[]>([]), [revision, setRevision] = useState(0), [editor, setEditor] = useState<Place | null>(null);
   const [focus, setFocus] = useState<string | null>(null), [removing, setRemoving] = useState<Place | null>(null), [importing, setImporting] = useState(false), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/places", { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Places could not be loaded."); setPlaces(await response.json()); }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
-    return () => controller.abort();
+    const start = setTimeout(() => {
+    setLoading(true); setLoaded(false); setError("");
+    void fetch("/api/places", { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Places could not be loaded."); const rows = await response.json(); if (!controller.signal.aborted) { setPlaces(rows); setLoaded(true); } }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, 0);
+    return () => { clearTimeout(start); controller.abort(); };
   }, [revision]);
-  const outlines = useMemo(() => places.map((place) => ({ ...outline(place), id: place.id, name: place.name })), [places]);
+  const outlines = useMemo(() => places.filter((place) => !status || place.active === (status === "active")).map((place) => ({ ...outline(place), id: place.id, name: place.name })), [places, status]);
   function edit(row?: DataRow) { setError(""); setEditor(row ? { ...row } as unknown as Place : { ...EMPTY }); setFocus(row ? String(row.id) : null); }
   async function save(event: React.FormEvent) {
     event.preventDefault(); if (!editor || busy) return;
@@ -47,7 +52,12 @@ export default function PlacesPage() {
     catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
   return <div className={styles.page}>
-    <PageHeader page={pageById("pois")!} actions={<button className="st-button st-primary" onClick={() => edit()}><FiPlus />Add place</button>} />
+    <PageHeader page={pageById("pois")!} onRefresh={() => setRevision((value) => value + 1)} actions={<button className="st-button st-primary" onClick={() => edit()}><FiPlus />Add place</button>} />
+    <SummaryCards loading={loading} active={status} onFilter={(value) => setStatus(status === value ? "" : value)} cards={[
+      { label: "Total places", value: loaded ? places.length : null, accent: "blue", icon: "map-pin", filter: "" },
+      { label: "Active", value: loaded ? places.filter((place) => place.active).length : null, accent: "green", icon: "activity", filter: "active" },
+      { label: "Inactive", value: loaded ? places.filter((place) => !place.active).length : null, accent: "violet", icon: "history", filter: "inactive" },
+    ]} />
     {error && !removing && <p className="st-error" role="alert">{error}</p>}
     <div className={styles.mapArea}>
       <ShapeMap outlines={outlines} focus={focus} draft={editor ? outline(editor) : undefined} onPick={editor ? pick : undefined} onChange={editor ? (value) => setEditor({ ...editor, longitude: value.points[0][0], latitude: value.points[0][1], radiusM: value.radiusM }) : undefined} />
@@ -66,7 +76,7 @@ export default function PlacesPage() {
         <footer><button type="button" className="st-button" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button className="st-button st-primary" disabled={busy}>{busy ? "Saving…" : "Save place"}</button></footer>
       </form>}
     </div>
-    <DataTable id="places" endpoint="/api/places" columns={columns} exportColumns={KEYS.map((key) => ({ key, label: key }))} refreshKey={revision} onEdit={edit} onDelete={(row) => { setError(""); setRemoving(row as unknown as Place); }} actions={<button className="st-button" onClick={() => setImporting(true)}><FiUpload />Import</button>} rowActions={(row) => [
+    <DataTable id="places" endpoint="/api/places" rowFilter={(row) => !status || !!row.active === (status === "active")} columns={columns} exportColumns={KEYS.map((key) => ({ key, label: key }))} refreshKey={revision} onEdit={edit} onDelete={(row) => { setError(""); setRemoving(row as unknown as Place); }} actions={<button className="st-button" onClick={() => setImporting(true)}><FiUpload />Import</button>} rowActions={(row) => [
       { label: "Show on map", onClick: () => setFocus(String(row.id)) },
       { label: "Show on live map", href: `/app/devices?place=${encodeURIComponent(String(row.id))}` },
     ]} />

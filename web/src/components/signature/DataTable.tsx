@@ -44,6 +44,8 @@ export default function DataTable({
   serverPaged = false,
   scoped = serverPaged,
   rowFilter,
+  filters,
+  filterKey = "",
   actions,
   deviceRows = false,
   onEdit,
@@ -66,6 +68,8 @@ export default function DataTable({
   serverPaged?: boolean;
   scoped?: boolean;
   rowFilter?: (row: DataRow) => boolean;
+  filters?: ReactNode;
+  filterKey?: string;
   actions?: ReactNode;
   deviceRows?: boolean;
   onEdit?: (row: DataRow) => void;
@@ -116,7 +120,12 @@ export default function DataTable({
   const top = useRef<HTMLDivElement>(null),
     body = useRef<HTMLDivElement>(null);
   const previousScope = useRef(JSON.stringify(scope));
+  const previousEndpoint = useRef(endpoint);
   const appliedUrlSearch = useRef("");
+  useEffect(() => {
+    const timer = setTimeout(() => { setPage(1); setPicked([]); }, 0);
+    return () => clearTimeout(timer);
+  }, [filterKey]);
   const storageKey = `st-table:${account.id}:${id}`;
   useEffect(() => {
     if (ready)
@@ -167,6 +176,11 @@ export default function DataTable({
     const controller = new AbortController(),
       timer = setTimeout(
         () => {
+          if (previousEndpoint.current !== endpoint) {
+            previousEndpoint.current = endpoint;
+            setPicked([]); setDetail(null);
+            if (page !== 1) { setPage(1); return; }
+          }
           const scopeKey = JSON.stringify(scope);
           if (scoped && previousScope.current !== scopeKey) {
             previousScope.current = scopeKey;
@@ -408,6 +422,7 @@ export default function DataTable({
             />
           </label>}
           <div className="st-toolbar-right">
+            {filters}
             <details className="st-column-picker">
               <summary className="st-button">
                 <FiSettings />

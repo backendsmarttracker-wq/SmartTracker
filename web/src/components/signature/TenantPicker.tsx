@@ -1,20 +1,29 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FiCheck, FiChevronDown, FiHome, FiSearch, FiX } from "react-icons/fi";
 import { useWorkspace } from "./WorkspaceContext";
 type Tenant = { id: string; name: string };
 export default function TenantPicker() {
   const { account, admin } = useWorkspace();
-  return <Picker key={JSON.stringify([account.id,account.roles,admin])} />;
+  return <Picker key={JSON.stringify([account.id,account.roles,account.moduleAccess,admin])} />;
 }
 function Picker() {
   const { account, admin, tenants, scope, setScope } = useWorkspace();
   const [open,setOpen]=useState(false),[draft,setDraft]=useState<string[] | null>(scope),[query,setQuery]=useState(""),[page,setPage]=useState(0),[revision,setRevision]=useState(0);
-  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
-  const endpoint=admin ? "/api/admin/accounts" : "/api/accounts",key=JSON.stringify([endpoint,query,page,revision]);
-  const [result,setResult]=useState<{key:string;rows:Tenant[];total:number;error?:string}>({key:"",rows:[],total:0});
+  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null);
+  const endpoint=admin ? "/api/admin/accounts" : "/api/accounts",key=JSON.stringify([endpoint,query,revision]);
+  const [result,setResult]=useState<{key:string;rows:Tenant[];total:number;page:number;hasMore:boolean;error?:string}>({key:"",rows:[],total:0,page:-1,hasMore:false});
   const [resolved,setResolved]=useState<Tenant | null>(null);
   const selectedId=scope?.length===1?scope[0]:null;
+  useLayoutEffect(()=>{
+    if(!open||!panel.current)return;
+    const popup=panel.current;popup.showPopover();
+    function place(){const anchor=trigger.current?.getBoundingClientRect();if(!anchor)return;const width=window.visualViewport?.width??innerWidth,height=window.visualViewport?.height??innerHeight;popup.style.maxHeight=`${Math.min(440,height-32)}px`;const box=popup.getBoundingClientRect();popup.style.left=`${Math.max(16,Math.min(anchor.right-box.width,width-box.width-16))}px`;popup.style.top=`${Math.max(16,Math.min(anchor.bottom+8,height-box.height-16))}px`;}
+    place();popup.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    const observer=new ResizeObserver(place);observer.observe(popup);
+    window.addEventListener("resize",place);window.addEventListener("scroll",place);window.visualViewport?.addEventListener("resize",place);
+    return()=>{observer.disconnect();window.removeEventListener("resize",place);window.removeEventListener("scroll",place);window.visualViewport?.removeEventListener("resize",place);if(popup.isConnected&&popup.matches(":popover-open"))popup.hidePopover();};
+  },[open]);
   useEffect(()=>{
     if(!selectedId || tenants.some((tenant)=>tenant.id===selectedId))return;
     const controller=new AbortController();
@@ -24,8 +33,8 @@ function Picker() {
   useEffect(()=>{
     if(!open)return;
     const controller=new AbortController(),timer=setTimeout(async()=>{
-      try{const response=await fetch(`${endpoint}?size=20&page=${page}&search=${encodeURIComponent(query)}&sort=name,asc`,{signal:controller.signal,cache:"no-store"});const data=await response.json();if(!response.ok)throw Error(data?.message ?? "Accounts could not be loaded.");if(!controller.signal.aborted)setResult({key,rows:data.content,total:data.totalElements});}
-      catch(error){if(!controller.signal.aborted)setResult({key,rows:[],total:0,error:error instanceof Error?error.message:"Accounts could not be loaded."});}
+      try{const response=await fetch(`${endpoint}?size=20&page=${page}&search=${encodeURIComponent(query)}&sort=name,asc`,{signal:controller.signal,cache:"no-store"});const data=await response.json();if(!response.ok||!Array.isArray(data.content)||!Number.isFinite(data.totalElements))throw Error(data?.message ?? "Accounts could not be loaded.");if(!controller.signal.aborted)setResult(previous=>({key,rows:page===0||previous.key!==key?data.content:[...new Map([...previous.rows,...data.content].map((row:Tenant)=>[row.id,row])).values()],total:data.totalElements,page,hasMore:data.content.length>0&&(page+1)*20<data.totalElements}));}
+      catch(error){if(!controller.signal.aborted)setResult(previous=>({key,rows:previous.key===key?previous.rows:[],total:previous.key===key?previous.total:0,page,hasMore:false,error:error instanceof Error?error.message:"Accounts could not be loaded."}));}
     },180);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[open,endpoint,page,query,key]);
@@ -36,17 +45,20 @@ function Picker() {
   },[open]);
   const allLabel=account.roles.includes("SUPER_ADMIN")?"All tenants":"All managed accounts";
   const label=scope===null?allLabel:scope.length===0?"No accounts":scope.length===1?(tenants.find(tenant=>tenant.id===selectedId)?.name ?? (resolved?.id===selectedId?resolved.name:null) ?? "1 account"):`${scope.length} accounts`;
-  const loading=result.key!==key,rows=loading?[]:result.rows;
-  function close(){setOpen(false);trigger.current?.focus();}
+  const loading=result.key!==key||result.page!==page,rows=result.key===key?result.rows:[];
+  useEffect(()=>{
+    if(!open||loading||result.key!==key||!result.hasMore||result.error||!sentinel.current||!list.current)return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))setPage(current=>current+1);},{root:list.current,rootMargin:"0px 0px 40px 0px"});
+    observer.observe(sentinel.current);return()=>observer.disconnect();
+  },[open,loading,key,result.key,result.hasMore,result.error,result.page]);
+  function close(){panel.current?.hidePopover();setOpen(false);trigger.current?.focus();}
   return <div className="st-picker" ref={root} onKeyDown={event=>{if(event.key==="Escape"){event.stopPropagation();close();}}}>
     <button ref={trigger} className="st-button st-tenant" type="button" aria-expanded={open} aria-haspopup="dialog" onClick={()=>{setDraft(scope);setQuery("");setPage(0);setOpen(!open);}}><FiHome /><span>{label}</span><FiChevronDown /></button>
-    {open && <div className="st-popover st-tenant-menu" role="dialog" aria-label="Tenant scope">
-      <div className="st-popover-head"><strong>Tenant scope</strong><button className="st-icon-button" aria-label="Close tenant picker" onClick={close}><FiX /></button></div>
-      <label className="st-search"><FiSearch /><input value={query} maxLength={200} onChange={event=>{setQuery(event.target.value);setPage(0);}} placeholder="Search accounts" aria-label="Search tenants" autoFocus /></label>
+    {open && <div ref={panel} className="st-popover st-tenant-menu" popover="auto" role="dialog" aria-label="Tenant scope" onToggle={event=>{if(event.newState==="closed")setOpen(false);}}>
+      <div className="st-tenant-search"><label className="st-search"><FiSearch /><input type="search" value={query} maxLength={200} onChange={event=>{setQuery(event.target.value);setPage(0);}} placeholder="Search accounts" aria-label="Search tenants" /></label><button type="button" className="st-icon-button" aria-label="Close tenant picker" onClick={close}><FiX /></button></div>
       <button className={`st-tenant-all ${draft===null?"is-active":""}`} role="checkbox" aria-checked={draft===null} onClick={()=>setDraft(null)}><FiHome /><strong>{allLabel}</strong>{draft===null && <FiCheck />}</button>
-      <div className="st-tenant-options" aria-busy={loading}>{loading?<p role="status">Loading accounts…</p>:result.error?<p className="st-error" role="alert">{result.error} <button className="st-button st-small" onClick={()=>setRevision(value=>value+1)}>Retry</button></p>:rows.length?rows.map(tenant=><label key={tenant.id}><input type="checkbox" checked={draft?.includes(tenant.id) ?? false} disabled={Boolean(draft && draft.length>=1000 && !draft.includes(tenant.id))} onChange={event=>{const checked=event.target.checked;setDraft(current=>checked?[...(current ?? []),tenant.id]:(current ?? []).filter(id=>id!==tenant.id));}} /><span>{tenant.name}</span></label>):<p className="st-muted">No accounts match this search.</p>}</div>
-      <div className="st-pagination" aria-label="Account result pages"><button className="st-button st-small" disabled={page===0} onClick={()=>setPage(value=>value-1)}>Previous</button><small>{loading?"…":`${result.total} accounts`}</small><button className="st-button st-small" disabled={loading || (page+1)*20>=result.total} onClick={()=>setPage(value=>value+1)}>Next</button></div>
-      <footer><button className="st-button st-small" onClick={()=>setDraft([])}>Clear</button><small>{draft===null?allLabel:`${draft.length} selected`}</small><button className="st-button st-primary st-small" onClick={()=>{setScope(draft);close();}}>Apply</button></footer>
+      <div ref={list} className="st-tenant-options" aria-busy={loading}>{rows.map(tenant=><label key={tenant.id}><input type="checkbox" checked={draft?.includes(tenant.id) ?? false} disabled={Boolean(draft && draft.length>=1000 && !draft.includes(tenant.id))} onChange={event=>{const checked=event.target.checked;setDraft(current=>checked?[...(current ?? []),tenant.id]:(current ?? []).filter(id=>id!==tenant.id));}} /><span>{tenant.name}</span></label>)}{loading?<p role="status">{rows.length?"Loading more accounts…":"Loading accounts…"}</p>:result.error?<p className="st-error" role="alert">{result.error} <button className="st-button st-small" onClick={()=>{setPage(0);setRevision(value=>value+1);}}>Retry</button></p>:!rows.length?<p className="st-muted">No accounts match this search.</p>:null}<div ref={sentinel} style={{height:1}} aria-hidden="true" /></div>
+      <footer><button className="st-button st-small" onClick={()=>setDraft([])}>Clear</button>{draft!==null&&<small>{draft.length} selected</small>}<button className="st-button st-primary st-small" onClick={()=>{setScope(draft);close();}}>Apply</button></footer>
     </div>}
   </div>;
 }

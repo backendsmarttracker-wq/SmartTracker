@@ -21,6 +21,8 @@ export default function PageHeader({
   const { account } = useWorkspace();
   const tabs = groupPages(page).filter((tab) => canOpenPage(account, tab)),
     hub = hubs.find((item) => item.id === page.hub);
+  const title = page.group ?? (page.title === "Overview" && hub ? hub.title : page.title);
+  const context = title === hub?.title ? "Overview" : hub?.title ?? "Workspace";
   useEffect(() => {
     if (!page.group) return;
     try {
@@ -35,14 +37,14 @@ export default function PageHeader({
   const [more, setMore] = useState(false);
   const overflow = useRef<HTMLDetailsElement>(null);
   return (
-    <header className="st-page-header">
+    <header className="st-page-header" data-page={page.id} data-page-kind={page.title === "Overview" ? "overview" : page.id.includes("settings") ? "settings" : "workspace"}>
       <div className="st-page-identity">
         <span className="st-page-icon">
           <Icon name={page.icon} size={24} />
         </span>
         <div>
-          <div className="st-eyebrow">{hub?.title ?? "Workspace"}</div>
-          <h1>{page.group ?? page.title}</h1>
+          <div className="st-eyebrow">{context}</div>
+          <h1>{title}</h1>
         </div>
       </div>
       <div className="st-page-actions">

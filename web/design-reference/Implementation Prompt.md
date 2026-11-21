@@ -477,3 +477,28 @@ is removed. See docs/WEB_SECURITY.md for environment changes, checks and limitat
 - Reverse geocoding: browsers never call the map provider for addresses. GET /api/geocode/reverse proxies an authenticated backend lookup that rounds to 4 decimals (~11 m), caches in Redis and the geocode_cache table, rate-limits provider calls, and returns 204 when the provider is not configured. Only the selected or open vehicle is resolved; the client de-duplicates rounded coordinates.
 - Paging: fleet-ledger, driver, vehicle-state and record GET proxies request one bounded server page (size ≤ 200, allow-listed sort) instead of looping or hard-coding 100 rows. Record kinds without backend search hide the search box.
 - Theme: the top-bar pill is the only theme control. Admin access proxy accepts only the existing profile/reset operations; the unused client organisations proxy was removed. Support email is support@smarttracker.cloud everywhere; the login form side has a visually hidden page heading.
+
+### Summary cards, filters and tenant selection · 21 November 2026
+
+- Vehicle, device and SIM summaries keep their labels and status colours during loading.
+  Show an ellipsis while loading, actual zero for a successful empty result, and an
+  unavailable marker with Retry counts on failure. Never leave empty white skeletons
+  indefinitely or substitute zero for an unsuccessful request. Counts follow the current
+  account, permissions, tenant scope and supported table search/filters; ignore old replies.
+- Vehicle/device aggregate SQL groups projected motion/connectivity aliases. SIM inventory
+  has a scoped summary endpoint for total, active, inactive, expired, duplicate numbers and
+  invalid carriers. Places and Geofences use the same labelled summary-card treatment.
+- Vehicle/device/SIM filters live in a compact table-toolbar popover. Draft changes apply
+  only with Apply filters; Cancel/Escape dismiss them. Clear resets applied filters. Search,
+  sort and page size remain when filters change; reset the table page and row selection.
+- The tenant picker has no visible heading and no Previous/Next controls. All tenants is a
+  separate option above the account list. Search and the Clear/Apply footer stay visible;
+  only the account list scrolls, loading further bounded server pages automatically.
+  Search resets the list; changing the draft does not alter scope until Apply. Clear means
+  an explicitly empty selection, distinct from All tenants. The menu stays inside the
+  viewport and above table/hero containers in both themes and on phones.
+- Page heroes use the relevant page icon, concise hub/group title, selected tabs and useful
+  actions. Overview headings identify their hub. Control Center, Video Hub and Maintenance
+  show real operational metrics rather than a large destination-only summary tile.
+  Settings/form pages do not gain filler cards. Phone KPI grids use two columns, with an
+  odd first tile spanning the row, to avoid unnecessarily tall stacks.

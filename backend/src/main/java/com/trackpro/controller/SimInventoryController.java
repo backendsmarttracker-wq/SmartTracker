@@ -36,6 +36,14 @@ public class SimInventoryController {
         var counts=new HashMap<String,Integer>();rows.forEach(row->counts.merge(normal(row.number()),1,Integer::sum));
         return rows.stream().map(row->new Sim(row.id(),row.source(),row.sourceId(),row.number(),row.carrier(),row.iccid(),row.deviceId(),row.vehicle(),row.imei(),row.status(),row.lastSeen(),row.organisationId(),counts.getOrDefault(normal(row.number()),0)>1,row.carrier()!=null&&row.carrier().matches(".*[^\\s]+@[^\\s]+\\.[^\\s]+.*"))).sorted(Comparator.comparing(Sim::number)).toList();
     }
+    @GetMapping("/summary") @Transactional
+    public Map<String,Long> summary(@RequestParam(required=false)List<UUID> organisationId) {
+        var rows=list(organisationId);var counts=new LinkedHashMap<String,Long>();
+        counts.put("total",(long)rows.size());
+        for(String status:List.of("active","inactive","expired"))counts.put(status,rows.stream().filter(row->status.equalsIgnoreCase(row.status())).count());
+        counts.put("duplicates",rows.stream().filter(Sim::duplicate).count());counts.put("carrier",rows.stream().filter(Sim::invalidCarrier).count());
+        return counts;
+    }
     public record Edit(@NotBlank @Size(max=20) @Pattern(regexp="\\+?[0-9 ()-]{7,20}")String number,@NotBlank @Size(max=64)String carrier,@Pattern(regexp="[0-9]{8,24}")String iccid) {}
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
     public Map<String,UUID> create(@Valid @RequestBody Edit request) {

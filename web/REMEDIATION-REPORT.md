@@ -155,3 +155,28 @@ Fuel Monitoring's oversized directory request was replaced with scoped cursor tr
 | Agree cutover and acceptance window | Pending; no release executed. |
 
 Current production commands, when required, are written for the owner to run and review; they are never executed by this remediation session. Final report statuses distinguish fixed in code · rollout pending, to confirm on server, to confirm with hardware and next phase.
+
+## Summary-card and filter recovery · 21 November 2026
+
+Recovered and completed the interrupted Vehicles/Devices/SIM summary work. Labels stay visible
+while loading; successful zero and unavailable counts are distinct, and failures offer retry.
+PostgreSQL summary grouping uses projected status aliases; SIM inventory exposes scoped totals.
+Vehicles/Devices/SIM filters use a compact toolbar panel with draft Apply/Cancel and preserved
+table search/preferences. Shared page heroes identify their hub and group; operational overview
+cards use real metrics. KPI grids adapt to available content width and phone layouts.
+
+Tenant selection has no visible heading or Previous/Next controls. The account list scrolls
+inside the viewport-clamped menu and automatically loads bounded pages; search and Clear/Apply
+remain visible. All tenants remains distinct from an empty or explicit selection.
+
+Local verification: 29 web unit tests, five focused backend integration tests, strict lint and
+production build pass. Six browser check groups passed: visible/zero counts; 45-account scrolling,
+search and selection; filter drafts/search retention/Escape; count-error retry; six widths in both
+themes; and three operational hub overviews. No uncaught application errors occurred. Browser APIs
+used controlled fixtures; the plain-HTTP standalone preview logged HTTPS-upgrade resource errors,
+so this is not a zero-network-error claim. Production HTTPS and the new PostgreSQL grouping
+regression require release/CI verification. Design-reference documentation and Start Here are in sync.
+
+The owner subsequently authorised deployment through the repository's existing acceptance and
+production workflows. This supersedes the earlier no-release statement for this UI correction only;
+provider/hardware operation and complete populated role/action acceptance are not established here.

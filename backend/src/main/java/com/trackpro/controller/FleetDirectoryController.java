@@ -57,7 +57,9 @@ public class FleetDirectoryController {
     @GetMapping("/summary")
     public Map<String,Long> summary(@ModelAttribute Filters filters){
         var q=query(filters,false);var result=new LinkedHashMap<String,Long>();
-        jdbc.query(q.prefix()+" SELECT "+MOTION+" AS motion,"+CONNECTION+" AS connection,count(*) AS count"+q.where()+" GROUP BY "+MOTION+","+CONNECTION,q.params(),(org.springframework.jdbc.core.RowCallbackHandler)r->{long count=r.getLong("count");result.merge("total",count,Long::sum);result.merge(r.getString("motion"),count,Long::sum);result.merge(r.getString("connection"),count,Long::sum);});return result;
+        for(String key:List.of("total","moving","idle","stopped","inactive","online","offline","never"))result.put(key,0L);
+        // Group the projected statuses: repeated timestamp parameters in CASE expressions have distinct PostgreSQL bind positions.
+        jdbc.query(q.prefix()+" SELECT motion,connection,count(*) AS count FROM (SELECT "+MOTION+" AS motion,"+CONNECTION+" AS connection"+q.where()+") fleet_status GROUP BY motion,connection",q.params(),(org.springframework.jdbc.core.RowCallbackHandler)r->{long count=r.getLong("count");result.merge("total",count,Long::sum);result.merge(r.getString("motion"),count,Long::sum);result.merge(r.getString("connection"),count,Long::sum);});return result;
     }
     public record Bulk(@NotEmpty @Size(max=200)List<@NotNull UUID> ids,@NotBlank @Pattern(regexp="archive|assign")String action,UUID organisationId) {}
     @PostMapping("/bulk") @Transactional

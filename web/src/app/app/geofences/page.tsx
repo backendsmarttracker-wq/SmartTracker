@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { FiPlus, FiUpload, FiX } from "react-icons/fi";
 import PageHeader from "@/components/signature/PageHeader";
+import SummaryCards from "@/components/signature/SummaryCards";
 import { pageById } from "@/components/signature/navigation";
 import DataTable, { type Column } from "@/components/signature/DataTable";
 import ConfirmDialog from "@/components/signature/ConfirmDialog";
@@ -17,6 +18,7 @@ const EMPTY: Outline = { kind: "POLYGON", points: [], radiusM: 500, color: "#256
 const columns: Column[] = [{ key: "name", label: "Name" }, { key: "geofenceType", label: "Shape" }, { key: "status", label: "Status", render: (row) => <span className="st-status">{row.active ? "Active" : "Inactive"}</span> }, { key: "severity", label: "Severity" }, { key: "radiusM", label: "Radius (m)", numeric: true }, { key: "category", label: "Category" }, { key: "location", label: "Location" }, { key: "color", label: "Colour", render: (row) => <span style={{ borderLeft: `12px solid ${row.color || "var(--st-blue)"}`, paddingLeft: 6 }}>{String(row.color ?? "Default")}</span> }];
 
 export default function GeofencesPage() {
+  const [loading, setLoading] = useState(true), [loaded, setLoaded] = useState(false);
   const [revision, setRevision] = useState(0), [zones, setZones] = useState<Zone[]>([]);
   const [editor, setEditor] = useState<{ id?: string; name: string; severity: string; active: boolean; location: string; category: string; tagsJson?: string } | null>(null);
   const [draft, setDraft] = useState<Outline>(EMPTY), [focus, setFocus] = useState<string | null>(null);
@@ -24,11 +26,14 @@ export default function GeofencesPage() {
   const [status, setStatus] = useState("all"), [kind, setKind] = useState("all");
   useEffect(() => {
     const controller = new AbortController();
+    const start = setTimeout(() => {
+    setLoading(true); setLoaded(false); setError("");
     void fetch("/api/geofences", { signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error("Geofences could not be loaded.");
-      setZones(await response.json());
-    }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
-    return () => controller.abort();
+      const rows = await response.json(); if (!controller.signal.aborted) { setZones(rows); setLoaded(true); }
+    }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, 0);
+    return () => { clearTimeout(start); controller.abort(); };
   }, [revision]);
   const outlines = useMemo(() => zones.filter((zone) => (status === "all" || zone.active === (status === "active")) && (kind === "all" || kind === zone.geofenceType)).map((zone) => ({ ...zoneOutline(zone), id: zone.id, name: zone.name })), [zones, status, kind]);
   function edit(row?: DataRow, duplicate = false) {
@@ -55,7 +60,14 @@ export default function GeofencesPage() {
     catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
   return <div className={styles.page}>
-    <PageHeader page={pageById("geofences")!} tenant={false} actions={<button className="st-button st-primary" onClick={() => edit()}><FiPlus />Add geofence</button>} />
+    <PageHeader page={pageById("geofences")!} tenant={false} onRefresh={() => setRevision((value) => value + 1)} actions={<button className="st-button st-primary" onClick={() => edit()}><FiPlus />Add geofence</button>} />
+    <SummaryCards loading={loading} active={kind !== "all" ? kind : status} onFilter={(value) => { if (["CIRCLE", "POLYGON"].includes(value)) { setKind(kind === value ? "all" : value); setStatus("all"); } else { setKind("all"); setStatus(status === value ? "all" : value); } }} cards={[
+      { label: "Total geofences", value: loaded ? zones.length : null, accent: "blue", icon: "shield", filter: "all" },
+      { label: "Active", value: loaded ? zones.filter((zone) => zone.active).length : null, accent: "green", icon: "activity", filter: "active" },
+      { label: "Inactive", value: loaded ? zones.filter((zone) => !zone.active).length : null, accent: "violet", icon: "history", filter: "inactive" },
+      { label: "Circles", value: loaded ? zones.filter((zone) => zone.geofenceType === "CIRCLE").length : null, accent: "teal", icon: "map-pin", filter: "CIRCLE" },
+      { label: "Polygons / rectangles", value: loaded ? zones.filter((zone) => zone.geofenceType === "POLYGON").length : null, accent: "amber", icon: "map", filter: "POLYGON" },
+    ]} />
     {error && !removing && <p role="alert" className="st-error">{error}</p>}
     <div className={styles.filters}>
       <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
