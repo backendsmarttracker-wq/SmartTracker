@@ -9,5 +9,6 @@ import java.util.UUID;
 public interface TyreRepository extends JpaRepository<TyreRecord, UUID> {
     Page<TyreRecord> findByCreatedByIdAndOrganisationIsNullOrderByCreatedAtDesc(UUID userId,Pageable pageable);
     Page<TyreRecord> findByOrganisationIdOrderByCreatedAtDesc(UUID orgId, Pageable pageable);
+    Page<TyreRecord> findByOrganisationIdInOrderByCreatedAtDesc(java.util.Collection<UUID> orgIds, Pageable pageable);
     Page<TyreRecord> findByOrganisationIsNullOrderByCreatedAtDesc(Pageable pageable);
 }

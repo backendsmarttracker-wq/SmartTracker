@@ -22,8 +22,9 @@ public class ConsignerController {
     }
 
     @GetMapping
-    public Page<Consigner> list(@PageableDefault(size = 50) Pageable pageable) {
-        return fleetService.listConsigners(pageable);
+    public Page<Consigner> list(@PageableDefault(size = 50) Pageable pageable,
+            @RequestParam(required = false) java.util.List<UUID> organisationId) {
+        return fleetService.listConsigners(pageable, organisationId);
     }
 
     @PostMapping

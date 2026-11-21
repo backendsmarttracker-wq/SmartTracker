@@ -23,8 +23,9 @@ public class ElockController {
     }
 
     @GetMapping
-    public Page<ElockDevice> list(@PageableDefault(size = 50) Pageable pageable) {
-        return fleetService.listElocks(pageable);
+    public Page<ElockDevice> list(@PageableDefault(size = 50) Pageable pageable,
+            @RequestParam(required = false) java.util.List<UUID> organisationId) {
+        return fleetService.listElocks(pageable, organisationId);
     }
 
     @PostMapping

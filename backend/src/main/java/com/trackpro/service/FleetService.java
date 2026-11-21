@@ -32,6 +32,20 @@ public class FleetService {
     private final TyreRepository        tyreRepo;
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.context.ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.trackpro.security.DeviceScope accountScopes;
+    /**
+     * Accounts explicitly selected for a ledger list, validated through the shared account scope: every id must be
+     * readable by the caller or the request is refused. Null means no selection (the caller's default ledger).
+     */
+    private java.util.Set<UUID> selectedAccounts(java.util.List<UUID> requested){
+        if(requested==null)return null;
+        if(accountScopes==null)throw new IllegalStateException("Account scope is unavailable");
+        return accountScopes.resolve(requested).accounts();
+    }
+    private static <T> Page<T> selectedPage(java.util.Set<UUID> accounts,Pageable pageable,java.util.function.Function<java.util.Set<UUID>,Page<T>> query){
+        return accounts.isEmpty()?Page.empty(pageable):query.apply(accounts);
+    }
     private void maintenanceChanged(){if(events!=null)events.publishEvent(new FleetRecordsChanged());}
 
     public FleetService(
@@ -137,7 +151,10 @@ public class FleetService {
 
     // ── Expenses ───────────────────────────────────────────────────
 
-    public Page<Expense> listExpenses(Pageable pageable) {
+    public Page<Expense> listExpenses(Pageable pageable) { return listExpenses(pageable,null); }
+    public Page<Expense> listExpenses(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->expenseRepo.findByOrganisationIdInOrderByExpenseDateDesc(ids,pageable));
         if(CurrentUser.isRoot())return expenseRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return expenseRepo.findByOrganisationIdOrderByExpenseDateDesc(orgId, pageable);
@@ -171,7 +188,10 @@ public class FleetService {
 
     // ── Documents ──────────────────────────────────────────────────
 
-    public Page<Document> listDocuments(Pageable pageable) {
+    public Page<Document> listDocuments(Pageable pageable) { return listDocuments(pageable,null); }
+    public Page<Document> listDocuments(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->documentRepo.findByOrganisationIdInOrderByExpiryDateAsc(ids,pageable));
         if(CurrentUser.isRoot())return documentRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return documentRepo.findByOrganisationIdOrderByExpiryDateAsc(orgId, pageable);
@@ -210,7 +230,10 @@ public class FleetService {
 
     // ── Vendors ────────────────────────────────────────────────────
 
-    public Page<Vendor> listVendors(Pageable pageable) {
+    public Page<Vendor> listVendors(Pageable pageable) { return listVendors(pageable,null); }
+    public Page<Vendor> listVendors(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->vendorRepo.findByOrganisationIdInAndActiveTrueOrderByNameAsc(ids,pageable));
         if(CurrentUser.isRoot())return vendorRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return vendorRepo.findByOrganisationIdAndActiveTrueOrderByNameAsc(orgId, pageable);
@@ -242,7 +265,10 @@ public class FleetService {
 
     // ── Consigners ─────────────────────────────────────────────────
 
-    public Page<Consigner> listConsigners(Pageable pageable) {
+    public Page<Consigner> listConsigners(Pageable pageable) { return listConsigners(pageable,null); }
+    public Page<Consigner> listConsigners(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->consignerRepo.findByOrganisationIdInAndActiveTrueOrderByNameAsc(ids,pageable));
         if(CurrentUser.isRoot())return consignerRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return consignerRepo.findByOrganisationIdAndActiveTrueOrderByNameAsc(orgId, pageable);
@@ -273,7 +299,10 @@ public class FleetService {
 
     // ── E-Lock ─────────────────────────────────────────────────────
 
-    public Page<ElockDevice> listElocks(Pageable pageable) {
+    public Page<ElockDevice> listElocks(Pageable pageable) { return listElocks(pageable,null); }
+    public Page<ElockDevice> listElocks(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->elockRepo.findByOrganisationIdInOrderByCreatedAtDesc(ids,pageable));
         if(CurrentUser.isRoot())return elockRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return elockRepo.findByOrganisationIdOrderByCreatedAtDesc(orgId, pageable);
@@ -311,7 +340,10 @@ public class FleetService {
 
     // ── Tyres ──────────────────────────────────────────────────────
 
-    public Page<TyreRecord> listTyres(Pageable pageable) {
+    public Page<TyreRecord> listTyres(Pageable pageable) { return listTyres(pageable,null); }
+    public Page<TyreRecord> listTyres(Pageable pageable,java.util.List<UUID> organisationIds) {
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null)return selectedPage(selected,pageable,ids->tyreRepo.findByOrganisationIdInOrderByCreatedAtDesc(ids,pageable));
         if(CurrentUser.isRoot())return tyreRepo.findAll(pageable);
         var orgId = currentOrgId();
         if (orgId != null) return tyreRepo.findByOrganisationIdOrderByCreatedAtDesc(orgId, pageable);

@@ -22,8 +22,9 @@ public class DocumentController {
     }
 
     @GetMapping
-    public Page<Document> list(@PageableDefault(size = 50) Pageable pageable) {
-        return fleetService.listDocuments(pageable);
+    public Page<Document> list(@PageableDefault(size = 50) Pageable pageable,
+            @RequestParam(required = false) java.util.List<UUID> organisationId) {
+        return fleetService.listDocuments(pageable, organisationId);
     }
 
     @PostMapping
