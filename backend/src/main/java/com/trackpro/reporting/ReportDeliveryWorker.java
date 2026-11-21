@@ -26,7 +26,7 @@ public class ReportDeliveryWorker {
             if(!schedules.mayDeliver(work)){schedules.finish(work,"CANCELLED","The schedule or access changed before delivery");return;}
             var configuration=work.configuration();var artifact=work.existingArtifact();
             if(artifact==null){
-                var definition=reports.definition(configuration.reportKind());var rows=reports.rows(configuration.reportKind(),work.from(),work.to(),configuration.organisationIds());
+                var definition=reports.definition(configuration.reportKind());var rows=reports.rows(configuration.reportKind(),work.from(),work.to(),configuration.organisationIds(),scheduleZone(configuration.timeZone()));
                 if(rows.size()>100000)throw new BadRequestException("This report exceeds the delivery row limit. Choose a shorter period.");
                 byte[] content=configuration.format().equals("xlsx")?ReportFileWriter.xlsx(definition,rows):ReportFileWriter.csv(definition,rows).getBytes(StandardCharsets.UTF_8);
                 String type=configuration.format().equals("xlsx")?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv; charset=utf-8";
@@ -51,4 +51,6 @@ public class ReportDeliveryWorker {
         finally{SecurityContextHolder.setContext(before);}
     }
     private static String html(String value){return value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");}
+    /** Scheduled reports group days in the schedule's own time zone. */
+    private static java.time.ZoneId scheduleZone(String zone){try{return zone==null||zone.isBlank()?java.time.ZoneOffset.UTC:java.time.ZoneId.of(zone);}catch(java.time.DateTimeException invalid){return java.time.ZoneOffset.UTC;}}
 }

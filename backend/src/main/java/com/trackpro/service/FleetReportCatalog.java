@@ -14,5 +14,6 @@ public class FleetReportCatalog {
     private final TrackingReportService tracking;
     public FleetReportCatalog(FuelReportService fuel,OperationalReportService operational,TrackingReportService tracking){this.fuel=fuel;this.operational=operational;this.tracking=tracking;}
     public FuelReportService.Definition definition(String kind){return TrackingReportService.KINDS.contains(kind)?TrackingReportService.definition(kind):kind.startsWith("fuel-")?FuelReportService.definition(kind):OperationalReportService.definition(kind);}
-    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> organisations){definition(kind);return TrackingReportService.KINDS.contains(kind)?tracking.rows(kind,from,to,organisations):kind.startsWith("fuel-")?fuel.rows(kind,from,to,organisations):operational.rows(kind,from,to,organisations);}
+    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> organisations){return rows(kind,from,to,organisations,java.time.ZoneOffset.UTC);}
+    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> organisations,java.time.ZoneId zone){definition(kind);return TrackingReportService.KINDS.contains(kind)?tracking.rows(kind,from,to,organisations,zone):kind.startsWith("fuel-")?fuel.rows(kind,from,to,organisations):operational.rows(kind,from,to,organisations);}
 }

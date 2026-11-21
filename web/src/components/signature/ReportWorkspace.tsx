@@ -90,6 +90,8 @@ export default function ReportWorkspace({ id, initialKind }: { id: string; initi
     }
     scope?.forEach((id) => value.append("organisationId", id));
     if (status) value.set("status", status);
+    // Daily rows are grouped by the viewer's calendar day.
+    value.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
     return value.toString();
   }, [range, scope, status]);
   const valid = Boolean(

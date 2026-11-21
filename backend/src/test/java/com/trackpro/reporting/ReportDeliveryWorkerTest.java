@@ -24,7 +24,7 @@ class ReportDeliveryWorkerTest {
     @Test void generatesInAppCsvWithoutContactingEmailAndRestoresContext() {
         var work=work("IN_APP",List.of(),null);when(schedules.claim(eq(id),any())).thenReturn(Optional.of(work));when(schedules.mayDeliver(work)).thenReturn(true);
         when(reports.definition("maintenance-history")).thenReturn(new FuelReportService.Definition("maintenance-history","Service report","",List.of(new FuelReportService.Column("vehicle","Vehicle",false))));
-        when(reports.rows(anyString(),any(),any(),isNull())).thenReturn(List.of(Map.of("vehicle","SMK 589 LA")));
+        when(reports.rows(anyString(),any(),any(),isNull(),any())).thenReturn(List.of(Map.of("vehicle","SMK 589 LA")));
         var before=SecurityContextHolder.getContext();worker.process(id);
         verify(schedules).artifact(eq(work),endsWith(".csv"),startsWith("text/csv"),argThat(bytes->new String(bytes,java.nio.charset.StandardCharsets.UTF_8).contains("SMK 589 LA")),eq(1));
         verify(schedules).finish(work,"COMPLETED",null);verifyNoInteractions(email);assertSame(before,SecurityContextHolder.getContext());

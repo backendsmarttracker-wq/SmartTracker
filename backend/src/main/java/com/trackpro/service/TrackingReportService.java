@@ -43,10 +43,12 @@ public class TrackingReportService {
         return new Definition(kind,title,current(kind)?"Current state. Device connectivity counts communication reports, including heartbeats; missing positions stay unavailable.":"Recorded data in the selected period. Missing measurements stay unavailable; unobserved GPS intervals are not counted as driving or dwell. Synchronous runs support up to 1,000 devices and 50,000 samples.",columns);
     }
     private static boolean current(String kind){return Set.of("status","device-connectivity","vehicle-connectivity","online-vehicles","offline-vehicles","inactive-vehicles","online-devices","offline-devices","inactive-devices","device-overview").contains(kind);}
-    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> accounts){
+    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> accounts){return rows(kind,from,to,accounts,java.time.ZoneOffset.UTC);}
+    /** Daily rows (distance & speed, activity, trips by day) are grouped by calendar days in {@code zone}. */
+    public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> accounts,java.time.ZoneId zone){
         definition(kind);validatePeriod(from,to);
         if(kind.equals("mileage")){var rows=new ArrayList<Map<String,Object>>();int page=0;org.springframework.data.domain.Page<com.trackpro.controller.DashboardMileageController.MileageRow> result;do{result=mileage.list(from,to,accounts,page++,100,"");for(var item:result){var row=new LinkedHashMap<String,Object>();row.put("id",item.deviceId());row.put("deviceId",item.deviceId());row.put("vehiclePlate",item.vehiclePlate()==null?item.name():item.vehiclePlate());row.put("distanceKm",item.distanceKm());row.put("tripCount",item.tripCount());row.put("samples",item.samples());rows.add(row);}}while(result.hasNext());return rows;}
-        if(Set.of("trips","activity","distance-speed","driver-activity","trips-between-geofences").contains(kind))return tripRows(kind,from,to,accounts);
+        if(Set.of("trips","activity","distance-speed","driver-activity","trips-between-geofences").contains(kind))return tripRows(kind,from,to,accounts,zone);
         boolean allDevices=kind.contains("device")||kind.equals("sensor-timeline")||kind.startsWith("elock");
         var fleet=scope.devices(accounts,current(kind)?"control":kind.startsWith("driver-")?"video":"history",allDevices?"all":"vehicles");
         if(fleet.isEmpty())return List.of();var ids=fleet.stream().map(DeviceEntity::getId).toList();var byId=new HashMap<UUID,DeviceEntity>();fleet.forEach(device->byId.put(device.getId(),device));
@@ -76,8 +78,8 @@ public class TrackingReportService {
             var row=base(device);row.put("status",status);row.put("time",event==null?null:event.getReceivedAt());row.put("latitude",event==null||Boolean.FALSE.equals(event.getGpsFix())?null:event.getLatitude());row.put("longitude",event==null||Boolean.FALSE.equals(event.getGpsFix())?null:event.getLongitude());row.put("speedKph",event==null?null:event.getSpeedKph());row.put("simNumber",device.getSimNumber());row.put("carrier",device.getMobileCarrier());rows.add(row);
         }return rows;
     }
-    private List<Map<String,Object>> tripRows(String kind,Instant from,Instant to,List<UUID> accounts){
-        var source=trips.rows(new FleetTripService.Filter(from,to,accounts,null,"","",0,0,"trips","UTC"));var rows=new ArrayList<Map<String,Object>>();
+    private List<Map<String,Object>> tripRows(String kind,Instant from,Instant to,List<UUID> accounts,java.time.ZoneId zone){
+        var source=trips.rows(new FleetTripService.Filter(from,to,accounts,null,"","",0,0,"trips",zone.getId()));var rows=new ArrayList<Map<String,Object>>();
         var fleet=scope.devices(accounts,"history","vehicles");var byId=new HashMap<UUID,DeviceEntity>();fleet.forEach(device->byId.put(device.getId(),device));
         var driverIds=new HashMap<String,UUID>();
         if(kind.equals("driver-activity")&&!source.isEmpty())jdbc.query("SELECT t.id,t.driver_id FROM trips t JOIN users u ON u.id=t.driver_id JOIN devices d ON d.id=t.device_id WHERE t.id IN (:tripIds) AND u.organisation_id=d.organisation_id",new MapSqlParameterSource("tripIds",source.stream().map(trip->UUID.fromString(trip.id())).toList()),(org.springframework.jdbc.core.RowCallbackHandler)r->driverIds.put(r.getObject("id").toString(),r.getObject("driver_id",UUID.class)));
@@ -89,8 +91,8 @@ public class TrackingReportService {
         }
         if(Set.of("activity","distance-speed").contains(kind)&&!fleet.isEmpty()){
             var stats=new HashMap<String,Map<String,Object>>();
-            var p=new MapSqlParameterSource("ids",byId.keySet()).addValue("from",Timestamp.from(from)).addValue("to",Timestamp.from(to));
-            jdbc.query("SELECT e.device_id,CAST(e.event_time AS DATE) AS report_day,avg(e.speed_kph) AS average_speed,max(e.speed_kph) AS max_speed FROM telemetry_events e JOIN devices d ON d.id=e.device_id WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) AND (e.gps_fix IS NULL OR e.gps_fix=true) GROUP BY e.device_id,CAST(e.event_time AS DATE)",p,(org.springframework.jdbc.core.RowCallbackHandler)r->{var value=new LinkedHashMap<String,Object>();value.put("averageSpeedKph",r.getObject("average_speed"));value.put("maxSpeedKph",r.getObject("max_speed"));stats.put(r.getObject("device_id")+":"+r.getDate("report_day"),value);});
+            var p=new MapSqlParameterSource("ids",byId.keySet()).addValue("from",Timestamp.from(from)).addValue("to",Timestamp.from(to)).addValue("offset",zone.getRules().getOffset(to).getTotalSeconds());
+            jdbc.query("SELECT device_id,report_day,avg(speed_kph) AS average_speed,max(speed_kph) AS max_speed FROM (SELECT e.device_id,e.speed_kph,FLOOR((EXTRACT(EPOCH FROM e.event_time)+:offset)/86400) AS report_day FROM telemetry_events e JOIN devices d ON d.id=e.device_id WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) AND (e.gps_fix IS NULL OR e.gps_fix=true)) daily GROUP BY device_id,report_day",p,(org.springframework.jdbc.core.RowCallbackHandler)r->{var value=new LinkedHashMap<String,Object>();value.put("averageSpeedKph",r.getObject("average_speed"));value.put("maxSpeedKph",r.getObject("max_speed"));stats.put(r.getObject("device_id")+":"+java.time.LocalDate.ofEpochDay(r.getLong("report_day")),value);});
             var daily=new LinkedHashMap<String,Map<String,Object>>();
             for(var row:rows){String key=row.get("deviceId")+":"+row.get("day");var total=daily.get(key);if(total==null){total=new LinkedHashMap<>(row);total.put("id",key);daily.put(key,total);}else{sum(total,row,"tripCount");sum(total,row,"distanceKm");sum(total,row,"durationSeconds");}}
             rows=new ArrayList<>(daily.values());

@@ -31,17 +31,24 @@ public class FleetReportController {
     private FuelReportService.Definition schema(String kind){return com.trackpro.service.TrackingReportService.KINDS.contains(kind)?com.trackpro.service.TrackingReportService.definition(kind):kind.startsWith("fuel-")?FuelReportService.definition(kind):OperationalReportService.definition(kind);}
     @GetMapping("/{kind}/schema")
     public FuelReportService.Definition definition(@PathVariable String kind){CurrentUser.principal();return schema(kind);}
-    private List<Map<String,Object>> data(String kind,Instant from,Instant to,List<UUID> orgIds){
+    private List<Map<String,Object>> data(String kind,Instant from,Instant to,List<UUID> orgIds){return data(kind,from,to,orgIds,null);}
+    /** The viewer's time zone (browser) groups daily rows; unknown or missing zones fall back to UTC. */
+    static java.time.ZoneId zone(String timeZone){
+        if(timeZone==null||timeZone.isBlank()||timeZone.length()>64)return java.time.ZoneOffset.UTC;
+        try{return java.time.ZoneId.of(timeZone.trim());}catch(java.time.DateTimeException invalid){return java.time.ZoneOffset.UTC;}
+    }
+    private List<Map<String,Object>> data(String kind,Instant from,Instant to,List<UUID> orgIds,String timeZone){
         FuelReportService.validatePeriod(from,to);CurrentUser.principal();
         directory.validateSelection(orgIds);
         // Regenerate derived results rather than caching them across authority or ownership changes.
-        return com.trackpro.service.TrackingReportService.KINDS.contains(kind)?tracking.rows(kind,from,to,orgIds):kind.startsWith("fuel-")?fuel.rows(kind,from,to,orgIds):operational.rows(kind,from,to,orgIds);
+        return com.trackpro.service.TrackingReportService.KINDS.contains(kind)?tracking.rows(kind,from,to,orgIds,zone(timeZone)):kind.startsWith("fuel-")?fuel.rows(kind,from,to,orgIds):operational.rows(kind,from,to,orgIds);
     }
     @GetMapping("/{kind}")
     public Map<String,Object> result(@PathVariable String kind,@RequestParam Instant from,@RequestParam Instant to,
             @RequestParam(required=false) List<UUID> organisationId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,
-            @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status){
-        var definition=schema(kind);var source=data(kind,from,to,organisationId);var rows=filtered(definition,source,search,sort,status);
+            @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status,
+            @RequestParam(required=false) String timeZone){
+        var definition=schema(kind);var source=data(kind,from,to,organisationId,timeZone);var rows=filtered(definition,source,search,sort,status);
         int safeSize=Math.max(1,Math.min(100,size)),safePage=Math.max(0,page),start=(int)Math.min(rows.size(),(long)safePage*safeSize),end=Math.min(rows.size(),start+safeSize);
         var result=new LinkedHashMap<String,Object>();result.put("content",rows.subList(start,end));result.put("totalElements",rows.size());result.put("totalPages",Math.max(1,(int)Math.ceil(rows.size()/(double)safeSize)));result.put("number",safePage);result.put("size",safeSize);var summary=summary(rows,definition);
         // Status choices come from the rows before the status filter, so another status can be picked directly.
@@ -62,8 +69,9 @@ public class FleetReportController {
     @GetMapping("/{kind}/export")
     public ResponseEntity<byte[]> export(@PathVariable String kind,@RequestParam Instant from,@RequestParam Instant to,
             @RequestParam(required=false) List<UUID> organisationId,@RequestParam(defaultValue="csv") String format,
-            @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status) throws java.io.IOException {
-        var definition=schema(kind);var rows=filtered(definition,data(kind,from,to,organisationId),search,sort,status);
+            @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status,
+            @RequestParam(required=false) String timeZone) throws java.io.IOException {
+        var definition=schema(kind);var rows=filtered(definition,data(kind,from,to,organisationId,timeZone),search,sort,status);
         if(!List.of("csv","xlsx").contains(format))throw new BadRequestException("Choose CSV or XLSX");
         byte[] body=format.equals("xlsx")?xlsx(definition,rows):csv(definition,rows).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok().header("content-type",format.equals("xlsx")?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv; charset=utf-8").header("content-disposition","attachment; filename=\""+kind+"."+format+"\"").header("cache-control","no-store").body(body);
