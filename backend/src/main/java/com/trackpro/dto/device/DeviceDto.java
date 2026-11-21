@@ -23,6 +23,7 @@ public record DeviceDto(
         Double tankCapacityLiters,
         Integer sensorBatteryLowMv,
         String simNumber,
-        String mobileCarrier
+        String mobileCarrier,
+        String notes
 ) {
 }

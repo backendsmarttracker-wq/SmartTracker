@@ -37,6 +37,31 @@ public class RealtimeFleetAccess {
         return deviceGrant(actor,id,module).permits(capturedAt);
     }
     public boolean organisation(UUID actor,UUID id){return scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ).permits(id);}
+    /** Whole-platform readers (root) are the only actors that may subscribe to the fleet-wide realtime topics. */
+    public boolean global(UUID actor){return scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ).global();}
+    /** Maximum personally assigned devices whose per-device topics are offered to an account-less user. */
+    static final int PERSONAL_TOPIC_LIMIT=500;
+    /** Realtime destinations a viewer may subscribe to, grouped by stream. Every entry passes the SUBSCRIBE check. */
+    public record Topics(List<String> telemetry,List<String> alerts,List<String> locations){}
+    public Topics topics(UUID actor){
+        var scope=scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ);
+        if(scope.global())return new Topics(List.of("/topic/telemetry"),List.of("/topic/alerts"),List.of("/topic/locations"));
+        var telemetry=new ArrayList<String>();var alerts=new ArrayList<String>();var locations=new ArrayList<String>();
+        for(UUID account:new TreeSet<>(scope.accountIds())){
+            telemetry.add("/topic/accounts/"+account+"/telemetry");alerts.add("/topic/accounts/"+account+"/alerts");locations.add("/topic/accounts/"+account+"/locations");
+        }
+        if(scope.personalAssignments()){
+            var assigned=devices.findByOwnerId(actor,org.springframework.data.domain.PageRequest.of(0,PERSONAL_TOPIC_LIMIT)).stream().map(com.trackpro.model.DeviceEntity::getId).distinct().toList();
+            if(!assigned.isEmpty()){
+                var visible=devices.findScopedDirectoryRows(assigned,false,true,actor,Set.of(new UUID(0,0))).stream().map(com.trackpro.model.DeviceEntity::getId).collect(java.util.stream.Collectors.toSet());
+                var licensed=licences.permitted(visible,"control");
+                for(UUID id:assigned)if(visible.contains(id)&&licensed.contains(id)){
+                    telemetry.add("/topic/devices/"+id+"/telemetry");alerts.add("/topic/devices/"+id+"/alerts");locations.add("/topic/devices/"+id+"/location");
+                }
+            }
+        }
+        return new Topics(List.copyOf(telemetry),List.copyOf(alerts),List.copyOf(locations));
+    }
     public boolean driverScore(UUID actor,UUID organisation,UUID driver,UUID tripId){
         var scope=scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ);
         if(!scope.permits(organisation))return false;

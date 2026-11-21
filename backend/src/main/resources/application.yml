@@ -2,6 +2,12 @@ server:
   # Finish in-flight requests on stop (compose gives the container 40 s) instead of cutting them off.
   shutdown: graceful
   port: 8080
+  # Gzip JSON responses of 1 KB or more for clients that accept it (large lists, reports, live snapshots).
+  # Binary downloads, media and event streams keep their own types and are never compressed here.
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 1KB
 
 spring:
   lifecycle:

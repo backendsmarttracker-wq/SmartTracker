@@ -7,12 +7,13 @@ import { rowsFrom, type DataRow } from "./data";
 import styles from "./ScheduledReports.module.css";
 import { useConfirm } from "./ConfirmDialog";
 import { FiX } from "react-icons/fi";
+import AccountListPicker from "./AccountListPicker";
 import { useSearchParams } from "next/navigation";
 
-type Schedule = DataRow & { id: string; name: string; reportKind: string; reportTitle: string; frequency: string; timeZone: string; nextRunLocal: string; nextRunAt: string | null; periodDays: number; format: string; channel: string; recipients: string[]; active: boolean; version: number };
-type Metadata = { reports: { kind: string; title: string; note: string }[]; emailConfigured: boolean; timeZones: string[]; canWrite: boolean };
+type Schedule = DataRow & { id: string; name: string; reportKind: string; reportTitle: string; frequency: string; timeZone: string; nextRunLocal: string; nextRunAt: string | null; periodDays: number; format: string; channel: string; recipients: string[]; active: boolean; version: number; organisationIds?: string[] | null };
+type Metadata = { reports: { kind: string; title: string; note: string }[]; emailConfigured: boolean; timeZones: string[]; canWrite: boolean; accountSelection?: boolean };
 type Run = { id: string; scheduleId: string; plannedAt: string; status: string; downloadable: boolean; fileName: string; rowCount: number | null; error: string | null };
-type Draft = { name: string; reportKind: string; frequency: string; timeZone: string; nextRunLocal: string; periodDays: number; format: string; channel: string; recipients: string; active: boolean };
+type Draft = { name: string; reportKind: string; frequency: string; timeZone: string; nextRunLocal: string; periodDays: number; format: string; channel: string; recipients: string; active: boolean; organisationIds: string[] };
 const dateTime = (value: unknown) => value ? new Date(String(value)).toLocaleString() : "—";
 const label = (value: unknown) => String(value ?? "—").toLowerCase().replaceAll("_", " ").replace(/^./, (first) => first.toUpperCase());
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
@@ -25,7 +26,7 @@ function initial(metadata: Metadata, row?: Schedule | null): Draft {
   const timeZone = row?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const tomorrow = new Date(Date.now() + 86400000);
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(tomorrow).map((part) => [part.type, part.value]));
-  return { name: row?.name ?? "", reportKind: row?.reportKind ?? metadata.reports[0]?.kind ?? "", frequency: row?.frequency ?? "WEEKLY", timeZone, nextRunLocal: row?.nextRunLocal?.slice(0, 16) ?? `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`, periodDays: row?.periodDays ?? 7, format: row?.format ?? "xlsx", channel: row?.channel ?? "IN_APP", recipients: row?.recipients.join(", ") ?? "", active: row?.active ?? true };
+  return { name: row?.name ?? "", reportKind: row?.reportKind ?? metadata.reports[0]?.kind ?? "", frequency: row?.frequency ?? "WEEKLY", timeZone, nextRunLocal: row?.nextRunLocal?.slice(0, 16) ?? `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`, periodDays: row?.periodDays ?? 7, format: row?.format ?? "xlsx", channel: row?.channel ?? "IN_APP", recipients: row?.recipients.join(", ") ?? "", active: row?.active ?? true, organisationIds: row?.organisationIds ?? [] };
 }
 export default function ScheduledReports({ maintenance = false }: { maintenance?: boolean }) {
   const requestedReport = useSearchParams().get("report");
@@ -71,7 +72,7 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
   async function save(event: FormEvent) {
     event.preventDefault(); if (!draft || saving) return; setSaving(true); setFormError("");
     try {
-      await json(editing ? target(editing.id) : endpoint, { method: editing ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...draft, recipients: draft.recipients.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean), version: editing?.version, legacyRecordId: legacyId }) });
+      await json(editing ? target(editing.id) : endpoint, { method: editing ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...draft, organisationIds: metadata?.accountSelection && draft.organisationIds.length ? draft.organisationIds : null, recipients: draft.recipients.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean), version: editing?.version, legacyRecordId: legacyId }) });
       setDraft(null); setNotice(editing ? "Schedule updated." : "Schedule created."); setRevision((value) => value + 1);
     } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Schedule could not be saved."); }
     finally { setSaving(false); }
@@ -96,11 +97,15 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
   // Functions operate on the current row and workspace. The table keeps query preferences separately.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [metadata?.canWrite, busy, area]);
+  // A preset link (?report=kind) can name a report this workspace or role does not offer; say so instead of ignoring it.
+  const presetUnavailable = Boolean(metadata && requestedReport && (!metadata.canWrite || !metadata.reports.some((report) => report.kind === requestedReport)));
   const field = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => current ? { ...current, [key]: value } : current);
   return <>
     {confirmDialog}
     <PageHeader page={page} tenant={false} onRefresh={() => { setError(""); setRevision((value) => value + 1); }} actions={metadata?.canWrite ? <button className="st-button st-primary" disabled={!metadata.reports.length} onClick={() => edit()}>Add schedule</button> : undefined} />
-    {error && <p role="alert" className="st-error">{error}</p>}{notice && <p role="status" className={styles.notice}>{notice}</p>}
+    {error && <p role="alert" className="st-error">{error}</p>}
+    {presetUnavailable && <p role="status" className={styles.notice}>{metadata?.canWrite ? "The requested report is not available for scheduling in this workspace. Choose another report." : "Your role can view schedules but cannot create them."}</p>}
+    {notice && <p role="status" className={styles.notice}>{notice}</p>}
     <section className={styles.info}>Reports use a rolling period ending at the scheduled run. Next run times below use your browser’s time zone; recurrence follows the schedule’s selected time zone.</section>
     {!!legacy.length && <section className={styles.info}><h2>Earlier schedules need setup</h2><p>Choose a report and delivery method before these schedules can run.</p>{legacy.map((row) => <div key={String(row.id)} className={styles.legacy}><span>{String(row.name)}</span>{metadata?.canWrite && <button className="st-button" onClick={() => edit(undefined, row)}>Complete setup</button>}</div>)}</section>}
     <div className={styles.filter}><label>Status <select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All schedules</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="COMPLETED">Finished</option><option value="FAILED">Last run failed</option></select></label></div>
@@ -118,6 +123,7 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
           <label>Time zone<select aria-label="Time zone" required value={draft.timeZone} onChange={(event) => field("timeZone", event.target.value)}>{metadata?.timeZones.map((zone) => <option key={zone}>{zone}</option>)}</select></label>
           <label>File format<select aria-label="File format" value={draft.format} onChange={(event) => field("format", event.target.value)}><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option></select></label>
           <label>Delivery<select aria-label="Delivery" value={draft.channel} onChange={(event) => field("channel", event.target.value)}><option value="IN_APP">In-app download</option><option value="EMAIL" disabled={!metadata?.emailConfigured}>Email and in-app{!metadata?.emailConfigured ? " (not configured)" : ""}</option></select></label>
+          {metadata?.accountSelection && <div role="group" aria-labelledby="schedule-accounts-label" className={`${styles.wide} ${styles.accounts}`}><span id="schedule-accounts-label">Accounts</span><AccountListPicker label="Report account" value={draft.organisationIds} disabled={saving} onChange={(ids) => field("organisationIds", ids)} /></div>}
           {draft.channel === "EMAIL" && <label className={styles.wide}>Recipients<textarea required value={draft.recipients} onChange={(event) => field("recipients", event.target.value)} placeholder="Separate up to 10 email addresses with commas" /></label>}
           <label className={`${styles.check} ${styles.wide}`}><input type="checkbox" checked={draft.active} onChange={(event) => field("active", event.target.checked)} /> Active schedule</label>
         </div>

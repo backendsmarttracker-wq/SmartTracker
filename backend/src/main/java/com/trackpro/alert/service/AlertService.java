@@ -100,6 +100,8 @@ public class AlertService {
         java.util.UUID deviceId=alert.getDevice().getId();
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/devices/" + deviceId + "/alerts", dto));
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/alerts", dto));
+        java.util.UUID account=alert.getDevice().getOrganisation()==null?null:alert.getDevice().getOrganisation().getId();
+        if(account!=null)com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + account + "/alerts", dto));
         publishToMqtt(alert.getDevice().getId(), dto);
     }
 

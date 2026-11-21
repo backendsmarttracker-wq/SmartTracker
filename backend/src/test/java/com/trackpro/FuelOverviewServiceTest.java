@@ -39,7 +39,7 @@ class FuelOverviewServiceTest {
 
     DeviceDto sensor(UUID id, UUID gateway, String vehicle, Double capacity) {
         return new DeviceDto(id, "x", "Fuel sensor", "Fuel sensor", null, null, "Online", Instant.now(), null, null, null, null, null,
-                gateway, vehicle, null, capacity, null, null, null);
+                gateway, vehicle, null, capacity, null, null, null, null);
     }
 
     void reading(UUID device, Instant at, double litres) {

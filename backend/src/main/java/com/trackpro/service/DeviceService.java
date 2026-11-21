@@ -110,7 +110,8 @@ public class DeviceService {
                 e.getTankCapacityLiters(),
                 e.getSensorBatteryLowMv(),
                 e.getSimNumber() != null && !e.getSimNumber().isBlank() ? e.getSimNumber() : e.getSimCard(),
-                e.getMobileCarrier()
+                e.getMobileCarrier(),
+                e.getNotes()
         );
     }
 }

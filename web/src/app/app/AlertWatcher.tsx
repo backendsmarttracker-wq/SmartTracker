@@ -1,5 +1,5 @@
 "use client";
-import { realtimeTicket } from "@/lib/realtimeTicket";
+import { realtimeSession, subscribeFrames } from "@/lib/realtimeTicket";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -360,6 +360,8 @@ export default function AlertWatcher({
     function connect() {
       if (closed || authBlockedRef.current) return;
       let stompBuffer = "";
+      let alertTopics: string[] = [];
+      let subscribed = false;
       try {
         socket = new WebSocket(alertSocketUrl());
       } catch {
@@ -369,17 +371,18 @@ export default function AlertWatcher({
 
       socket.onopen = async () => {
         try {
-          const ticket = await realtimeTicket();
+          const { ticket, topics } = await realtimeSession();
+          alertTopics = topics.alerts;
           if (!closed && socket?.readyState === WebSocket.OPEN)
             socket.send(`CONNECT\naccept-version:1.2\nheart-beat:0,0\nauthorization:Bearer ${ticket}\n\n\0`);
         } catch { socket?.close(); }
       };
       socket.onmessage = (event) => {
         stompBuffer += String(event.data);
-        if (stompBuffer.includes("CONNECTED")) {
-          socket?.send(
-            "SUBSCRIBE\nid:sub-user-alerts\ndestination:/topic/alerts\n\n\0",
-          );
+        if (!subscribed && stompBuffer.includes("CONNECTED")) {
+          // Only destinations the server offered: root receives the fleet-wide topic, others their own accounts.
+          subscribed = true;
+          subscribeFrames("sub-user-alerts", alertTopics).forEach((frame) => socket?.send(frame));
         }
         parseStompMessages(stompBuffer).forEach((alert) => {
           const id = alertId(alert);

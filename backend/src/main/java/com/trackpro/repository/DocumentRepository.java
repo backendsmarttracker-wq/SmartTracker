@@ -10,5 +10,6 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     java.util.List<Document> findByFileUrl(String fileUrl);
     Page<Document> findByCreatedByIdAndOrganisationIsNullOrderByCreatedAtDesc(UUID userId,Pageable pageable);
     Page<Document> findByOrganisationIdOrderByExpiryDateAsc(UUID orgId, Pageable pageable);
+    Page<Document> findByOrganisationIdInOrderByExpiryDateAsc(java.util.Collection<UUID> orgIds, Pageable pageable);
     Page<Document> findByOrganisationIsNullOrderByCreatedAtDesc(Pageable pageable);
 }

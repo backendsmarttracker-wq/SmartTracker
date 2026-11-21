@@ -48,7 +48,26 @@ class RealtimeAuthorizationTest {
         assertThrows(AccessDeniedException.class,()->connect());
     }
     @Test void anonymousConnectAndSubscribeAreDenied(){assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.CONNECT,null,false),channel));assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/telemetry",false),channel));}
-    @Test void globalDeliveryIsFilteredByVehicleAccess(){connect();assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/telemetry",false),channel));assertNotNull(authorization.outbound().preSend(delivery(own),channel));assertNull(authorization.outbound().preSend(delivery(foreign),channel));}
+    @Test void fleetWideTopicsAreRootOnlyAndAccountTopicsNeedAccountAccess(){
+        connect();
+        for(String topic:List.of("/topic/telemetry","/topic/alerts","/topic/locations"))
+            assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,topic,false),channel),"A tenant cannot subscribe to "+topic);
+        when(fleet.organisation(userId,orgId)).thenReturn(true);
+        assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/accounts/"+orgId+"/telemetry",false),channel));
+        assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/accounts/"+orgId+"/alerts",false),channel));
+        UUID other=UUID.randomUUID();
+        assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/accounts/"+other+"/telemetry",false),channel));
+        assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/accounts/"+orgId+"/commands",false),channel));
+        assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/anything",false),channel));
+        assertNotNull(authorization.outbound().preSend(frame("/topic/accounts/"+orgId+"/telemetry","{\"deviceId\":\""+own+"\"}"),channel));
+        assertNull(authorization.outbound().preSend(frame("/topic/accounts/"+orgId+"/telemetry","{\"deviceId\":\""+foreign+"\"}"),channel),"Deliveries are still checked per device");
+    }
+    @Test void deviceTopicsNeedDeviceAccess(){
+        connect();
+        assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/devices/"+own+"/telemetry",false),channel));
+        assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/devices/"+foreign+"/telemetry",false),channel));
+    }
+    @Test void globalDeliveryIsFilteredByVehicleAccess(){when(fleet.global(userId)).thenReturn(true);connect();assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/telemetry",false),channel));assertNotNull(authorization.outbound().preSend(delivery(own),channel));assertNull(authorization.outbound().preSend(delivery(foreign),channel));}
     @Test void deviceSubscriptionsAndAdminChannelsCannotBypassScope(){connect();assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/devices/"+foreign+"/fuel",false),channel));assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/admin/device-activation",false),channel));assertThrows(AccessDeniedException.class,()->authorization.inbound().preSend(inbound(StompCommand.SEND,"/topic/telemetry",false),channel));}
     @Test void disablingModuleOrRevokingSessionStopsExistingDelivery(){connect();when(access.snapshot(userId)).thenReturn(Optional.of(snapshot(0,"NONE","ADMIN")));assertNull(authorization.outbound().preSend(delivery(own),channel));when(access.snapshot(userId)).thenReturn(Optional.of(snapshot(1,"READ","ADMIN")));assertNull(authorization.outbound().preSend(delivery(own),channel));}
     @Test void rootMayReadLicensedFleetAndDisconnectRemovesAccess(){when(fleet.deviceGrant(userId,foreign,"control")).thenReturn(ALLOWED);when(access.snapshot(userId)).thenReturn(Optional.of(snapshot(0,"WRITE","SUPER_ADMIN")));connect();assertNotNull(authorization.outbound().preSend(delivery(foreign),channel));assertNotNull(authorization.inbound().preSend(inbound(StompCommand.SUBSCRIBE,"/topic/admin/device-activation",false),channel));authorization.disconnected("session");assertNull(authorization.outbound().preSend(delivery(foreign),channel));}

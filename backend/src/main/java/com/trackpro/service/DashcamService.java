@@ -75,6 +75,32 @@ public class DashcamService {
         return eventRepository.findByDeviceIdOrderByEventTimeDesc(deviceId, pageable).map(DashcamService::toEventDto);
     }
 
+    private static final java.util.regex.Pattern SEVERITY = java.util.regex.Pattern.compile("^[A-Z_]{1,32}$");
+
+    /**
+     * Server-side severity and text filtering so paging, totals and exports describe every matching event,
+     * not one page. {@code severity} is a comma list (e.g. HIGH,CRITICAL); {@code search} matches the event
+     * type (underscores read as spaces) or the severity, case-insensitively.
+     */
+    public Page<DashcamEventDto> eventsMine(UUID deviceId, Pageable pageable, String severity, String search) {
+        if (pageable.isPaged() && (pageable.getPageSize() > 200 || pageable.getOffset() > 1_000_000))
+            throw new BadRequestException("Choose at most 200 events per page");
+        var severities = new java.util.TreeSet<String>();
+        if (severity != null) for (String part : severity.split(",")) {
+            String value = part.trim().toUpperCase(java.util.Locale.ROOT);
+            if (value.isEmpty()) continue;
+            if (!SEVERITY.matcher(value).matches() || severities.size() >= 10) throw new BadRequestException("Choose valid event severities");
+            severities.add(value);
+        }
+        String needle = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        if (needle.length() > 100) throw new BadRequestException("Search at most 100 characters");
+        if (severities.isEmpty() && needle.isEmpty()) return eventsMine(deviceId, pageable);
+        requireLicensedDashcam(deviceId);
+        String pattern = "%" + needle.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return eventRepository.findFiltered(deviceId, severities.isEmpty(), severities.isEmpty() ? java.util.Set.of("") : severities, pattern, pageable)
+                .map(DashcamService::toEventDto);
+    }
+
     public void startStream(UUID deviceId, int channel) {
         DeviceEntity device = requireLicensedDashcam(deviceId);
         int selected = validChannel(channel);

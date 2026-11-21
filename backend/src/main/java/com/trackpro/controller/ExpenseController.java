@@ -22,8 +22,9 @@ public class ExpenseController {
     }
 
     @GetMapping
-    public Page<Expense> list(@PageableDefault(size = 50) Pageable pageable) {
-        return fleetService.listExpenses(pageable);
+    public Page<Expense> list(@PageableDefault(size = 50) Pageable pageable,
+            @RequestParam(required = false) java.util.List<UUID> organisationId) {
+        return fleetService.listExpenses(pageable, organisationId);
     }
 
     @PostMapping

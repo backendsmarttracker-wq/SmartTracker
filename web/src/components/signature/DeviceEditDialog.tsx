@@ -34,8 +34,8 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
       const response = await fetch(`/api/devices/${encodeURIComponent(String(row.id))}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        // Notes are not part of the device listing, so an untouched notes box must not overwrite stored notes.
-        body: JSON.stringify({ ...form, name: form.name.trim(), notes: form.notes === text(row.notes) ? undefined : form.notes }),
+        // Device rows carry the stored notes, so the box always shows and saves the real value (empty clears it).
+        body: JSON.stringify({ ...form, name: form.name.trim() }),
       });
       const body = await response.json().catch(() => null) as { message?: string; details?: Record<string, string> } | null;
       if (!response.ok) {

@@ -9,5 +9,6 @@ import java.util.UUID;
 public interface VendorRepository extends JpaRepository<Vendor, UUID> {
     Page<Vendor> findByCreatedByIdAndOrganisationIsNullOrderByNameAsc(UUID userId,Pageable pageable);
     Page<Vendor> findByOrganisationIdAndActiveTrueOrderByNameAsc(UUID orgId, Pageable pageable);
+    Page<Vendor> findByOrganisationIdInAndActiveTrueOrderByNameAsc(java.util.Collection<UUID> orgIds, Pageable pageable);
     Page<Vendor> findByOrganisationIsNullOrderByNameAsc(Pageable pageable);
 }

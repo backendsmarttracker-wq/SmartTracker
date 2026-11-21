@@ -9,5 +9,6 @@ import java.util.UUID;
 public interface ConsignerRepository extends JpaRepository<Consigner, UUID> {
     Page<Consigner> findByCreatedByIdAndOrganisationIsNullOrderByNameAsc(UUID userId,Pageable pageable);
     Page<Consigner> findByOrganisationIdAndActiveTrueOrderByNameAsc(UUID orgId, Pageable pageable);
+    Page<Consigner> findByOrganisationIdInAndActiveTrueOrderByNameAsc(java.util.Collection<UUID> orgIds, Pageable pageable);
     Page<Consigner> findByOrganisationIsNullOrderByNameAsc(Pageable pageable);
 }
