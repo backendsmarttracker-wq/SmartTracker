@@ -23,4 +23,8 @@ class InsightVisibilityTest {
     @Test void unlinkedMaintenanceUsesActualRecordScopeRatherThanVehicleIdentity(){
         UUID record=UUID.randomUUID();when(maintenance.unlinkedIds(List.of(record),null)).thenReturn(Set.of(record));var item=insight(record,"MAINTENANCE");assertEquals(List.of(item),visibility.visible(List.of(item),null));assertTrue(visibility.visible(List.of(insight(record,"FUEL")),null).isEmpty());
     }
+    @Test void anInsightWithoutAnEntityIsHiddenInsteadOfFailingTheDashboard(){
+        when(maintenance.unlinkedIds(any(),any())).thenReturn(Set.of());
+        assertTrue(visibility.visible(List.of(insight(null,"MAINTENANCE"),insight(null,"DEVICES")),null).isEmpty());
+    }
 }

@@ -22,6 +22,6 @@ public class InsightVisibility {
         }
         var workIds=source.stream().filter(item->"MAINTENANCE".equalsIgnoreCase(item.getCategory())).map(FleetInsight::getEntityId).filter(Objects::nonNull).distinct().toList();
         var unlinked=maintenance.unlinkedIds(workIds,selected);
-        return source.stream().filter(item->{String category=String.valueOf(item.getCategory()).toUpperCase(Locale.ROOT);String module=switch(category){case "FUEL"->"fuel";case "DRIVERS","VIDEO"->"video";case "MAINTENANCE","COMPLIANCE"->"maintenance";default->"control";};return category.equals("MAINTENANCE")&&unlinked.contains(item.getEntityId())||allowed.get("ai").contains(item.getEntityId())&&allowed.get(module).contains(item.getEntityId());}).toList();
+        return source.stream().filter(item->{String category=String.valueOf(item.getCategory()).toUpperCase(Locale.ROOT);String module=switch(category){case "FUEL"->"fuel";case "DRIVERS","VIDEO"->"video";case "MAINTENANCE","COMPLIANCE"->"maintenance";default->"control";};if(item.getEntityId()==null)return false;/* every visible insight is about a vehicle, device or work item the viewer can read */return category.equals("MAINTENANCE")&&unlinked.contains(item.getEntityId())||allowed.get("ai").contains(item.getEntityId())&&allowed.get(module).contains(item.getEntityId());}).toList();
     }
 }
