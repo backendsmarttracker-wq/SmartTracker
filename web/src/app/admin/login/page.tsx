@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FiLock, FiMail, FiEye, FiEyeOff } from "react-icons/fi";
 import { useAdminAuthStore } from "@/admin/store/useAdminAuthStore";
+import { clearSessionProfile } from "@/lib/sessionProfile";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function AdminLoginPage() {
         return;
       }
       login(data.displayName ?? data.email ?? email, data.email ?? email);
+      clearSessionProfile();
       router.replace("/admin/overview");
     } catch {
       setError("Network error. Try again.");

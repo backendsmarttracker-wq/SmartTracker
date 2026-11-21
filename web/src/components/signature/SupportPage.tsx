@@ -250,6 +250,8 @@ export default function SupportPage() {
                   className="st-input"
                   name="email"
                   type="email"
+                  // The cached profile has no email; remount once the verified one arrives.
+                  key={account.email}
                   defaultValue={account.email}
                   autoComplete="email"
                   required
