@@ -35,7 +35,7 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 /** Import vehicles/devices from a CSV file into the user's account, with a per-row report of rejections. */
-export default function ImportDialog({ endpoint, onClose, onImported }: { endpoint: string; onClose: () => void; onImported: () => void }) {
+export default function ImportDialog({ endpoint, onClose, onImported, title = "Import vehicles", noun = "vehicles", columns = COLUMNS, requiredColumn = "imei", sample = "357445100000001,Delivery van,KJA 123 AB,GPS Tracker,0803 123 4567,MTN Nigeria", importRows }: { endpoint?: string; onClose: () => void; onImported: () => void; title?: string; noun?: string; columns?: string[]; requiredColumn?: string; sample?: string; importRows?: (rows: Record<string, string>[]) => Promise<{ created: number; failed: Failure[] }> }) {
   const [rows, setRows] = useState<Record<string, string>[] | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,10 +43,10 @@ export default function ImportDialog({ endpoint, onClose, onImported }: { endpoi
   const [result, setResult] = useState<{ created: number; failed: Failure[] } | null>(null);
 
   function template() {
-    const csv = `${COLUMNS.join(",")}\n357445100000001,Delivery van,KJA 123 AB,GPS Tracker,0803 123 4567,MTN Nigeria\n`;
+    const csv = `${columns.join(",")}\n${sample}\n`;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    link.download = "vehicles-import-template.csv";
+    link.download = `${noun}-import-template.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
   }
@@ -58,7 +58,7 @@ export default function ImportDialog({ endpoint, onClose, onImported }: { endpoi
     if (file.size > 1_000_000) { setError("Choose a CSV file under 1 MB."); return; }
     const parsed = parseCsv(await file.text());
     if (!parsed.length) { setError("No rows found. Use the template's header row."); setRows(null); return; }
-    if (!("imei" in parsed[0])) { setError("The file needs an imei column. Download the template to see the columns."); setRows(null); return; }
+    if (!(requiredColumn in parsed[0])) { setError(`The file needs a ${requiredColumn} column. Download the template to see the columns.`); setRows(null); return; }
     if (parsed.length > 500) { setError("Import at most 500 rows at a time."); setRows(null); return; }
     setRows(parsed);
     setFileName(file.name);
@@ -69,10 +69,16 @@ export default function ImportDialog({ endpoint, onClose, onImported }: { endpoi
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint, {
+      if (importRows) {
+        const report = await importRows(rows);
+        setResult(report);
+        if (report.created > 0) onImported();
+        return;
+      }
+      const response = await fetch(endpoint!, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ rows: rows.map((row) => Object.fromEntries(COLUMNS.map((key) => [key, row[key] ?? ""]))) }),
+        body: JSON.stringify({ rows: rows.map((row) => Object.fromEntries(columns.map((key) => [key, row[key] ?? ""]))) }),
       });
       const body = await response.json().catch(() => null) as { created?: number; failed?: Failure[]; message?: string } | null;
       if (!response.ok || !body) { setError(body?.message ?? "The import could not be completed."); return; }
@@ -86,11 +92,11 @@ export default function ImportDialog({ endpoint, onClose, onImported }: { endpoi
   }
 
   return (
-    <Modal title="Import vehicles" size="md" busy={busy} onClose={onClose} className={styles.dialog}>
+    <Modal title={title} size="md" busy={busy} onClose={onClose} className={styles.dialog}>
       <header className={styles.head}>
         <div className={styles.titles}>
-          <h2>Import vehicles</h2>
-          <p><span>Add up to 500 vehicles from a CSV file. Each row is checked like a single add.</span></p>
+          <h2>{title}</h2>
+          <p><span>Add up to 500 {noun} from a CSV file. Each row is checked like a single add.</span></p>
         </div>
         <button className="st-icon-button" aria-label="Close import" onClick={onClose} disabled={busy}><FiX /></button>
       </header>
@@ -103,14 +109,14 @@ export default function ImportDialog({ endpoint, onClose, onImported }: { endpoi
             <input type="file" accept=".csv,text/csv" onChange={(event) => void choose(event.target.files?.[0])} disabled={busy} />
           </label>
         </div>
-        <p className={styles.hint}>Columns: <code>{COLUMNS.join(", ")}</code>. Only <code>imei</code> is required.</p>
+        <p className={styles.hint}>Columns: <code>{columns.join(", ")}</code>. Required column: <code>{requiredColumn}</code>.</p>
         {rows && !result && <p className={styles.ready}>{fileName}: {rows.length} row{rows.length === 1 ? "" : "s"} ready to import.</p>}
         {result && (
           <section className={styles.result} aria-live="polite">
             <p><strong>{result.created}</strong> imported{result.failed.length ? <>, <strong>{result.failed.length}</strong> not imported</> : ""}.</p>
             {result.failed.length > 0 && (
               <table className="st-table">
-                <thead><tr><th>Row</th><th>IMEI</th><th>Reason</th></tr></thead>
+                <thead><tr><th>Row</th><th>Record</th><th>Reason</th></tr></thead>
                 <tbody>{result.failed.map((failure) => <tr key={failure.row}><td>{failure.row}</td><td>{failure.imei || "—"}</td><td>{failure.message}</td></tr>)}</tbody>
               </table>
             )}

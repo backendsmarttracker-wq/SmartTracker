@@ -73,27 +73,16 @@ public class GeofenceRule implements AlertRule {
 
     private boolean isInside(double lat, double lon, GeofenceEntity geofence) {
         if (geofence.getGeofenceType() == GeofenceEntity.GeofenceType.CIRCLE) {
-            return haversineM(lat, lon, geofence.getCenterLat(), geofence.getCenterLng()) <= geofence.getRadiusM();
+            return geofence.getRadiusM() != null && geofence.getRadiusM() >= 20
+                    && haversineM(lat, lon, geofence.getCenterLat(), geofence.getCenterLng()) <= geofence.getRadiusM();
         }
         return polygonContains(lat, lon, geofence.getGeometryJson());
     }
 
     private boolean polygonContains(double lat, double lon, String geometryJson) {
         try {
-            JsonNode node = objectMapper.readTree(geometryJson);
-            JsonNode coords = node.get("coordinates");
-            if (coords == null || !coords.isArray()) return false;
-
-            Coordinate[] ring = new Coordinate[coords.size() + 1];
-            for (int i = 0; i < coords.size(); i++) {
-                JsonNode pt = coords.get(i);
-                ring[i] = new Coordinate(pt.get(0).asDouble(), pt.get(1).asDouble());
-            }
-            ring[coords.size()] = ring[0]; // close ring
-            Polygon polygon = GEO_FACTORY.createPolygon(ring);
-            Point point = GEO_FACTORY.createPoint(new Coordinate(lon, lat));
-            return polygon.contains(point);
-        } catch (JsonProcessingException e) {
+            return com.trackpro.geofence.GeofenceGeometry.covers(objectMapper, geometryJson, lat, lon);
+        } catch (IllegalArgumentException e) {
             log.warn("Invalid geofence geometry: {}", e.getMessage());
             return false;
         }

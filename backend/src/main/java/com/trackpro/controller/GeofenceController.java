@@ -11,6 +11,10 @@ import com.trackpro.security.CurrentUser;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trackpro.geofence.GeofenceGeometry;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,10 +27,12 @@ public class GeofenceController {
 
     private final GeofenceRepository geofenceRepo;
     private final UserRepository     userRepo;
+    private final ObjectMapper mapper;
 
-    public GeofenceController(GeofenceRepository geofenceRepo, UserRepository userRepo) {
+    public GeofenceController(GeofenceRepository geofenceRepo, UserRepository userRepo, ObjectMapper mapper) {
         this.geofenceRepo = geofenceRepo;
         this.userRepo = userRepo;
+        this.mapper = mapper;
     }
 
     @GetMapping
@@ -49,17 +55,51 @@ public class GeofenceController {
 
         var g = new GeofenceEntity();
         g.setOrganisation(org);
-        g.setName(req.name());
+        apply(g, req);
+        return toDto(geofenceRepo.save(g));
+    }
+
+    @PutMapping("/{id}")
+    @Transactional
+    public GeofenceDto update(@PathVariable UUID id, @Valid @RequestBody GeofenceRequest req) {
+        var g = findMine(id);
+        apply(g, req);
+        return toDto(geofenceRepo.save(g));
+    }
+
+    private void apply(GeofenceEntity g, GeofenceRequest req) {
+        g.setName(req.name().trim());
         g.setGeofenceType(GeofenceType.valueOf(req.geofenceType().toUpperCase()));
         g.setSeverity(req.severity() != null ? GeofenceSeverity.valueOf(req.severity().toUpperCase()) : GeofenceSeverity.LOW);
-        g.setGeometryJson(req.geometryJson());
-        g.setCenterLat(req.centerLat());
-        g.setCenterLng(req.centerLng());
-        g.setRadiusM(req.radiusM());
+        if (g.getGeofenceType() == GeofenceType.CIRCLE) {
+            if (req.centerLat() == null || req.centerLng() == null || req.radiusM() == null
+                    || !Double.isFinite(req.centerLat()) || !Double.isFinite(req.centerLng()) || !Double.isFinite(req.radiusM())
+                    || Math.abs(req.centerLat()) > 90 || Math.abs(req.centerLng()) > 180 || req.radiusM() < 20 || req.radiusM() > 50000)
+                throw new InvalidShape("Choose a centre within latitude/longitude bounds and a radius between 20 m and 50 km.");
+            g.setCenterLat(req.centerLat()); g.setCenterLng(req.centerLng()); g.setRadiusM(req.radiusM());
+            g.setGeometryJson("{\"type\":\"Point\",\"coordinates\":[" + req.centerLng() + "," + req.centerLat() + "]}");
+        } else {
+            try {
+                var polygon = GeofenceGeometry.polygon(mapper, req.geometryJson());
+                g.setGeometryJson(GeofenceGeometry.json(mapper, polygon));
+                g.setCenterLat(polygon.getCentroid().getY()); g.setCenterLng(polygon.getCentroid().getX()); g.setRadiusM(null);
+            } catch (IllegalArgumentException ex) { throw new InvalidShape(ex.getMessage()); }
+        }
         g.setLocation(blankToNull(req.location()));
         g.setCategory(blankToNull(req.category()));
         g.setTagsJson(blankToNull(req.tagsJson()));
-        return toDto(geofenceRepo.save(g));
+        g.setColor(blankToNull(req.color()));
+        if (req.active() != null) g.setActive(req.active());
+    }
+
+    private static class InvalidShape extends RuntimeException {
+        InvalidShape(String message) { super(message); }
+    }
+
+    @ExceptionHandler(InvalidShape.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public java.util.Map<String, Object> invalidShape(InvalidShape ex) {
+        return java.util.Map.of("message", ex.getMessage(), "details", List.of(ex.getMessage()));
     }
 
     @PatchMapping("/{id}/active")
@@ -97,7 +137,7 @@ public class GeofenceController {
                 g.getGeofenceType().name(), g.getSeverity().name(),
                 g.getGeometryJson(), g.getCenterLat(), g.getCenterLng(),
                 g.getRadiusM(), g.getLocation(), g.getCategory(), g.getTagsJson(),
-                g.isActive(), g.getCreatedAt(), g.getUpdatedAt());
+                g.isActive(), g.getCreatedAt(), g.getUpdatedAt(), g.getColor());
     }
 
     private static String blankToNull(String value) {
@@ -106,16 +146,17 @@ public class GeofenceController {
     }
 
     public record GeofenceRequest(
-            @NotBlank String name,
-            @NotBlank String geofenceType,
-            String severity,
-            @NotBlank String geometryJson,
+            @NotBlank @Size(max = 200) String name,
+            @NotBlank @Pattern(regexp = "(?i)CIRCLE|POLYGON") String geofenceType,
+            @Pattern(regexp = "(?i)LOW|MEDIUM|HIGH") String severity,
+            @Size(max = 150000) String geometryJson,
             Double centerLat, Double centerLng, Double radiusM,
-            String location, String category, String tagsJson) {}
+            @Size(max = 500) String location, @Size(max = 120) String category, @Size(max = 10000) String tagsJson,
+            @Pattern(regexp = "#[a-fA-F0-9]{6}") String color, Boolean active) {}
 
     public record GeofenceDto(
             UUID id, String name, String geofenceType, String severity,
             String geometryJson, Double centerLat, Double centerLng,
             Double radiusM, String location, String category, String tagsJson,
-            boolean active, Instant createdAt, Instant updatedAt) {}
+            boolean active, Instant createdAt, Instant updatedAt, String color) {}
 }

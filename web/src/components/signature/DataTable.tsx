@@ -56,6 +56,7 @@ export default function DataTable({
   cacheReads = false,
   searchable = true,
   importEndpoint,
+  exportColumns,
 }: {
   id: string;
   endpoint: string;
@@ -75,6 +76,7 @@ export default function DataTable({
   cacheReads?: boolean;
   /** Shows an Import button that posts CSV rows to this endpoint (vehicle/device import). */
   importEndpoint?: string;
+  exportColumns?: Column[];
   /** Hide the search box when the server endpoint cannot search. */
   searchable?: boolean;
 }) {
@@ -327,9 +329,9 @@ export default function DataTable({
       : filtered;
     csvDownload(
       id + ".csv",
-      visibleColumns.map((column) => column.label),
+      (exportColumns ?? visibleColumns).map((column) => column.label),
       values.map((row) =>
-        visibleColumns.map((column) => read(row, column.key)),
+        (exportColumns ?? visibleColumns).map((column) => read(row, column.key)),
       ),
     );
   }
@@ -682,7 +684,7 @@ export default function DataTable({
             label: column.label,
             value: column.render ? column.render(detail) : textOf(read(detail, column.key)),
           }))}
-          actions={detailActions(detail)}
+          actions={[...detailActions(detail), ...(rowActions?.(detail) ?? []).map((action) => ({ ...action, danger: action.destructive, onClick: action.onClick ? () => { setDetail(null); action.onClick?.(); } : undefined }))]}
           onEdit={onEdit ? () => { onEdit(detail); setDetail(null); }
             : deviceRows && canManage && Boolean(detail[mapIdKey]) ? () => { setEditingDevice(detail); setDetail(null); } : undefined}
           editLabel={deviceRows ? "Edit vehicle" : "Edit"}

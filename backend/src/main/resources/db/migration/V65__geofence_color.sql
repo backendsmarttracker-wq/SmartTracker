@@ -1,0 +1,1 @@
+ALTER TABLE geofences ADD COLUMN color VARCHAR(7);

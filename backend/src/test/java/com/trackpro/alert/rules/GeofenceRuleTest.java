@@ -24,6 +24,30 @@ class GeofenceRuleTest {
     private final GeofenceRule rule = new GeofenceRule(objectMapper);
 
     @Test
+    void savedGeoJsonPolygonTriggersEnterAndExitIncludingBoundary() {
+        var org = new OrganisationEntity(); org.setId(UUID.randomUUID());
+        var device = device(org);
+        var zone = new GeofenceEntity(); zone.setId(UUID.randomUUID()); zone.setName("Warehouse");
+        zone.setGeofenceType(GeofenceEntity.GeofenceType.POLYGON);
+        zone.setGeometryJson("{\"type\":\"Polygon\",\"coordinates\":[[[3,6],[4,6],[4,7],[3,7],[3,6]]]}");
+        var context = mockContext(org, zone);
+        when(context.cache().getGeofenceInside(zone.getId(), device.getId())).thenReturn(Optional.of(false));
+        assertThat(rule.evaluate(frame(6.5, 3.5), null, device, context)).extracting(AlertEvent::alertType).containsExactly(AlertType.GEOFENCE_ENTER);
+        assertThat(rule.evaluate(frame(6, 3.5), null, device, context)).extracting(AlertEvent::alertType).containsExactly(AlertType.GEOFENCE_ENTER);
+        when(context.cache().getGeofenceInside(zone.getId(), device.getId())).thenReturn(Optional.of(true));
+        assertThat(rule.evaluate(frame(8, 5), null, device, context)).extracting(AlertEvent::alertType).containsExactly(AlertType.GEOFENCE_EXIT);
+    }
+
+    @Test
+    void malformedHistoricalPolygonDoesNotBreakTelemetryEvaluation() {
+        var org = new OrganisationEntity(); org.setId(UUID.randomUUID());
+        var zone = new GeofenceEntity(); zone.setId(UUID.randomUUID()); zone.setName("Invalid outline");
+        zone.setGeofenceType(GeofenceEntity.GeofenceType.POLYGON);
+        zone.setGeometryJson("{\"type\":\"Polygon\",\"coordinates\":[3,6]}");
+        assertThat(rule.evaluate(frame(6, 3), null, device(org), mockContext(org, zone))).isEmpty();
+    }
+
+    @Test
     void firesEnterOnceWhenTransitioningOutsideToInside() {
         GeofenceEntity depot = circleGeofence("Depot", 6.5, 3.4, 500);
         OrganisationEntity org = new OrganisationEntity();

@@ -56,6 +56,9 @@ public class GeofenceEntity {
     @Column(name = "tags_json", columnDefinition = "TEXT")
     private String tagsJson;
 
+    @Column(length = 7)
+    private String color;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -95,6 +98,8 @@ public class GeofenceEntity {
     public String getTagsJson() { return tagsJson; }
     public void setTagsJson(String tagsJson) { this.tagsJson = tagsJson; }
     public boolean isActive() { return active; }
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
     public void setActive(boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
