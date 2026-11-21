@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -40,6 +40,18 @@ import "./map-panels.css";
 import BrandMark from "@/components/BrandMark";
 import { canOpenPage, canReadModule } from "./access";
 import { clearScopedReads } from "@/lib/scopedReadCache";
+import {
+  clearSessionProfile,
+  readSessionProfile,
+  sameProfile,
+  subscribeSessionProfile,
+  writeSessionProfile,
+} from "@/lib/sessionProfile";
+
+const anonymousAccount: WorkspaceAccount = { id: "", displayName: "Account", email: "", roles: [] };
+const noProfile = () => null;
+/** Names of accounts resolved outside the first tenants page, shared for the page view. */
+const tenantNames = new Map<string, Promise<Tenant | null>>();
 
 export default function WorkspaceShell({
   children,
@@ -57,7 +69,15 @@ export default function WorkspaceShell({
       pathname === "/app/devices" ||
       pathname === "/app/history" ||
       pathname === "/admin/map";
-  const [account, setAccount] = useState<WorkspaceAccount | null>(null),
+  const sessionMode = admin ? "admin" : "client";
+  // Render straight from the tab's cached profile; the server profile below revalidates it.
+  const cachedAccount = useSyncExternalStore(
+    subscribeSessionProfile,
+    () => readSessionProfile(sessionMode),
+    noProfile,
+  );
+  const [verifiedAccount, setVerifiedAccount] = useState<WorkspaceAccount | null>(null),
+    [sessionError, setSessionError] = useState(""),
     [error, setError] = useState(""),
     [revision, setRevision] = useState(0),
     [theme, setTheme] = useState<"light" | "dark">("light"),
@@ -67,6 +87,7 @@ export default function WorkspaceShell({
     [mobile, setMobile] = useState(false),
     [closedHub, setClosedHub] = useState<string | null>(null),
     [tenants, setTenants] = useState<Tenant[]>([]),
+    [extraTenants, setExtraTenants] = useState<Tenant[]>([]),
     [scope, setScope] = useState<string[] | null>(null),
     [palette, setPalette] = useState(false),
     [assistantOpen, setAssistantOpen] = useState(false),
@@ -74,6 +95,7 @@ export default function WorkspaceShell({
     [searchRows, setSearchRows] = useState<DataRow[]>([]),
     [searchError, setSearchError] = useState(""),
     [searching, setSearching] = useState(false);
+  const account = verifiedAccount ?? cachedAccount;
   const paletteRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const impersonating = useAdminAuthStore((state) => state.impersonating),
@@ -111,6 +133,7 @@ export default function WorkspaceShell({
     void loadSession()
       .then(async (response) => {
         if (admin && (response.status === 401 || response.status === 403)) {
+          clearSessionProfile();
           router.replace("/admin/login");
           return;
         }
@@ -123,7 +146,7 @@ export default function WorkspaceShell({
           throw Error("Your workspace could not be loaded. Please retry.");
         const data = await response.json();
         if (active) {
-          setAccount({
+          const next: WorkspaceAccount = {
             id: String(data.id ?? ""),
             displayName:
               data.displayName ?? data.name ?? data.email ?? "Account",
@@ -134,20 +157,26 @@ export default function WorkspaceShell({
                 ? data.moduleAccess
                 : undefined,
             demo: data.demo === true,
-          });
-          setError("");
+            ...(data.organisationId != null ? { organisationId: String(data.organisationId) } : {}),
+            ...(data.organisationName ? { organisationName: String(data.organisationName) } : {}),
+          };
+          // Keep the same object when nothing changed so context consumers do not re-render.
+          setVerifiedAccount((previous) => (sameProfile(previous, next) ? previous : next));
+          writeSessionProfile(admin ? "admin" : "client", next);
+          setSessionError("");
         }
       })
       .catch((cause) => {
-        if (active && cause.name !== "AbortError") setError(cause.message);
+        // A cached profile keeps the workspace usable through 5xx/network blips; the retry loop revalidates.
+        if (active && cause.name !== "AbortError") setSessionError(cause.message);
       });
     return () => {
       active = false;
       controller.abort();
     };
-  }, [admin, revision, router, pathname]);
+  }, [admin, revision, router]);
   useEffect(() => {
-    if (!error) return;
+    if (!sessionError) return;
     function retry() {
       if (document.visibilityState === "visible")
         setRevision((value) => value + 1);
@@ -160,7 +189,7 @@ export default function WorkspaceShell({
       window.removeEventListener("online", retry);
       window.removeEventListener("focus", retry);
     };
-  }, [error]);
+  }, [sessionError]);
   useEffect(() => {
     const refreshProfile = () => { clearScopedReads(); setRevision((value) => value + 1); };
     window.addEventListener("st:profile-updated", refreshProfile);
@@ -199,14 +228,65 @@ export default function WorkspaceShell({
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, []);
+  const accountKey = account ? JSON.stringify([account.id, account.roles, account.moduleAccess]) : "";
   useEffect(() => {
-    if (!account) return;
+    if (!accountKey) return;
     const controller = new AbortController();
     fetch(`${admin ? "/api/admin/accounts" : "/api/accounts"}?size=20&sort=name,asc`, { signal: controller.signal, cache: "no-store" }).then(async (response) => { if (!response.ok) throw Error("Accounts unavailable"); return (await response.json()).content as DataRow[]; })
       .then((rows) => { if (!controller.signal.aborted) setTenants(rows.map((row) => ({ id: String(row.id), name: textOf(row.name) }))); })
       .catch(() => { if (!controller.signal.aborted) setTenants([]); });
     return () => controller.abort();
-  }, [account, admin]);
+  }, [accountKey, admin]);
+  // Selected accounts outside the first page still need names, never raw ids (as TenantPicker does).
+  const missingTenantKey = useMemo(
+    () => (scope ?? []).filter((id) => !tenants.some((tenant) => tenant.id === id)).slice(0, 50).join(","),
+    [scope, tenants],
+  );
+  useEffect(() => {
+    if (!accountKey || !missingTenantKey) return;
+    let active = true;
+    const endpoint = admin ? "/api/admin/accounts" : "/api/accounts";
+    const lookups = missingTenantKey.split(",").map((id) => {
+      const cacheKey = `${accountKey}|${endpoint}|${id}`;
+      let lookup = tenantNames.get(cacheKey);
+      if (!lookup) {
+        lookup = fetch(`${endpoint}/${encodeURIComponent(id)}`, { cache: "no-store" })
+          .then(async (response) => {
+            if (!response.ok) throw Error("Account unavailable");
+            const row = await response.json();
+            return { id: String(row.id ?? id), name: textOf(row.name) };
+          })
+          .catch(() => {
+            tenantNames.delete(cacheKey);
+            return null;
+          });
+        tenantNames.set(cacheKey, lookup);
+      }
+      return lookup;
+    });
+    void Promise.all(lookups).then((rows) => {
+      if (!active) return;
+      const found = rows.filter((row): row is Tenant => Boolean(row));
+      if (!found.length) return;
+      setExtraTenants((current) => {
+        const merged = new Map(current.map((tenant) => [tenant.id, tenant]));
+        let changed = false;
+        for (const tenant of found)
+          if (merged.get(tenant.id)?.name !== tenant.name) {
+            merged.set(tenant.id, tenant);
+            changed = true;
+          }
+        return changed ? [...merged.values()] : current;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [accountKey, admin, missingTenantKey]);
+  const contextTenants = useMemo(() => {
+    const extras = extraTenants.filter((extra) => !tenants.some((tenant) => tenant.id === extra.id));
+    return extras.length ? [...tenants, ...extras] : tenants;
+  }, [tenants, extraTenants]);
   useEffect(() => {
     if (
       !palette ||
@@ -277,6 +357,7 @@ export default function WorkspaceShell({
     }
     if (admin) useAdminAuthStore.getState().logout();
     clearScopedReads();
+    clearSessionProfile();
     // A full navigation drops every in-memory workspace state at once.
     window.location.replace(admin ? "/admin/login" : "/login");
   }
@@ -332,6 +413,28 @@ export default function WorkspaceShell({
       canReadModule(account, item.id === "live" ? "control" : item.id),
   );
   const activeId = page?.hub ?? page?.id;
+  const workspaceValue = useMemo(
+    () => ({
+      account: account ?? anonymousAccount,
+      admin,
+      tenants: contextTenants,
+      scope,
+      setScope,
+      theme,
+      sidebarColour,
+      setSidebarColour: (value: "blue" | "white") => {
+        setSidebarColour(value);
+        rememberFrame(theme, collapsed, value);
+      },
+      setTheme: (value: "light" | "dark") => {
+        setTheme(value);
+        rememberFrame(value);
+      },
+    }),
+    // rememberFrame only reads theme/collapsed/sidebarColour, all listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [account, admin, contextTenants, scope, theme, sidebarColour, collapsed],
+  );
   const legacy =
     !["/app/dashboard", "/app/support", "/app/control"].includes(pathname) &&
     !pathname.startsWith("/app/control/") &&
@@ -346,30 +449,7 @@ export default function WorkspaceShell({
       data-theme={theme}
       data-sidebar-colour={sidebarColour}
     >
-      <WorkspaceContext.Provider
-        value={{
-          account: account ?? {
-            id: "",
-            displayName: "Account",
-            email: "",
-            roles: [],
-          },
-          admin,
-          tenants,
-          scope,
-          setScope,
-          theme,
-          sidebarColour,
-          setSidebarColour: (value) => {
-            setSidebarColour(value);
-            rememberFrame(theme, collapsed, value);
-          },
-          setTheme: (value) => {
-            setTheme(value);
-            rememberFrame(value);
-          },
-        }}
-      >
+      <WorkspaceContext.Provider value={workspaceValue}>
         <header className="st-topbar">
           <button
             className="st-icon-button st-mobile-menu"
@@ -687,15 +767,16 @@ export default function WorkspaceShell({
               </button>
             </div>
           )}
-          {error ? (
+          {error || (!account && sessionError) ? (
             <div className="st-state" role="alert">
               <Icon name="alert" size={28} />
               <h1>Workspace unavailable</h1>
-              <p>{error}</p>
+              <p>{error || sessionError}</p>
               <button
                 className="st-button st-primary"
                 onClick={() => {
                   setError("");
+                  setSessionError("");
                   setRevision((value) => value + 1);
                 }}
               >

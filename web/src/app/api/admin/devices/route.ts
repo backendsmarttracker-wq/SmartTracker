@@ -6,6 +6,11 @@ export async function GET(req: Request) {
   const qs = new URLSearchParams();
   if (searchParams.get("page")) qs.set("page", searchParams.get("page")!);
   if (searchParams.get("size")) qs.set("size", searchParams.get("size")!);
+  for (const key of ["search", "sort", "plated", "organisationId"]) {
+    const value = searchParams.get(key);
+    if (value) qs.set(key, value.slice(0, 200));
+  }
+  for (const value of searchParams.getAll("status").slice(0, 10)) qs.append("status", value.slice(0, 40));
 
   return proxyAdmin(req, `/api/v1/admin/devices?${qs}`);
 }

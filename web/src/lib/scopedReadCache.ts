@@ -1,8 +1,12 @@
 /** Short-lived, memory-only read reuse. Keys include actor, permissions, scope and the full query. */
-type Entry<T> = { value: T; until: number; bytes: number };
+type Entry<T> = { value: T; until: number; keep: number; bytes: number };
 type Pending = { controller: AbortController; readers: number; promise: Promise<unknown>; resolve: (value: unknown) => void; reject: (error: unknown) => void; generation: number; timer: ReturnType<typeof setTimeout> };
 const aborted = () => new DOMException("Read cancelled", "AbortError");
-export function createScopedReadCache({ ttlMs = 5000, capacity = 64, byteLimit = 4_000_000, concurrency = 4, clock = Date.now } = {}) {
+/**
+ * `ttlMs` is how long a value is served without asking the server again. `staleMs` keeps it a while longer
+ * for `peek`, so screens can paint the last known data while they revalidate (stale-while-revalidate).
+ */
+export function createScopedReadCache({ ttlMs = 5000, staleMs = 0, capacity = 64, byteLimit = 4_000_000, concurrency = 4, clock = Date.now } = {}) {
   const values = new Map<string, Entry<unknown>>(), pending = new Map<string, Pending>();
   const queue: { key: string; entry: Pending; load: (signal: AbortSignal) => Promise<unknown> }[] = [];
   let active = 0, bytes = 0, generation = 0;
@@ -16,7 +20,7 @@ export function createScopedReadCache({ ttlMs = 5000, capacity = 64, byteLimit =
         if (job.entry.controller.signal.aborted || job.entry.generation !== generation) throw aborted();
         const size = new TextEncoder().encode(JSON.stringify(value)).byteLength;
         if (size <= Math.min(512_000, byteLimit)) {
-          discard(job.key); values.set(job.key, { value, until: clock() + ttlMs, bytes: size }); bytes += size;
+          discard(job.key); values.set(job.key, { value, until: clock() + ttlMs, keep: clock() + ttlMs + staleMs, bytes: size }); bytes += size;
           while (values.size > capacity || bytes > byteLimit) discard(values.keys().next().value!);
         }
         job.entry.resolve(value);
@@ -39,7 +43,7 @@ export function createScopedReadCache({ ttlMs = 5000, capacity = 64, byteLimit =
       if (signal?.aborted) return Promise.reject(aborted());
       const hit = values.get(key);
       if (hit && hit.until > clock()) { values.delete(key); values.set(key, hit); return Promise.resolve(hit.value as T); }
-      discard(key);
+      if (hit && hit.keep <= clock()) discard(key);
       let entry = pending.get(key);
       if (entry?.controller.signal.aborted) { pending.delete(key); entry = undefined; }
       if (!entry) {
@@ -51,6 +55,13 @@ export function createScopedReadCache({ ttlMs = 5000, capacity = 64, byteLimit =
         pending.set(key, entry); queue.push({ key, entry, load });
       }
       const answer = subscribe<T>(entry, signal); pump(); return answer;
+    },
+    /** The cached value (possibly stale) without loading; `fresh` is false once the TTL has passed. */
+    peek<T>(key: string): { value: T; fresh: boolean } | undefined {
+      const hit = values.get(key), now = clock();
+      if (!hit) return undefined;
+      if (hit.keep <= now) { discard(key); return undefined; }
+      return { value: hit.value as T, fresh: hit.until > now };
     },
     clear() {
       generation++; values.clear(); bytes = 0;
@@ -65,4 +76,6 @@ export function scopedReadKey(account: { id: string; roles: string[]; moduleAcce
   return JSON.stringify([account.id, [...account.roles].sort(), Object.entries(account.moduleAccess ?? {}).sort(([left], [right]) => left.localeCompare(right)), scope === null ? null : [...scope].sort(), query]);
 }
 export const scopedReads = createScopedReadCache();
-export const clearScopedReads = () => scopedReads.clear();
+/** Register/table pages: 30 s fresh, then shown stale for up to 5 min while a background read refreshes them. */
+export const tableReads = createScopedReadCache({ ttlMs: 30_000, staleMs: 300_000, capacity: 96 });
+export const clearScopedReads = () => { scopedReads.clear(); tableReads.clear(); };

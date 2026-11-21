@@ -38,8 +38,13 @@ public class AdminDeviceController {
     }
 
     @GetMapping
-    public Page<AdminDeviceDto> list(@PageableDefault(size = 50) Pageable pageable) {
-        return service.list(pageable);
+    public Page<AdminDeviceDto> list(@PageableDefault(size = 50) Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String search,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) List<String> status,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean plated,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) UUID organisationId) {
+        Pageable bounded = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), Math.min(200, Math.max(1, pageable.getPageSize())), pageable.getSort());
+        return service.search(search, status, plated, organisationId, bounded);
     }
 
     @GetMapping("/map")

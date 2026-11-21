@@ -6,6 +6,7 @@ import type { Map as Leaflet, Marker, TileLayer, Polyline, LatLng } from "leafle
 import type { MapProps, MarkerData } from "./MapboxMap";
 import { normaliseObjectIcon } from "@/lib/objectIcons";
 import { overlayRing } from "./mapGeometry";
+import { popupHtmlOf } from "./markerPopup";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY_ROUTE: [number, number][] = [];
@@ -276,7 +277,7 @@ export default function LeafletMap({
     marker.off("mouseover").off("mouseout").off("popupopen");
     marker.on("mouseover", () => showCard(entry.data.id));
     marker.on("mouseout", scheduleCardClose);
-    if (cardFor.current === entry.data.id && card.current) card.current.innerHTML = cardMarkup(entry.data.popupHtml);
+    if (cardFor.current === entry.data.id && card.current) card.current.innerHTML = cardMarkup(popupHtmlOf(entry.data));
   }
 
   function cardMarkup(html: string) {
@@ -302,7 +303,7 @@ export default function LeafletMap({
     const element = card.current, entry = vehicles.current.get(id);
     if (!element || !entry) return;
     cancelCardClose();
-    if (cardFor.current !== id) { element.innerHTML = cardMarkup(entry.data.popupHtml); cardFor.current = id; }
+    if (cardFor.current !== id) { element.innerHTML = cardMarkup(popupHtmlOf(entry.data)); cardFor.current = id; }
     element.hidden = false;
     placeCard();
   }

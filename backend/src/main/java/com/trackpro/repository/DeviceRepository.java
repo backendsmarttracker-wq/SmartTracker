@@ -32,6 +32,22 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     List<DeviceEntity> findScopedDirectoryRows(@Param("ids") java.util.Collection<UUID> ids,@Param("globalScope") boolean global,
             @Param("personalScope") boolean personal,@Param("actor") UUID actor,@Param("accountIds")java.util.Collection<UUID> accountIds);
     List<DeviceEntity> findByGatewayDeviceId(UUID id,Pageable pageable);
+    /** Admin device register: server-side search (name, IMEI, plate, account), status and plated-only filters. */
+    @Query(value = "SELECT d FROM DeviceEntity d LEFT JOIN d.organisation org " +
+            "WHERE (:search = '' OR lower(d.name) LIKE concat('%', :search, '%') OR lower(d.imei) LIKE concat('%', :search, '%') " +
+            "OR lower(d.vehiclePlate) LIKE concat('%', :search, '%') OR lower(org.name) LIKE concat('%', :search, '%')) " +
+            "AND (:anyStatus = true OR d.status IN :statuses) " +
+            "AND (:anyAccount = true OR org.id = :accountId) " +
+            "AND (:plated = false OR (d.vehiclePlate IS NOT NULL AND d.vehiclePlate <> '' AND d.vehiclePlate <> d.imei))",
+            countQuery = "SELECT count(d) FROM DeviceEntity d LEFT JOIN d.organisation org " +
+            "WHERE (:search = '' OR lower(d.name) LIKE concat('%', :search, '%') OR lower(d.imei) LIKE concat('%', :search, '%') " +
+            "OR lower(d.vehiclePlate) LIKE concat('%', :search, '%') OR lower(org.name) LIKE concat('%', :search, '%')) " +
+            "AND (:anyStatus = true OR d.status IN :statuses) " +
+            "AND (:anyAccount = true OR org.id = :accountId) " +
+            "AND (:plated = false OR (d.vehiclePlate IS NOT NULL AND d.vehiclePlate <> '' AND d.vehiclePlate <> d.imei))")
+    Page<DeviceEntity> adminSearch(@Param("search") String search, @Param("anyStatus") boolean anyStatus,
+            @Param("statuses") java.util.Collection<String> statuses, @Param("plated") boolean plated,
+            @Param("anyAccount") boolean anyAccount, @Param("accountId") UUID accountId, Pageable pageable);
     @Query("SELECT d FROM DeviceEntity d LEFT JOIN d.organisation org LEFT JOIN d.gatewayDevice g LEFT JOIN g.organisation gorg " +
             "WHERE (:search = '' OR lower(d.name) LIKE concat('%', lower(:search), '%') OR lower(d.imei) LIKE concat('%', lower(:search), '%') OR lower(d.vehiclePlate) LIKE concat('%', lower(:search), '%')) " +
             "AND (:filterOrgs = false OR org.id IN :organisationIds OR gorg.id IN :organisationIds)")

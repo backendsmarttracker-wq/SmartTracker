@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { clearSessionProfile } from "@/lib/sessionProfile";
 import Image from "next/image";
 import {
   LuMail,
@@ -85,6 +86,8 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
         !/[\\\r\n]/.test(nextPath)
           ? nextPath
           : "/app/devices";
+      // A new sign-in must never render from the previous user's cached profile.
+      clearSessionProfile();
       // Signing in lands on the live map unless the visitor was sent here from a specific page.
       window.location.replace(safePath || "/app/devices");
     } catch {

@@ -101,6 +101,20 @@ export async function proxyUser(
     return new NextResponse(null, { status: 204 });
   }
 
+  // Successful JSON reads stream straight through: no parse/re-serialise of large lists on the server.
+  const method = (init.method ?? "GET").toUpperCase();
+  const contentType = upstream.headers.get("content-type") ?? "";
+  if (
+    upstream.ok &&
+    method === "GET" &&
+    upstream.body &&
+    /^application\/([\w.+-]+\+)?json\s*(;|$)/i.test(contentType) &&
+    upstream.headers.get("content-length") !== "0"
+  ) {
+    // The body is already decoded by fetch, so only the content type is carried over (never content-encoding/length).
+    return new NextResponse(upstream.body, { status: successStatus, headers: { "content-type": contentType } });
+  }
+
   const data = await upstream.json().catch(() => null);
   return NextResponse.json(data, { status: upstream.ok ? successStatus : upstream.status });
 }

@@ -3414,3 +3414,11 @@ dialog.st-dialog:not([open]) { display: none; }
   .st-settings-nav::-webkit-scrollbar { display: none; }
   .st-settings-nav a { scroll-snap-align: start; padding: 10px 12px; }
 }
+/* A page/sort/search change keeps the previous rows on screen, dimmed, until the new page arrives. */
+.st-table-scroll[aria-busy="true"] tbody {
+  opacity: 0.55;
+  transition: opacity 0.12s ease 0.08s;
+}
+.st-table-scroll tbody {
+  transition: opacity 0.12s ease;
+}

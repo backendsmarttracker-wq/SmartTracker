@@ -24,7 +24,7 @@ import { cleanCarrier, cleanSim } from "@/lib/simText";
 import { FiTruck, FiUpload } from "react-icons/fi";
 import RowActions, { type RowAction } from "./RowActions";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
-import { scopedReadKey } from "@/lib/scopedReadCache";
+import { scopedReadKey, tableReads } from "@/lib/scopedReadCache";
 export type Column = {
   key: string;
   label: string;
@@ -36,6 +36,31 @@ const EMPTY_ROWS: DataRow[] = [];
 const EMPTY_SELECTION: string[] = [];
 /** Plain status-like columns render as coloured badges everywhere this table is used. */
 const STATUS_KEY = /^(status|state|connection|connectionStatus|accountStatus|licenceStatus|licenseStatus)$/i;
+type TablePrefs = { size: number; search: string; sort: string; descending: boolean; hidden: string[] };
+/** Saved display preferences, read synchronously so the first request already uses them. */
+function readTablePrefs(storageKey: string, columns: Column[]): TablePrefs {
+  const prefs: TablePrefs = { size: 10, search: "", sort: "", descending: false, hidden: [] };
+  if (typeof window === "undefined") return prefs;
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    if ([10, 25, 50, 100].includes(value.size)) prefs.size = value.size;
+    if (typeof value.search === "string") prefs.search = value.search;
+    if (typeof value.sort === "string" && columns.some((column) => column.key === value.sort && column.sortable !== false))
+      prefs.sort = value.sort;
+    prefs.descending = value.descending === true;
+    if (Array.isArray(value.hidden))
+      prefs.hidden = value.hidden.filter((key: string) => columns.some((column) => column.key === key));
+  } catch {
+    /* A damaged preference never prevents loading records. */
+  }
+  try {
+    const requested = new URLSearchParams(window.location.search).get("search");
+    if (requested !== null) prefs.search = requested.slice(0, 200);
+  } catch {
+    /* Ignore an unreadable address. */
+  }
+  return prefs;
+}
 
 export default function DataTable({
   id,
@@ -55,7 +80,7 @@ export default function DataTable({
   onQueryChange,
   refreshKey = 0,
   rowActions,
-  cacheReads = false,
+  cacheReads = true,
   searchable = true,
   importEndpoint,
   exportColumns,
@@ -91,14 +116,16 @@ export default function DataTable({
   const { account, scope } = useWorkspace();
   const canManage = canManageDevices(account);
   const cacheContext = scopedReadKey(account, scoped ? scope : null, endpoint);
+  const storageKey = `st-table:${account.id}:${id}`;
+  const [initialPrefs] = useState(() => readTablePrefs(storageKey, columns));
   const [storedRows, setRows] = useState<DataRow[]>([]),
     [storedTotal, setTotal] = useState(0),
     [storedLoading, setLoading] = useState(true),
     [error, setError] = useState(""),
-    [search, setSearch] = useState(""),
-    [sort, setSort] = useState(""),
-    [descending, setDescending] = useState(false),
-    [size, setSize] = useState(10),
+    [search, setSearch] = useState(initialPrefs.search),
+    [sort, setSort] = useState(initialPrefs.sort),
+    [descending, setDescending] = useState(initialPrefs.descending),
+    [size, setSize] = useState(initialPrefs.size),
     [page, setPage] = useState(1),
     [storedPicked, setPicked] = useState<string[]>([]),
     [storedDetail, setDetail] = useState<DataRow | null>(null),
@@ -108,9 +135,19 @@ export default function DataTable({
     [archiveBusy, setArchiveBusy] = useState(false),
     [archiveError, setArchiveError] = useState(""),
     [importOpen, setImportOpen] = useState(false),
-    [hidden, setHidden] = useState<string[]>([]),
+    [hidden, setHidden] = useState<string[]>(initialPrefs.hidden),
     [revision, setRevision] = useState(0),
-    [ready, setReady] = useState(false);
+    [prefsKey, setPrefsKey] = useState(storageKey);
+  if (prefsKey !== storageKey) {
+    // Another signed-in actor or table id: adopt that table's saved preferences (render-phase reset).
+    const next = readTablePrefs(storageKey, columns);
+    setPrefsKey(storageKey);
+    setSize(next.size);
+    setSearch(next.search);
+    setSort(next.sort);
+    setDescending(next.descending);
+    setHidden(next.hidden);
+  }
   const [resolvedContext, setResolvedContext] = useState("");
   const rows = resolvedContext === cacheContext ? storedRows : EMPTY_ROWS;
   const total = resolvedContext === cacheContext ? storedTotal : 0;
@@ -121,47 +158,19 @@ export default function DataTable({
     body = useRef<HTMLDivElement>(null);
   const previousScope = useRef(JSON.stringify(scope));
   const previousEndpoint = useRef(endpoint);
-  const appliedUrlSearch = useRef("");
+  const appliedKey = useRef("");
   useEffect(() => {
     const timer = setTimeout(() => { setPage(1); setPicked([]); }, 0);
     return () => clearTimeout(timer);
   }, [filterKey]);
-  const storageKey = `st-table:${account.id}:${id}`;
   useEffect(() => {
-    if (ready)
-      onQueryChange?.({
-        search,
-        sort: sort ? `${sort},${descending ? "desc" : "asc"}` : "",
-      });
-  }, [ready, search, sort, descending, onQueryChange]);
+    onQueryChange?.({
+      search,
+      sort: sort ? `${sort},${descending ? "desc" : "asc"}` : "",
+    });
+  }, [search, sort, descending, onQueryChange]);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        const value = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
-        if ([10, 25, 50, 100].includes(value.size)) setSize(value.size);
-        if (typeof value.search === "string") setSearch(value.search);
-        if (
-          typeof value.sort === "string" &&
-          columns.some((column) => column.key === value.sort && column.sortable !== false)
-        )
-          setSort(value.sort);
-        setDescending(value.descending === true);
-        if (Array.isArray(value.hidden))
-          setHidden(
-            value.hidden.filter((key: string) =>
-              columns.some((column) => column.key === key),
-            ),
-          );
-      } catch {
-        /* A damaged preference never prevents loading records. */
-      }
-      if(appliedUrlSearch.current!==storageKey){const requested=new URLSearchParams(window.location.search).get("search");if(requested!==null)setSearch(requested.slice(0,200));appliedUrlSearch.current=storageKey;}
-      setReady(true);
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [storageKey, columns]);
-  useEffect(() => {
-    if (!ready) return;
+    if (prefsKey !== storageKey) return;
     try {
       localStorage.setItem(
         storageKey,
@@ -170,94 +179,110 @@ export default function DataTable({
     } catch {
       /* Display preferences remain usable in memory. */
     }
-  }, [storageKey, ready, size, search, sort, descending, hidden]);
+  }, [storageKey, prefsKey, size, search, sort, descending, hidden]);
   useEffect(() => {
-    if (!ready) return;
-    const controller = new AbortController(),
-      timer = setTimeout(
-        () => {
-          if (previousEndpoint.current !== endpoint) {
-            previousEndpoint.current = endpoint;
-            setPicked([]); setDetail(null);
-            if (page !== 1) { setPage(1); return; }
-          }
-          const scopeKey = JSON.stringify(scope);
-          if (scoped && previousScope.current !== scopeKey) {
-            previousScope.current = scopeKey;
-            setPicked([]);
-            if (page !== 1) {
-              setPage(1);
-              return;
-            }
-          }
-          if (scoped && scope?.length === 0) {
-            setResolvedContext(cacheContext);
-            setRows([]);
-            setTotal(0);
-            setLoading(false);
+    const controller = new AbortController();
+    const target = (pageNumber: number) => {
+      const url = new URL(endpoint, window.location.origin);
+      if (serverPaged) {
+        url.searchParams.set("page", String(pageNumber - 1));
+        url.searchParams.set("size", String(size));
+        url.searchParams.set("search", search);
+        if (sort) url.searchParams.set("sort", sort + "," + (descending ? "desc" : "asc"));
+        if (scoped) scope?.forEach((value) => url.searchParams.append("organisationId", value));
+      }
+      // revision/refreshKey are part of the key, so a refresh never reuses an older answer.
+      return { path: url.pathname + url.search, key: `${cacheContext}:${url.search}:${revision}:${refreshKey}` };
+    };
+    const load = (request: { path: string; key: string }, signal?: AbortSignal): Promise<DataRow> =>
+      cacheReads
+        ? scopedJsonRead<DataRow>(request.path, request.key, signal, tableReads)
+        : fetch(request.path, { cache: "no-store", signal }).then(async (response) => {
+            if (await redirectIfUnauthorized(response)) throw Error("Your session expired.");
+            const data = await response.json().catch(() => null);
+            if (!response.ok) throw Error(data?.message ?? "Records could not be loaded.");
+            return data;
+          });
+    const current = target(page);
+    const cached = cacheReads ? tableReads.peek<DataRow>(current.key) : undefined;
+    function apply(data: DataRow) {
+      setResolvedContext(cacheContext);
+      setRows(rowsFrom(data));
+      setTotal(typeof data?.totalElements === "number" ? data.totalElements : rowsFrom(data).length);
+      // A background revalidation of the same page keeps the operator's selection.
+      if (appliedKey.current !== current.key) setPicked([]);
+      appliedKey.current = current.key;
+    }
+    /** Warm the next page so Next is instant; it is shared with the request the click will make. */
+    function prefetch(data: DataRow) {
+      if (!cacheReads || !serverPaged) return;
+      const totalCount = typeof data?.totalElements === "number" ? data.totalElements : 0;
+      if (page * size >= totalCount) return;
+      const next = target(page + 1);
+      if (tableReads.peek(next.key)?.fresh) return;
+      void load(next).catch(() => undefined);
+    }
+    const timer = setTimeout(
+      () => {
+        if (previousEndpoint.current !== endpoint) {
+          previousEndpoint.current = endpoint;
+          setPicked([]); setDetail(null);
+          if (page !== 1) { setPage(1); return; }
+        }
+        const scopeKey = JSON.stringify(scope);
+        if (scoped && previousScope.current !== scopeKey) {
+          previousScope.current = scopeKey;
+          setPicked([]);
+          if (page !== 1) {
+            setPage(1);
             return;
           }
-          setLoading(true);
-          setError("");
-          const url = new URL(endpoint, window.location.origin);
-          if (serverPaged) {
-            url.searchParams.set("page", String(page - 1));
-            url.searchParams.set("size", String(size));
-            url.searchParams.set("search", search);
-            if (sort)
-              url.searchParams.set(
-                "sort",
-                sort + "," + (descending ? "desc" : "asc"),
-              );
-            if (scoped) scope?.forEach((value) =>
-              url.searchParams.append("organisationId", value),
-            );
+        }
+        if (scoped && scope?.length === 0) {
+          setResolvedContext(cacheContext);
+          setRows([]);
+          setTotal(0);
+          setLoading(false);
+          return;
+        }
+        setError("");
+        if (cached) {
+          // Paint the last known page at once; only ask the server again once it is older than the TTL.
+          apply(cached.value);
+          if (cached.fresh) {
+            setLoading(false);
+            prefetch(cached.value);
+            return;
           }
-          const request = cacheReads ? scopedJsonRead<DataRow>(url.pathname + url.search, `${cacheContext}:${url.search}:${revision}:${refreshKey}`, controller.signal) : fetch(url.pathname + url.search, {
-            cache: "no-store",
-            signal: controller.signal,
+        }
+        // Previous rows stay on screen (dimmed) until the new page arrives.
+        setLoading(true);
+        load(current, controller.signal)
+          .then((data) => {
+            if (controller.signal.aborted) return;
+            apply(data);
+            prefetch(data);
           })
-            .then(async (response) => {
-              if (await redirectIfUnauthorized(response))
-                throw Error("Your session expired.");
-              const data = await response.json().catch(() => null);
-              if (controller.signal.aborted) return;
-              if (!response.ok)
-                throw Error(data?.message ?? "Records could not be loaded.");
-              return data;
-            });
-          request.then((data) => {
-              if (controller.signal.aborted) return;
+          .catch((cause) => {
+            if (!controller.signal.aborted && cause.name !== "AbortError") {
               setResolvedContext(cacheContext);
-              setRows(rowsFrom(data));
-              setTotal(
-                typeof data?.totalElements === "number"
-                  ? data.totalElements
-                  : rowsFrom(data).length,
-              );
-              setPicked([]);
-            })
-            .catch((cause) => {
-              if (!controller.signal.aborted && cause.name !== "AbortError") {
-                setResolvedContext(cacheContext);
-                setError(cause.message);
-                setRows([]);
-                setTotal(0);
-              }
-            })
-            .finally(() => {
-              if (!controller.signal.aborted) setLoading(false);
-            });
-        },
-        serverPaged ? 180 : 0,
-      );
+              setError(cause.message);
+              setRows([]);
+              setTotal(0);
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setLoading(false);
+          });
+      },
+      cached || !serverPaged ? 0 : 180,
+    );
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
   }, [
     endpoint,
-    ready,
     serverPaged,
     page,
     size,
@@ -532,6 +557,7 @@ export default function DataTable({
           className="st-table-scroll"
           role="region"
           aria-label="Records table"
+          aria-busy={loading}
           tabIndex={0}
           ref={body}
           onScroll={(event) => {
@@ -580,7 +606,7 @@ export default function DataTable({
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && !slice.length ? (
                 <tr>
                   <td colSpan={visibleColumns.length + 2}>
                     <div className="st-empty" role="status">
