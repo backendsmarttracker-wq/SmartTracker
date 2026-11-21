@@ -14,6 +14,15 @@ function mediaUrl(value: unknown) {
     return undefined;
   }
 }
+/** Export stays bounded: at most this many matching events, fetched in server pages of 200. */
+const EXPORT_LIMIT = 5000;
+function eventQuery(priority: boolean, search: string, page: number, size: number) {
+  const params = new URLSearchParams({ size: String(size), page: String(page) });
+  if (priority) params.set("severity", "HIGH,CRITICAL");
+  const needle = search.trim().slice(0, 100);
+  if (needle) params.set("search", needle);
+  return params.toString();
+}
 function eventDate(value: unknown) {
   const date = new Date(String(value));
   return Number.isFinite(date.getTime())
@@ -35,6 +44,8 @@ export default function VideoEvents({
     [page, setPage] = useState(0),
     [pages, setPages] = useState(1),
     [revision, setRevision] = useState(0),
+    [exporting, setExporting] = useState(false),
+    [exportNotice, setExportNotice] = useState(""),
     [cameraError, setCameraError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -68,7 +79,7 @@ export default function VideoEvents({
       setLoading(true);
       setError("");
       fetch(
-        `/api/dashcams/${encodeURIComponent(cameraId)}/events?size=24&page=${page}`,
+        `/api/dashcams/${encodeURIComponent(cameraId)}/events?${eventQuery(priority, query, page, 24)}`,
         { signal: controller.signal, cache: "no-store" },
       )
         .then(async (response) => {
@@ -89,21 +100,46 @@ export default function VideoEvents({
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
         });
-    }, 0);
+    }, query.trim() ? 300 : 0);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [cameraId, page, revision]);
-  const filtered = events.filter(
-    (event) =>
-      (!priority ||
-        ["HIGH", "CRITICAL"].includes(String(event.severity).toUpperCase())) &&
-      [event.eventType, event.severity]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+  }, [cameraId, page, revision, priority, query]);
+  // Severity and search are applied by the server, so every page and the totals describe matching events only.
+  const filtered = events;
+  async function exportEvents() {
+    if (!cameraId || exporting) return;
+    setExporting(true);
+    setExportNotice("");
+    try {
+      const rows: DataRow[] = [];
+      let total = 0;
+      for (let next = 0; rows.length < EXPORT_LIMIT; next += 1) {
+        const response = await fetch(
+          `/api/dashcams/${encodeURIComponent(cameraId)}/events?${eventQuery(priority, query, next, 200)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) throw Error("Camera events could not be exported.");
+        const data = await response.json();
+        rows.push(...rowsFrom(data));
+        total = Number(data.totalElements) || rows.length;
+        if (next + 1 >= (Number(data.totalPages) || 1)) break;
+      }
+      const exported = rows.slice(0, EXPORT_LIMIT);
+      csvDownload(
+        "camera-events.csv",
+        ["Event", "Severity", "Time", "Clip"],
+        exported.map((event) => [event.eventType, event.severity, event.eventTime, event.clipUrl]),
+      );
+      if (total > exported.length)
+        setExportNotice(`Exported the latest ${exported.length.toLocaleString()} of ${total.toLocaleString()} matching events.`);
+    } catch (cause) {
+      setExportNotice(cause instanceof Error ? cause.message : "Camera events could not be exported.");
+    } finally {
+      setExporting(false);
+    }
+  }
   const active = filtered.find((event) => event.id === selected) ?? filtered[0];
   const clip = mediaUrl(active?.clipUrl);
   const camera = cameras.find((row) => row.id === cameraId);
@@ -116,22 +152,11 @@ export default function VideoEvents({
         actions={
           <button
             className="st-button"
-            disabled={!filtered.length}
-            onClick={() =>
-              csvDownload(
-                "camera-events.csv",
-                ["Event", "Severity", "Time", "Clip"],
-                filtered.map((event) => [
-                  event.eventType,
-                  event.severity,
-                  event.eventTime,
-                  event.clipUrl,
-                ]),
-              )
-            }
+            disabled={!filtered.length || exporting}
+            onClick={() => void exportEvents()}
           >
             <FiDownload />
-            Export events
+            {exporting ? "Exporting…" : "Export events"}
           </button>
         }
       />
@@ -160,12 +185,17 @@ export default function VideoEvents({
           </label>
           <input
             className="st-input"
-            aria-label="Search events on this page"
-            placeholder="Search this page"
+            aria-label="Search events"
+            placeholder="Search events"
+            maxLength={100}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(0);
+            }}
           />
         </div>
+        {exportNotice ? <p className="st-muted" role="status">{exportNotice}</p> : null}
         {cameraError || error ? (
           <div className="st-error" role="alert">
             {cameraError || error}
@@ -184,11 +214,12 @@ export default function VideoEvents({
           <div className="st-empty">
             <FiFilm size={32} />
             <h2>
-              No {priority ? "priority incidents" : "events"} on this page
+              No {priority ? "priority incidents" : "events"}
+              {query.trim() ? " match this search" : ""}
             </h2>
             <p>
               {cameras.length
-                ? "Choose another camera or event page."
+                ? "Choose another camera or change the search."
                 : "Assign a camera to review recorded events."}
             </p>
           </div>

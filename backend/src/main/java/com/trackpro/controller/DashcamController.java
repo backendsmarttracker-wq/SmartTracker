@@ -29,8 +29,10 @@ public class DashcamController {
 
     @GetMapping("/{deviceId}/events")
     public Page<DashcamEventDto> events(@PathVariable UUID deviceId,
-                                        @PageableDefault(size = 50) Pageable pageable) {
-        return dashcamService.eventsMine(deviceId, pageable);
+                                        @PageableDefault(size = 50) Pageable pageable,
+                                        @RequestParam(required = false) String severity,
+                                        @RequestParam(required = false) String search) {
+        return dashcamService.eventsMine(deviceId, pageable, severity, search);
     }
 
     @PostMapping("/{deviceId}/stream/start")
