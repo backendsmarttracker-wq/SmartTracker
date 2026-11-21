@@ -1,5 +1,16 @@
 # Web dependency security verification
 
+21 November 2026 release: CI blocked the web image because the Debian 13 distroless
+runtime included libssl3t64 3.5.7 with CVE-2026-124709. Debian 13 has no packaged fix
+yet; Debian 12's OpenSSL 3.0 is not affected (see
+[Debian's tracker](https://security-tracker.debian.org/tracker/CVE-2026-124709)).
+Both web build and runtime now use the maintained official Node 24 Bookworm slim
+image, with runtime OS security updates. Numeric UID/GID 65532, the standalone build,
+and direct Node entrypoint remain. This runtime includes package-management/shell
+tools and is larger than distroless; it removes the vulnerable distribution package
+without ignoring the finding or reducing scan severity. CI must still scan the entire
+result and smoke-test the unprivileged login route before publishing or deployment.
+
 13 November 2026: Next.js and its matching ESLint configuration were upgraded from 16.2.3 to 16.4.6 and pinned. Compatible transitive fixes were applied without forced major updates or install scripts. The initial production audit reported one critical, four high and one moderate package finding; the follow-up `npm audit --omit=dev` reports zero findings. The complete development audit still reports seven moderate findings in the TypeScript ESLint/minimatch chain; these are not claimed resolved.
 
 17 Node regression tests pass. Production type generation, TypeScript and the patched production build pass. A browser check on the patched build with a loopback mock backend verified fresh CSP nonces, storage cleanup, normal/filename-route CSRF, host-only Secure/HttpOnly cookies, forged admin denial and user/admin refresh revocation, with no page/CSP errors. The final React compatibility changes are included in the subsequent build; a repeat browser run is pending.
