@@ -717,7 +717,6 @@
 .st-state-kpi > span { font-size: 13px; color: var(--st-muted); }
 .st-state-kpi > strong { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-state-kpi:hover { border-color: var(--st-blue); }
-.st-state-kpi.is-selected { border-color: var(--st-blue); box-shadow: inset 0 0 0 1px var(--st-blue); }
 .st-mobile-brand {
   display: none;
 }
@@ -3309,7 +3308,7 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-kpi-card-text > em { color: #fff; }
 .st-kpi-card:is(button, [role="button"]) { cursor: pointer; transition: filter .15s ease, box-shadow .15s ease; }
 .st-kpi-card:is(button, [role="button"]):hover { filter: brightness(.96); }
-.st-kpi-card:focus-visible, .st-kpi-card[aria-pressed="true"] { outline: 2px solid var(--st-focus); outline-offset: 2px; box-shadow: inset 0 0 0 1px #ffffffb3, 0 0 0 2px var(--st-surface); }
+.st-kpi-card:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
 .st-kpi-error { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; color: var(--st-red); font-size: 13px; }
 .st-kpi-card.is-loading {
   animation: st-kpi-pulse 1.2s ease-in-out infinite;

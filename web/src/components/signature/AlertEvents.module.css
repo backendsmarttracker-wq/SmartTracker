@@ -5,4 +5,3 @@
 .severity { display: inline-flex; padding: 3px 8px; border-radius: 20px; background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); }
 .severity[data-level=HIGH] { background: color-mix(in srgb, var(--st-red) 12%, transparent); color: var(--st-red); }
 .severity[data-level=MEDIUM] { background: color-mix(in srgb, var(--st-amber) 12%, transparent); color: var(--st-amber); }
-.page :global(.st-kpi-card[aria-pressed=true]) { outline: 2px solid var(--st-blue); outline-offset: -2px; }

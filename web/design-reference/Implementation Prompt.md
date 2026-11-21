@@ -483,8 +483,9 @@ is removed. See docs/WEB_SECURITY.md for environment changes, checks and limitat
 - Primary metric cards across hubs, fleet registers, places, alerts, fuel, administration and
   report summaries use deep semantic fills with white labels, values and icons, matching the
   dashboard motion row's colour depth. Keep these fills deep in both themes; general dark-mode
-  accent colours are not suitable as metric backgrounds. Hover darkens slightly and keyboard/
-  selected states remain visible. Loading retains the fill and label. Dashboard lower bands
+  accent colours are not suitable as metric backgrounds. Hover darkens slightly. Selecting a
+  summary card adds no outline, ring or inset shadow; keep its filter action and pressed semantics.
+  Keyboard focus remains visible. Loading retains the fill and label. Dashboard lower bands
   and chart/content cards use the plain theme surface (white in light mode, dark in dark mode).
 
 - Vehicle, device and SIM summaries keep their labels and status colours during loading.

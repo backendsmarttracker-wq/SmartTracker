@@ -197,3 +197,7 @@ the brightest point of the sheen ranges from 4.62:1 to 6.29:1; hover and loading
 retain at least 4.53:1. No unexpected console or
 application errors occurred (one intentional summary failure exercises Retry). This
 visual check does not establish provider, hardware or customer-data workflow acceptance.
+
+Selection refinement: shared summary, alert and vehicle-state cards no longer add a
+persistent outline, ring or inset shadow when selected. Filter actions and pressed
+semantics remain; an outline appears only for keyboard focus.
