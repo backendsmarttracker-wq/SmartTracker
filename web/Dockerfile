@@ -14,7 +14,10 @@ RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && apt-get clean
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
-RUN node -e "require('node:assert/strict').equal(process.versions.node.split('.')[0], '24'); require('node:crypto').randomBytes(16)"
+# Preserve the absolute executable path used by existing Compose health checks.
+RUN mkdir -p /nodejs/bin \
+ && ln -s /usr/local/bin/node /nodejs/bin/node \
+ && /nodejs/bin/node -e "require('node:assert/strict').equal(process.versions.node.split('.')[0], '24'); require('node:crypto').randomBytes(16)"
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=65532:65532 /app/.next/standalone ./

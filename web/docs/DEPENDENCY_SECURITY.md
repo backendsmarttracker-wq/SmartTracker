@@ -15,6 +15,10 @@ and is larger than distroless; CI must scan the entire result and smoke-test the
 unprivileged login route before publishing or deployment. No CVE is ignored and scan
 severity is unchanged.
 
+The image preserves `/nodejs/bin/node` for the production Compose health check,
+in addition to its normal Node entrypoint. CI exercises that executable against the
+running unprivileged login route; a successful image startup alone is insufficient.
+
 13 November 2026: Next.js and its matching ESLint configuration were upgraded from 16.2.3 to 16.4.6 and pinned. Compatible transitive fixes were applied without forced major updates or install scripts. The initial production audit reported one critical, four high and one moderate package finding; the follow-up `npm audit --omit=dev` reports zero findings. The complete development audit still reports seven moderate findings in the TypeScript ESLint/minimatch chain; these are not claimed resolved.
 
 17 Node regression tests pass. Production type generation, TypeScript and the patched production build pass. A browser check on the patched build with a loopback mock backend verified fresh CSP nonces, storage cleanup, normal/filename-route CSRF, host-only Secure/HttpOnly cookies, forged admin denial and user/admin refresh revocation, with no page/CSP errors. The final React compatibility changes are included in the subsequent build; a repeat browser run is pending.

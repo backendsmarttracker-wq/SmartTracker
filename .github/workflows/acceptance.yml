@@ -286,7 +286,10 @@ jobs:
           container=$(docker run --detach --rm --publish 127.0.0.1:3300:3000 --env TRACKPRO_API_BASE_URL=http://127.0.0.1:8097 "$image")
           trap 'docker stop "$container" >/dev/null' EXIT
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:3300/login --output /dev/null; then exit 0; fi
+            if curl --fail --silent http://127.0.0.1:3300/login --output /dev/null; then
+              docker exec "$container" /nodejs/bin/node -e "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+              exit 0
+            fi
             sleep 1
           done
           echo 'Standalone login route did not become available.' >&2
