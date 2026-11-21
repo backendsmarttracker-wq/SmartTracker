@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { FiChevronDown, FiEdit2, FiX } from "react-icons/fi";
+import { FiChevronDown, FiEdit2, FiFileText, FiX } from "react-icons/fi";
 import Modal from "./Modal";
 import StatusBadge from "./StatusBadge";
 import styles from "./RecordDialogs.module.css";
@@ -19,7 +19,7 @@ export type DetailField = { label: string; value: ReactNode; wide?: boolean };
  * Record details: title with status, a two-column field list, and the record's actions in the footer. Up to two
  * actions show as buttons; more fold into an "Actions" menu (danger actions last, in red). Edit sits on the right.
  */
-export default function RecordDetailsDialog({ title, subtitle, status, fields, actions = [], onEdit, editLabel = "Edit", onClose }: {
+export default function RecordDetailsDialog({ title, subtitle, status, fields, actions = [], onEdit, editLabel = "Edit", onClose, icon }: {
   title: string;
   subtitle?: string;
   status?: unknown;
@@ -28,6 +28,7 @@ export default function RecordDetailsDialog({ title, subtitle, status, fields, a
   onEdit?: () => void;
   editLabel?: string;
   onClose: () => void;
+  icon?: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const ordered = [...actions.filter((action) => !action.danger), ...actions.filter((action) => action.danger)];
@@ -51,6 +52,7 @@ export default function RecordDetailsDialog({ title, subtitle, status, fields, a
   return (
     <Modal title={title} size="md" onClose={onClose} className={styles.dialog}>
       <header className={styles.head}>
+        <span className={styles.headIcon} aria-hidden="true">{icon ?? <FiFileText />}</span>
         <div className={styles.titles}>
           <h2>{title}</h2>
           {(subtitle || status != null) && (

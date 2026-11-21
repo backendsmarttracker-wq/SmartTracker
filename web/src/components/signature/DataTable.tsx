@@ -21,7 +21,7 @@ import DeviceEditDialog from "./DeviceEditDialog";
 import ImportDialog from "./ImportDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import { cleanCarrier, cleanSim } from "@/lib/simText";
-import { FiUpload } from "react-icons/fi";
+import { FiTruck, FiUpload } from "react-icons/fi";
 import RowActions, { type RowAction } from "./RowActions";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
 import { scopedReadKey } from "@/lib/scopedReadCache";
@@ -378,6 +378,8 @@ export default function DataTable({
       ),
     );
   }
+  // Ledger rows (expenses, documents, tyres…) only reference a vehicle; only real device rows get the vehicle layout.
+  const deviceDetail = deviceRows && mapIdKey === "id";
   function deviceFields(row: DataRow): DetailField[] {
     const date = (value: unknown) => (value ? new Date(String(value)).toLocaleString() : "");
     return [
@@ -722,17 +724,18 @@ export default function DataTable({
       </section>
       {detail && (
         <RecordDetailsDialog
-          title={deviceRows ? vehicleName(detail) : textOf(read(detail, columns[0].key))}
-          subtitle={deviceRows ? [textOf(read(detail, "imei"), ""), textOf(read(detail, "deviceType"), "")].filter(Boolean).join(" · ") : undefined}
+          icon={deviceDetail ? <FiTruck /> : undefined}
+          title={deviceDetail ? vehicleName(detail) : textOf(read(detail, columns[0].key))}
+          subtitle={deviceDetail ? [textOf(read(detail, "imei"), ""), textOf(read(detail, "deviceType"), "")].filter(Boolean).join(" · ") : undefined}
           status={read(detail, "status") ?? undefined}
-          fields={deviceRows ? deviceFields(detail) : (detailColumns ?? columns).map((column) => ({
+          fields={deviceDetail ? deviceFields(detail) : (detailColumns ?? columns).map((column) => ({
             label: column.label,
             value: column.render ? column.render(detail) : textOf(read(detail, column.key)),
           }))}
           actions={[...detailActions(detail), ...(rowActions?.(detail) ?? []).map((action) => ({ ...action, danger: action.destructive, onClick: action.onClick ? () => { setDetail(null); action.onClick?.(); } : undefined }))]}
           onEdit={onEdit ? () => { onEdit(detail); setDetail(null); }
             : deviceRows && canManage && Boolean(detail[mapIdKey]) ? () => { setEditingDevice(detail); setDetail(null); } : undefined}
-          editLabel={deviceRows ? "Edit vehicle" : "Edit"}
+          editLabel={deviceDetail ? "Edit vehicle" : "Edit"}
           onClose={() => setDetail(null)}
         />
       )}
