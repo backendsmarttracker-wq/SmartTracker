@@ -10,7 +10,8 @@ import DevicePicker from "./DevicePicker";
 import styles from "./AlertEvents.module.css";
 type Summary = { total: number; today: number; unacknowledged: number; critical: number; types: Record<string, number> };
 const columns: Column[] = [{ key: "vehicle", label: "Vehicle" }, { key: "alertTime", label: "Time", render: (row) => new Date(String(row.alertTime)).toLocaleString() }, { key: "alertType", label: "Type" }, { key: "severity", label: "Severity", render: (row) => <span className={styles.severity} data-level={row.severity}>{String(row.severity)}</span> }, { key: "message", label: "Message", sortable: false }, { key: "acknowledged", label: "Status", render: (row) => row.acknowledged ? "Acknowledged" : "Unacknowledged" }];
-export default function AlertEvents({ onSettings }: { onSettings: () => void }) {
+export default function AlertEvents({ onSettings, admin = false }: { onSettings?: () => void; admin?: boolean }) {
+  const endpoint = admin ? "/api/admin/alert-feed" : "/api/alert-feed";
   const { scope } = useWorkspace(); const [filters, setFilters] = useState({ from: "", to: "", type: "", severity: "", deviceId: "", acknowledged: "" });
   const [search, setSearch] = useState(""), [summary, setSummary] = useState<Summary | null>(null), [revision, setRevision] = useState(0), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const query = useMemo(() => { const params = new URLSearchParams(); for (const [key, value] of Object.entries(filters)) if (value) params.set(key, ["from", "to"].includes(key) ? new Date(value).toISOString() : value); scope?.forEach((id) => params.append("organisationId", id)); return params.toString(); }, [filters, scope]);
@@ -18,18 +19,18 @@ export default function AlertEvents({ onSettings }: { onSettings: () => void }) 
   useEffect(() => {
     const controller = new AbortController(), timer = setTimeout(() => {
       if (scope?.length === 0) { setSummary({ total: 0, today: 0, unacknowledged: 0, critical: 0, types: {} }); return; }
-      void fetch(`/api/alert-feed/summary?${query}&search=${encodeURIComponent(search)}`, { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Alert summary unavailable."); setSummary(await response.json()); }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
+      void fetch(`${endpoint}/summary?${query}&search=${encodeURIComponent(search)}`, { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Alert summary unavailable."); setSummary(await response.json()); }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
     }, 200); return () => { controller.abort(); clearTimeout(timer); };
-  }, [query, search, revision, scope]);
+  }, [query, search, revision, scope, endpoint]);
   async function acknowledge(rows: DataRow[], clear?: () => void) {
     if (busy) return; setBusy(true); setError("");
-    try { await geoRequest("/api/alert-feed/acknowledge-bulk", "POST", { ids: rows.map((row) => row.id), organisationId: scope }); clear?.(); setRevision((value) => value + 1); }
+    try { await geoRequest(`${endpoint}/acknowledge-bulk`, "POST", { ids: rows.map((row) => row.id), organisationId: scope }); clear?.(); setRevision((value) => value + 1); }
     catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
   async function exportFiltered() {
     setError("");
     try {
-      const response = await fetch(`/api/alert-feed/export?${query}&search=${encodeURIComponent(search)}`);
+      const response = await fetch(`${endpoint}/export?${query}&search=${encodeURIComponent(search)}`);
       if (!response.ok) throw new Error("The filtered alerts could not be exported.");
       const link = document.createElement("a"); link.href = URL.createObjectURL(await response.blob()); link.download = "alerts.csv"; link.click(); URL.revokeObjectURL(link.href);
     } catch (failure) { setError((failure as Error).message); }
@@ -39,7 +40,7 @@ export default function AlertEvents({ onSettings }: { onSettings: () => void }) 
     { key: "unacknowledged", label: "Unacknowledged", value: summary?.unacknowledged, accent: "amber", active: filters.acknowledged === "false", click: () => setFilters((old) => ({ ...old, acknowledged: old.acknowledged === "false" ? "" : "false" })) },
     { key: "critical", label: "Critical", value: summary?.critical, accent: "red", active: filters.severity === "HIGH", click: () => setFilters((old) => ({ ...old, severity: old.severity === "HIGH" ? "" : "HIGH" })) },
     ...Object.entries(summary?.types ?? {}).map(([type, value]) => ({ key: type, label: type.replaceAll("_", " "), value, accent: "violet", active: filters.type === type, click: () => setFilters((old) => ({ ...old, type: old.type === type ? "" : type })) }))];
-  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={<button className="st-button" onClick={onSettings}>Notification settings</button>} />
+  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <button className="st-button" onClick={onSettings}>Notification settings</button> : undefined} />
     {error && <p className="st-error" role="alert">{error}</p>}
     <section className="st-kpi-strip" style={{ "--kpi-count": cards.length } as React.CSSProperties}>{cards.map((card) => <button className="st-kpi-card" key={card.key} data-accent={card.accent} aria-pressed={card.active} onClick={card.click}><span className="st-kpi-card-text"><small>{card.label}</small><strong>{card.value?.toLocaleString() ?? "—"}</strong></span></button>)}</section>
     <section className={styles.filters} aria-label="Alert filters">
@@ -49,6 +50,6 @@ export default function AlertEvents({ onSettings }: { onSettings: () => void }) 
       <div><label>Vehicle</label><DevicePicker value={filters.deviceId} onChange={(deviceId) => setFilters({ ...filters, deviceId })} kind="vehicles" /></div>
       <label>Status<select value={filters.acknowledged} onChange={(event) => setFilters({ ...filters, acknowledged: event.target.value })}><option value="">All alerts</option><option value="false">Unacknowledged</option><option value="true">Acknowledged</option></select></label>
     </section>
-    <DataTable key={query} id="alert-events" endpoint={`/api/alert-feed/page?${query}`} columns={columns} serverPaged refreshKey={revision} onQueryChange={onQuery} onExport={() => void exportFiltered()} bulkActions={(rows, clear) => <button className="st-button st-small" disabled={busy || rows.every((row) => row.acknowledged)} onClick={() => void acknowledge(rows, clear)}>Acknowledge selected</button>} rowActions={(row) => [{ label: row.acknowledged ? "Acknowledged" : "Acknowledge", disabled: busy || !!row.acknowledged, onClick: () => void acknowledge([row]) }, { label: "Show vehicle", href: `/app/devices?vehicle=${encodeURIComponent(String(row.deviceId))}` }]} />
+    <DataTable key={query} id="alert-events" endpoint={`${endpoint}/page?${query}`} columns={columns} serverPaged refreshKey={revision} onQueryChange={onQuery} onExport={() => void exportFiltered()} bulkActions={(rows, clear) => <button className="st-button st-small" disabled={busy || rows.every((row) => row.acknowledged)} onClick={() => void acknowledge(rows, clear)}>Acknowledge selected</button>} rowActions={(row) => [{ label: row.acknowledged ? "Acknowledged" : "Acknowledge", disabled: busy || !!row.acknowledged, onClick: () => void acknowledge([row]) }, { label: "Show vehicle", href: `${admin ? "/admin/map" : "/app/devices"}?vehicle=${encodeURIComponent(String(row.deviceId))}` }]} />
   </div>;
 }
