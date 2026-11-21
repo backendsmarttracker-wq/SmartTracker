@@ -18,8 +18,8 @@ type MapObject = {
 };
 
 const STATUS_COLOR: Record<string, string> = {
-  MOVING: "#10B981", IDLING: "#F59E0B", STOPPED: "#F43F5E",
-  DELAYED: "#38BDF8", OFFLINE: "#64748B", NO_DATA: "#94A3B8",
+  MOVING: "var(--st-green)", IDLING: "var(--st-amber)", STOPPED: "var(--st-red)",
+  DELAYED: "var(--st-blue)", OFFLINE: "var(--st-blue)", NO_DATA: "var(--st-muted)",
 };
 
 function escapeHtml(value: unknown) {
@@ -124,39 +124,39 @@ export default function AdminSystemMapPage() {
   return <div className="flex h-full min-h-[680px] flex-col gap-4">
     <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
       {[
-        ["All objects", counts.all, "#7BBBB8"], ["Moving", counts.moving, "#10B981"],
-        ["Idling", counts.idling, "#F59E0B"], ["Stopped", counts.stopped, "#F43F5E"],
-        ["Offline", counts.offline, "#94A3B8"],
-      ].map(([label, value, color]) => <button key={String(label)} type="button" onClick={() => setStatus(label === "All objects" ? "ALL" : label === "Offline" ? "OFFLINE_ALL" : String(label).toUpperCase())} className="rounded-md border border-white/10 bg-[#0a2a28] p-3 text-left">
-        <p className="text-xs font-semibold text-[#669995]">{label}</p><p className="mt-1 text-xl font-extrabold" style={{ color: String(color) }}>{value}</p>
+        ["All objects", counts.all, "var(--st-muted)"], ["Moving", counts.moving, "var(--st-green)"],
+        ["Idling", counts.idling, "var(--st-amber)"], ["Stopped", counts.stopped, "var(--st-red)"],
+        ["Offline", counts.offline, "var(--st-muted)"],
+      ].map(([label, value, color]) => <button key={String(label)} type="button" onClick={() => setStatus(label === "All objects" ? "ALL" : label === "Offline" ? "OFFLINE_ALL" : String(label).toUpperCase())} className="rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] p-3 text-left">
+        <p className="text-xs font-semibold text-[var(--st-muted)]">{label}</p><p className="mt-1 text-xl font-extrabold" style={{ color: String(color) }}>{value}</p>
       </button>)}
     </section>
 
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-white/10 bg-[#071e1c] sm:flex-row">
-      <aside className="flex h-[46%] w-full shrink-0 flex-col border-b border-white/10 sm:h-auto sm:w-[340px] sm:border-b-0 sm:border-r lg:w-[380px]">
-        <div className="space-y-3 border-b border-white/10 p-3">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] sm:flex-row">
+      <aside className="flex h-[46%] w-full shrink-0 flex-col border-b border-[var(--st-line)] sm:h-auto sm:w-[340px] sm:border-b-0 sm:border-r lg:w-[380px]">
+        <div className="space-y-3 border-b border-[var(--st-line)] p-3">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#669995]" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search name, IMEI, plate or owner" className="h-10 w-full rounded-md border border-white/10 bg-white/5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-[#4a7774] focus:border-[#f97316]" /></div>
-            <button type="button" onClick={() => void load()} title="Refresh objects" className="grid h-10 w-10 place-items-center rounded-md border border-white/10 bg-white/5 text-[#7bbbb8]"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
+            <div className="relative flex-1"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--st-muted)]" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search name, IMEI, plate or owner" className="h-10 w-full rounded-md border border-[var(--st-line)] bg-[var(--st-soft)] pl-9 pr-3 text-sm text-[var(--st-ink)] outline-none placeholder:text-[var(--st-muted)] focus:border-[var(--st-amber)]" /></div>
+            <button type="button" onClick={() => void load()} title="Refresh objects" className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line)] bg-[var(--st-soft)] text-[var(--st-muted)]"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <select value={status} onChange={event => setStatus(event.target.value)} className="h-9 min-w-0 rounded-md border border-white/10 bg-[#0a2a28] px-2 text-xs text-white"><option value="ALL">All status</option><option value="OFFLINE_ALL">Offline / No data</option>{["MOVING", "IDLING", "STOPPED", "DELAYED", "OFFLINE", "NO_DATA"].map(value => <option key={value}>{value}</option>)}</select>
-            <select value={organisation} onChange={event => setOrganisation(event.target.value)} className="h-9 min-w-0 rounded-md border border-white/10 bg-[#0a2a28] px-2 text-xs text-white"><option value="ALL">All organisations</option>{organisations.map(value => <option key={value}>{value}</option>)}</select>
-            <select value={type} onChange={event => setType(event.target.value)} className="h-9 min-w-0 rounded-md border border-white/10 bg-[#0a2a28] px-2 text-xs text-white"><option value="ALL">All types</option>{types.map(value => <option key={value}>{value}</option>)}</select>
+            <select value={status} onChange={event => setStatus(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All status</option><option value="OFFLINE_ALL">Offline / No data</option>{["MOVING", "IDLING", "STOPPED", "DELAYED", "OFFLINE", "NO_DATA"].map(value => <option key={value}>{value}</option>)}</select>
+            <select value={organisation} onChange={event => setOrganisation(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All organisations</option>{organisations.map(value => <option key={value}>{value}</option>)}</select>
+            <select value={type} onChange={event => setType(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All types</option>{types.map(value => <option key={value}>{value}</option>)}</select>
           </div>
-          <p className="text-xs text-[#669995]">Showing {filtered.length} objects · {markers.length} with map positions</p>
+          <p className="text-xs text-[var(--st-muted)]">Showing {filtered.length} objects · {markers.length} with map positions</p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {error && <div className="m-2 flex gap-2 rounded-md border border-red-400/20 bg-red-400/10 p-3 text-xs text-red-200"><FiAlertCircle className="shrink-0" />{error}</div>}
-          {!loading && filtered.length === 0 && <div className="p-8 text-center text-sm text-[#669995]">No objects match these filters.</div>}
+          {!loading && filtered.length === 0 && <div className="p-8 text-center text-sm text-[var(--st-muted)]">No objects match these filters.</div>}
           <div className="space-y-2">{filtered.map(item => {
             const hasPosition = item.latitude != null && item.longitude != null;
-            return <button key={item.id} type="button" onClick={() => hasPosition && setSelectedId(item.id)} className={`w-full rounded-md border p-3 text-left transition ${selectedId === item.id ? "border-[#f97316] bg-[#f97316]/10" : "border-white/10 bg-white/[0.035] hover:bg-white/[0.06]"}`}>
-              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-white">{item.name}</p><p className="mt-0.5 truncate text-[11px] text-[#669995]">{item.vehiclePlate || item.imei}</p></div><span className="rounded px-2 py-1 text-[10px] font-bold" style={{ color: STATUS_COLOR[item.liveStatus], background: `${STATUS_COLOR[item.liveStatus]}18` }}>{item.liveStatus.replace("_", " ")}</span></div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><p className="text-[#4a7774]">Speed</p><p className="mt-0.5 font-bold text-white">{Math.round(item.speedKph ?? 0)} km/h</p></div><div><p className="text-[#4a7774]">Ignition</p><p className="mt-0.5 font-bold text-white">{item.ignition ? "ON" : "OFF"}</p></div><div><p className="text-[#4a7774]">Last report</p><p className="mt-0.5 font-bold text-white">{relativeTime(item.lastReportedAt)}</p></div></div>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-[#7bbbb8]">{hasPosition ? <FiMapPin /> : <FiAlertCircle />}<span className="truncate">{hasPosition ? `${item.latitude!.toFixed(5)}, ${item.longitude!.toFixed(5)}` : "No location reported"}</span>{hasPosition && <FiCrosshair className="ml-auto shrink-0 text-[#f97316]" />}</div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] text-[#4a7774]"><FiTruck /><span className="truncate">{item.organisationName || "No organisation"} · {item.ownerName || "Unassigned"}</span></div>
+            return <button key={item.id} type="button" onClick={() => hasPosition && setSelectedId(item.id)} className={`w-full rounded-md border p-3 text-left transition ${selectedId === item.id ? "border-[var(--st-amber)] bg-[var(--st-amber)]/10" : "border-[var(--st-line)] bg-white/[0.035] hover:bg-white/[0.06]"}`}>
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-[var(--st-ink)]">{item.name}</p><p className="mt-0.5 truncate text-[11px] text-[var(--st-muted)]">{item.vehiclePlate || item.imei}</p></div><span className="rounded px-2 py-1 text-[10px] font-bold" style={{ color: STATUS_COLOR[item.liveStatus], background: `${STATUS_COLOR[item.liveStatus]}18` }}>{item.liveStatus.replace("_", " ")}</span></div>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><p className="text-[var(--st-muted)]">Speed</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{Math.round(item.speedKph ?? 0)} km/h</p></div><div><p className="text-[var(--st-muted)]">Ignition</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{item.ignition ? "ON" : "OFF"}</p></div><div><p className="text-[var(--st-muted)]">Last report</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{relativeTime(item.lastReportedAt)}</p></div></div>
+              <div className="mt-3 flex items-center gap-2 text-[11px] text-[var(--st-muted)]">{hasPosition ? <FiMapPin /> : <FiAlertCircle />}<span className="truncate">{hasPosition ? `${item.latitude!.toFixed(5)}, ${item.longitude!.toFixed(5)}` : "No location reported"}</span>{hasPosition && <FiCrosshair className="ml-auto shrink-0 text-[var(--st-amber)]" />}</div>
+              <div className="mt-2 flex items-center gap-2 text-[11px] text-[var(--st-muted)]"><FiTruck /><span className="truncate">{item.organisationName || "No organisation"} · {item.ownerName || "Unassigned"}</span></div>
             </button>;
           })}</div>
         </div>
@@ -164,7 +164,7 @@ export default function AdminSystemMapPage() {
 
       <div className="relative min-h-[320px] min-w-0 flex-1">
         <MapboxMap markers={markers} flyToId={selectedId} zoom={5} center={[8.6753, 9.082]} onMarkerClick={setSelectedId} />
-        <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-white/10 bg-[#071e1c]/90 px-3 py-2 text-xs text-[#7bbbb8] shadow-lg backdrop-blur">Objects refresh automatically every 15 seconds</div>
+        <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)]/90 px-3 py-2 text-xs text-[var(--st-muted)] shadow-lg backdrop-blur">Objects refresh automatically every 15 seconds</div>
       </div>
     </section>
   </div>;
