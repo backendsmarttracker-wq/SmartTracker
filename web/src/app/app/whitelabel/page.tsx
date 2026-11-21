@@ -6,7 +6,7 @@ import { FiCheck, FiImage } from "react-icons/fi";
 type Brand = { id: string; name: string; payload: { companyName?: string; primaryColor?: string; supportEmail?: string; domain?: string; logoUrl?: string } };
 export default function WhitelabelPage() {
   const [record, setRecord] = useState<Brand | null>(null);
-  const [form, setForm] = useState({ companyName: "Smart Tracker", primaryColor: "#0D756D", supportEmail: "", domain: "", logoUrl: "" });
+  const [form, setForm] = useState({ companyName: "Smart Tracker", primaryColor: "#1D4ED8", supportEmail: "", domain: "", logoUrl: "" });
   const [message, setMessage] = useState("");
   const load = useCallback(async () => { const r = await fetch('/api/fleet-records/branding', { cache: 'no-store' }); if (r.ok) { const rows: Brand[] = await r.json(); if (rows[0]) { setRecord(rows[0]); setForm((value) => ({ ...value, ...rows[0].payload })); } } }, []);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);

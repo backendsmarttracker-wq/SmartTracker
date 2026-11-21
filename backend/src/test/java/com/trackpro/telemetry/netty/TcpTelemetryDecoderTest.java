@@ -170,6 +170,33 @@ class TcpTelemetryDecoderTest {
     }
 
     @Test
+    void gt06LocationRecordsCarryTheLastReportedAccInsteadOfReadingCourseBits() {
+        EmbeddedChannel channel = new EmbeddedChannel(new TcpTelemetryDecoder());
+        channel.writeInbound(gt06Frame(0x01, Unpooled.wrappedBuffer(new byte[]{0x03, 0x57, 0x44, 0x51, 0x01, 0x46, 0x76, 0x41})));
+        io.netty.util.ReferenceCountUtil.release(channel.readOutbound());
+        // Captured 26-byte GPS+LBS (0x12) record at 16 km/h: no ACC field, course word bit 15 clear.
+        byte[] moving = java.util.HexFormat.of().parseHex("1a0b150f3b11cb00bbdf6a006b75f4101506026d1e327c00f201");
+        byte[] parked = moving.clone();
+        parked[15] = 0;
+
+        channel.writeInbound(gt06Frame(0x12, Unpooled.wrappedBuffer(moving)));
+        assertThat(readFrame(channel).ignition()).as("no ACC reported yet").isNull();
+
+        channel.writeInbound(gt06Frame(0x13, Unpooled.wrappedBuffer(new byte[]{0x02, 6, 4, 0, 2})));
+        readFrame(channel);
+        channel.writeInbound(gt06Frame(0x12, Unpooled.wrappedBuffer(moving)));
+        assertThat(readFrame(channel).ignition()).as("ACC on from the heartbeat").isTrue();
+
+        channel.writeInbound(gt06Frame(0x13, Unpooled.wrappedBuffer(new byte[]{0x00, 6, 4, 0, 2})));
+        readFrame(channel);
+        channel.writeInbound(gt06Frame(0x12, Unpooled.wrappedBuffer(moving)));
+        assertThat(readFrame(channel).ignition()).as("a stale ACC off never claims a moving vehicle's engine is off").isNull();
+        channel.writeInbound(gt06Frame(0x12, Unpooled.wrappedBuffer(parked)));
+        assertThat(readFrame(channel).ignition()).as("parked with ACC off").isFalse();
+        channel.finishAndReleaseAll();
+    }
+
+    @Test
     void decodesPowerCutAlarmFromHeartbeatStatus() {
         EmbeddedChannel channel = new EmbeddedChannel(new TcpTelemetryDecoder());
         channel.writeInbound(gt06Frame(0x01, Unpooled.wrappedBuffer(new byte[]{0x03, 0x57, 0x44, 0x51, 0x01, 0x46, 0x76, 0x41})));

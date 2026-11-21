@@ -1,5 +1,8 @@
-.controls { position: absolute; right: 72px; top: 12px; z-index: 500; width: 260px; max-height: 70%; overflow-y: auto; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
-.body { padding: 12px; display: grid; gap: 10px; }
+/* "Map tools" sits in the map toolbar row (never absolutely stacked under it); its panel drops below the button. */
+.controls { position: relative; flex: none; }
+.controls > summary { display: flex; align-items: center; height: 38px; list-style: none; white-space: nowrap; box-shadow: var(--st-float); }
+.controls > summary::-webkit-details-marker { display: none; }
+.body { position: absolute; right: 0; top: 44px; z-index: 520; width: 260px; max-height: min(420px, calc(100dvh - 180px)); overflow-y: auto; padding: 12px; display: grid; gap: 10px; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
 .body label { display: grid; gap: 5px; font-size: 13px; }
 .body input:not([type=checkbox]), .body select { width: 100%; padding: 7px; border: 1px solid var(--st-line); border-radius: 6px; background: var(--st-surface); color: var(--st-ink); }
 .body p { margin: 0; font-size: 12px; color: var(--st-muted); }

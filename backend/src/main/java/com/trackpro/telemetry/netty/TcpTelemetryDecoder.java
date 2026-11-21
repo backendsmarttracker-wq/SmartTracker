@@ -25,6 +25,8 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
     private static final Logger log = LoggerFactory.getLogger(TcpTelemetryDecoder.class);
 
     static final AttributeKey<String> IMEI_KEY = AttributeKey.valueOf("tcp.telemetry.imei");
+    /** Last ACC state a GT06 unit reported (heartbeat terminal info, alarm status or GPS-LBS-2 ACC byte). */
+    static final AttributeKey<Boolean> GT06_ACC_KEY = AttributeKey.valueOf("tcp.telemetry.gt06.acc");
 
     private static final byte GT06_START1 = 0x78;
     private static final byte GT06_START2 = 0x78;
@@ -97,11 +99,11 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
             case 0x01 -> handleGt06Login(ctx, data, serialNo);
             case 0x15 -> handleGt06CommandReply(ctx, data, false);
             case 0x21 -> handleGt06CommandReply(ctx, data, true);
-            case 0x10, 0x12, 0x22 -> handleGt06Gps(ctx, data, out);
+            case 0x10, 0x12, 0x22 -> handleGt06Gps(ctx, data, out, false, protocolNum);
             case 0x13 -> handleGt06Heartbeat(ctx, data, serialNo, out);
             case 0x16 -> {
                 var decoded=new java.util.ArrayList<Object>();
-                handleGt06Gps(ctx, data, decoded, true);
+                handleGt06Gps(ctx, data, decoded, true, protocolNum);
                 if(!decoded.isEmpty())out.add(new TelemetryPacket(List.of((DeviceFrame)decoded.get(0)),gt06Response((byte)0x16,serialNo)));
                 log.warn("GT06 alarm frame from IMEI={}", ctx.channel().attr(IMEI_KEY).get());
             }
@@ -144,6 +146,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
 
         int terminalInfo = data[0] & 0xFF;
         Boolean ignition = (terminalInfo & 0x02) != 0;
+        ctx.channel().attr(GT06_ACC_KEY).set(ignition);
         Integer gsmSignal = data.length > 2 ? data[2] & 0xFF : null;
 
         // Heartbeats carry no device clock. Leaving the time unset stamps server receipt time without an ingest
@@ -157,11 +160,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .build()),gt06Response((byte)0x13,serialNo)));
     }
 
-    private void handleGt06Gps(ChannelHandlerContext ctx, byte[] data, List<Object> out) {
-        handleGt06Gps(ctx, data, out, false);
-    }
-
-    private void handleGt06Gps(ChannelHandlerContext ctx, byte[] data, List<Object> out, boolean alarm) {
+    private void handleGt06Gps(ChannelHandlerContext ctx, byte[] data, List<Object> out, boolean alarm, int protocol) {
         if (data.length < 18) return;
         String imei = ctx.channel().attr(IMEI_KEY).get();
         if (imei == null) {
@@ -192,6 +191,11 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         if ((flags & 0x0800) != 0) lon = -lon;
 
         Boolean powerCut = null;
+        // GPS (0x10) and GPS+LBS (0x12) records carry no ACC field; course word bit 15 is reserved, not ignition.
+        // Only GPS+LBS 2 (0x22, ACC byte after the 8-byte cell block) and alarm status bytes report ACC directly;
+        // otherwise the unit's last reported ACC state is carried forward.
+        Boolean acc = null;
+        if (protocol == 0x22 && data.length >= 27) acc = data[26] != 0;
         if (alarm && data.length > 18) {
             int lbsLength = data[18] & 0xFF;
             int statusOffset = 18 + lbsLength;
@@ -199,8 +203,13 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 int terminal = data[statusOffset] & 0xFF;
                 int alarmCode = data[statusOffset + 3] & 0xFF;
                 powerCut = ((terminal >> 3) & 0x07) == 2 || alarmCode == 2;
+                acc = (terminal & 0x02) != 0;
             }
         }
+        if (acc != null) ctx.channel().attr(GT06_ACC_KEY).set(acc);
+        else acc = ctx.channel().attr(GT06_ACC_KEY).get();
+        // A carried-forward "off" may predate the ignition turning on; a moving record then has unknown ignition.
+        Boolean ignition = Boolean.FALSE.equals(acc) && speedKph > 5 && !(protocol == 0x22 && data.length >= 27) && !alarm ? null : acc;
         out.add(DeviceFrame.builder()
                 .imei(imei)
                 .powerCut(powerCut)
@@ -211,7 +220,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .speedKph((double) speedKph)
                 .headingDeg(heading)
                 .satellites(satellites)
-                .ignition((flags & 0x8000) != 0)
+                .ignition(ignition)
                 .rawPayload(HexFormat.of().formatHex(data))
                 .build());
     }

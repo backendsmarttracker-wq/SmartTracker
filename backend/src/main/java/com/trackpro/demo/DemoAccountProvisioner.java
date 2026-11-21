@@ -33,10 +33,7 @@ public class DemoAccountProvisioner implements ApplicationRunner {
     record Vehicle(String imei,String name,String plate){}
     static final List<Vehicle> VEHICLES=List.of(
             new Vehicle("999001000000001","Delivery Van 01","KDM 101D"),
-            new Vehicle("999001000000002","Delivery Van 02","KDM 202D"),
-            new Vehicle("999001000000003","Service Pickup 03","KDM 303D"),
-            new Vehicle("999001000000004","Sales Car 04","KDM 404D"),
-            new Vehicle("999001000000005","Long-haul Truck 05","KDM 505D"));
+            new Vehicle("999001000000002","Delivery Van 02","KDM 202D"));
 
     private final OrganisationRepository organisations;private final UserRepository users;private final RoleRepository roles;
     private final DeviceRepository devices;private final PasswordEncoder encoder;private final TransactionTemplate transaction;

@@ -37,10 +37,12 @@ public class TripDetectionService {
 
         boolean moving = frame.speedKph() != null && frame.speedKph() > MOVING_THRESHOLD_KMH;
         boolean ignitionOn = frame.ignition() != null && frame.ignition();
+        // Many trackers report ignition only in heartbeats, so movement with unknown ignition still starts a trip.
+        boolean ignitionNotOff = !Boolean.FALSE.equals(frame.ignition());
         Instant observed=frame.eventTime()==null?Instant.now():frame.eventTime();
 
         if (active.isEmpty()) {
-            if (ignitionOn && moving) {
+            if (ignitionNotOff && moving) {
                 startTrip(device, frame);
             }
             return;
@@ -50,7 +52,7 @@ public class TripDetectionService {
         if(trip.getLastLocationAt()!=null&&observed.isBefore(trip.getLastLocationAt()))return;
         trip.setLastLocationAt(observed);
         if(moving||ignitionOn)trip.setStationarySince(null);
-        else if(Boolean.FALSE.equals(frame.ignition())&&trip.getStationarySince()==null)trip.setStationarySince(observed);
+        else if((Boolean.FALSE.equals(frame.ignition())||frame.speedKph()!=null&&frame.ignition()==null)&&trip.getStationarySince()==null)trip.setStationarySince(observed);
         if(trip.getStationarySince()!=null&&Duration.between(trip.getStationarySince(),observed).compareTo(STATIONARY_TIMEOUT)>=0)finalizeTrip(trip,trip.getStationarySince());
         else tripRepository.save(trip);
     }

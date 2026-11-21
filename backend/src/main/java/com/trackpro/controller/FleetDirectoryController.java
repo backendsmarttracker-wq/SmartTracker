@@ -30,7 +30,7 @@ public class FleetDirectoryController {
         var scope=scopes.resolve(filters.organisationId());var params=scope.parameters();var now=Instant.now();
         params.addValue("now",Timestamp.from(now)).addValue("licenceNow",Timestamp.from(now)).addValue("freshAfter",Timestamp.from(now.minusSeconds(900)));
         String fields="id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,sim_number,sim_card,mobile_carrier,name,imei,vehicle_plate,created_at";
-        String prefix="WITH RECURSIVE scoped("+fields+") AS (SELECT "+Arrays.stream(fields.split(",")).map(field->"d."+field).collect(java.util.stream.Collectors.joining(","))+" FROM devices d WHERE "+DeviceScope.predicate()+") "+ScopedLicenceSql.CTES;
+        String prefix="WITH RECURSIVE scoped("+fields+") AS (SELECT "+Arrays.stream(fields.split(",")).map(field->"d."+field).collect(java.util.stream.Collectors.joining(","))+" FROM devices d WHERE "+DeviceScope.fleetPredicate()+") "+ScopedLicenceSql.CTES;
         String where=" FROM scoped d LEFT JOIN organisations o ON o.id=d.organisation_id LEFT JOIN device_latest_state t ON t.device_id=d.id AND (d.data_visible_from IS NULL OR t.event_time>=d.data_visible_from) AND "+ScopedLicenceSql.permits("d","control")+" WHERE 1=1";
         if("vehicles".equals(filters.kind()))where+=" AND lower(coalesce(d.device_type,''))<>'fuel sensor' AND (lower(coalesce(d.device_type,''))<>'dashcam' OR d.gateway_device_id IS NULL)";
         else if(filters.kind()!=null&&!filters.kind().equals("all"))throw new BadRequestException("Unknown fleet kind");

@@ -30,6 +30,13 @@ public class DeviceScope {
         }
         return new Selection(scope.userId(),false,false,Collections.unmodifiableSet(selected));
     }
+    /**
+     * Fleet scope used for counts and fleet registers: the live map only shows vehicles whose account is operational
+     * (Active/Trial), so the dashboard, vehicle and device registers apply the same rule and every page agrees.
+     */
+    public static String fleetPredicate(){
+        return predicate()+" AND EXISTS(SELECT 1 FROM organisations fo WHERE fo.id=d.organisation_id AND lower(fo.status) IN "+AccountStatus.OPERATIONAL_SQL+")";
+    }
     public static String predicate(){
         // Archived devices (V58) never belong to a live fleet scope.
         return """

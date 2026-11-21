@@ -291,8 +291,8 @@
   top: 0;
   left: 0;
   z-index: 520;
-  width: 264px;
-  max-width: calc(100vw - 56px);
+  width: 280px;
+  max-width: calc(100% - 16px);
   border: 1px solid var(--st-line, #e3e8f0);
   border-radius: 10px;
   background: var(--st-surface, #fff);

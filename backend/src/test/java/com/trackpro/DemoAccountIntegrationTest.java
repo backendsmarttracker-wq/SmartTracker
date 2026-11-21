@@ -97,7 +97,7 @@ class DemoAccountIntegrationTest {
         assertTrue(account.isDemo());
         assertEquals(Set.of("VIEWER"),jdbc.queryForList("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?",String.class,user.getId()).stream().collect(java.util.stream.Collectors.toSet()));
         assertTrue(encoder.matches("Provisioned-Demo-Password-1",user.getPasswordHash()));
-        assertEquals(5,jdbc.queryForObject("SELECT count(*) FROM devices WHERE organisation_id=?",Integer.class,account.getId()));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM devices WHERE organisation_id=?",Integer.class,account.getId()));
         var real=user(RoleName.TENANT_ADMIN,account(false));
         new DemoAccountProvisioner(organisations,users,roles,devices,encoder,transaction,real.getEmail(),"Provisioned-Demo-Password-1").run(null);
         assertEquals(Set.of("TENANT_ADMIN"),jdbc.queryForList("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?",String.class,real.getId()).stream().collect(java.util.stream.Collectors.toSet()));

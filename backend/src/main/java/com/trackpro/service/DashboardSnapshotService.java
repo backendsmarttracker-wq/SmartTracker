@@ -52,7 +52,7 @@ public class DashboardSnapshotService {
         String body=sql.substring(start+head.length(),end);
         return sql.substring(0,start)+"LEFT JOIN LATERAL (SELECT "+columns+" FROM "+table+" "+inner+body+"FETCH FIRST 1 ROW ONLY) "+alias+" ON TRUE"+sql.substring(end+"FETCH FIRST 1 ROW ONLY)".length());
     }
-    private static final String SCOPED="WITH RECURSIVE scoped(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters) AS (SELECT d.id,d.organisation_id,d.owner_user_id,d.device_type,d.gateway_device_id,d.data_visible_from,d.tank_capacity_liters FROM devices d WHERE "+DeviceScope.predicate()+") "+com.trackpro.licensing.ScopedLicenceSql.CTES;
+    private static final String SCOPED="WITH RECURSIVE scoped(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters) AS (SELECT d.id,d.organisation_id,d.owner_user_id,d.device_type,d.gateway_device_id,d.data_visible_from,d.tank_capacity_liters FROM devices d WHERE "+DeviceScope.fleetPredicate()+") "+com.trackpro.licensing.ScopedLicenceSql.CTES;
     private static final String VEHICLES="""
         , vehicles(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters) AS (SELECT * FROM scoped WHERE lower(coalesce(device_type,''))<>'fuel sensor'
             AND (lower(coalesce(device_type,''))<>'dashcam' OR gateway_device_id IS NULL))

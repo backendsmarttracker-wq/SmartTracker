@@ -261,7 +261,8 @@ export default function LeafletMap({
       L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", {
         attribution: index ? "" : "Tiles © Esri",
         maxZoom: 19,
-        maxNativeZoom: 18,
+        // Esri's canvas (dark/light gray) basemaps stop at z16; deeper requests return a "Map data not yet available" tile.
+        maxNativeZoom: service.startsWith("Canvas/") ? 16 : 18,
       }).addTo(instance),
     );
   }, [ready, style]);

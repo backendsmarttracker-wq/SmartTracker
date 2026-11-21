@@ -6,6 +6,7 @@ import { cleanCarrier, cleanSim } from "@/lib/simText";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
+import { LuArrowUpDown } from "react-icons/lu";
 import { useRouter } from "next/navigation";
 import {
   FiActivity,
@@ -161,6 +162,25 @@ function statKey(
   return "stopped";
 }
 
+const FLEET_SORTS = [
+  { key: "updated", label: "Last update" },
+  { key: "name", label: "Name" },
+  { key: "status", label: "Status" },
+  { key: "speed", label: "Speed" },
+] as const;
+const STATUS_RANK = { moving: 0, idle: 1, stopped: 2, offline: 3 } as const;
+
+/** Fleet list order; ties always fall back to the vehicle name so the list never reshuffles between refreshes. */
+function compareFleet(a: DeviceRow, b: DeviceRow, sort: string, telemetry: Record<string, DeviceRow | null | undefined>) {
+  const ta = telemetry[a.id] ?? null, tb = telemetry[b.id] ?? null;
+  const byName = shortName(a).localeCompare(shortName(b), undefined, { numeric: true, sensitivity: "base" });
+  if (sort === "name") return byName;
+  if (sort === "status") return STATUS_RANK[statKey(ta)] - STATUS_RANK[statKey(tb)] || byName;
+  // Only a live, moving vehicle has a current speed; a stale reading would rank parked vehicles first.
+  if (sort === "speed") return (isMoving(tb) ? Number(tb?.speedKph ?? 0) : 0) - (isMoving(ta) ? Number(ta?.speedKph ?? 0) : 0) || byName;
+  return (latestTime(tb) ?? 0) - (latestTime(ta) ?? 0) || byName;
+}
+
 function isMoving(telem: DeviceRow | null) {
   return isRecentlyReporting(telem) && Number(telem?.speedKph ?? 0) > 5;
 }
@@ -221,9 +241,7 @@ function timeAgo(value?: string | null) {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours < 24)
-    return mins ? `${hours} hours and ${mins} minutes` : `${hours} hours`;
+  if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
@@ -245,13 +263,23 @@ function formatNotificationTime(value?: string | null) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "--";
   return date.toLocaleString([], {
-    year: "numeric",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    second: "2-digit",
   });
+}
+
+/** "IGNITION_OFF", "gpsSignalLoss" or "ignition anomaly" → "Ignition off", "GPS signal loss", "Ignition anomaly". */
+function alertLabel(value: unknown) {
+  const words = fieldText(value, "Alert")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+  const acronyms: Record<string, string> = { gps: "GPS", sos: "SOS", acc: "ACC", gsm: "GSM", obd: "OBD", adas: "ADAS", dms: "DMS", sim: "SIM", poi: "POI" };
+  const text = words.map((word) => acronyms[word] ?? word).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function compactAlertType(value: unknown) {
@@ -374,7 +402,7 @@ function hoverLabel(d: DeviceRow) {
 }
 
 /** Panels over the map that the vehicle card must stay clear of. */
-const CARD_AVOID = ["#st-vehicle-panel", ".st-map-dock", ".st-map-tools", ".st-exit-focus", ".st-live-drawer"];
+const CARD_AVOID = ["#st-vehicle-panel", ".st-map-dock", ".st-map-tools", ".st-map-tools details[open] > div", ".st-exit-focus", ".st-live-drawer", ".st-vdetails", ".st-live-filter[open] > .st-popover"];
 
 const CARD_TONE: Record<string, string> = { moving: "#16a34a", idle: "#d97706", stopped: "#e5484d", offline: "#64748b" };
 const CARD_MOTION: Record<string, string> = { moving: "Moving", idle: "Idle", stopped: "Stopped", offline: "Inactive" };
@@ -401,7 +429,7 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
       <div class="st-vcard-state">
         <span style="color:${CARD_TONE[key]}"><i style="background:${CARD_TONE[key]}"></i>${online ? "Online" : "Offline"} · ${CARD_MOTION[key]}</span>
         <span class="st-vcard-muted">${escapeHtml(timeAgo(seen))}</span>
-        ${key !== "offline" ? `<span class="st-vcard-engine${engineOn ? " is-on" : ""}">Engine ${engineOn ? "on" : "off"}</span>` : ""}
+        ${key !== "offline" && t.ignition != null ? `<span class="st-vcard-engine${engineOn ? " is-on" : ""}">Engine ${engineOn ? "on" : "off"}</span>` : ""}
       </div>
       ${device ? `<div class="st-vcard-device">Device · ${escapeHtml(device)}</div>` : ""}
       ${online ? "" : `<div class="st-vcard-warning">No signal · last report ${escapeHtml(timeAgo(seen))}</div>`}
@@ -528,19 +556,24 @@ function VehicleDetailsModal({
   const [alerts, setAlerts] = useState<DeviceRow[]>([]);
   const [driver, setDriver] = useState<DeviceRow | null>(null);
   const [loading, setLoading] = useState(true);
+  // Live refreshes hand in a new device object every few seconds; details reload only when the vehicle changes.
+  const detailsId = String(device.id);
+  const linkedDriverId = String(device.driverId ?? device.assignedDriverId ?? "");
+  const linkedDriverName = String(device.driverName ?? "").toLowerCase();
 
   useEffect(() => {
     let cancelled = false;
     const loadDetails = async () => {
       setLoading(true);
+      setAlerts([]);
       const [fuelResponse, alertsResponse, driversResponse] = await Promise.all(
         [
           fetch(
-            `/api/telemetry?type=fuel-latest&deviceId=${encodeURIComponent(device.id)}`,
+            `/api/telemetry?type=fuel-latest&deviceId=${encodeURIComponent(detailsId)}`,
             { cache: "no-store" },
           ).catch(() => null),
           fetch(
-            `/api/telemetry?type=alerts&deviceId=${encodeURIComponent(device.id)}&unacknowledgedOnly=false`,
+            `/api/telemetry?type=alerts&deviceId=${encodeURIComponent(detailsId)}&unacknowledgedOnly=false`,
             { cache: "no-store" },
           ).catch(() => null),
           fetch("/api/drivers", { cache: "no-store" }).catch(() => null),
@@ -558,10 +591,8 @@ function VehicleDetailsModal({
         const rows: DeviceRow[] = Array.isArray(data)
           ? data
           : (data?.content ?? []);
-        const driverId = String(
-          device.driverId ?? device.assignedDriverId ?? "",
-        );
-        const driverName = String(device.driverName ?? "").toLowerCase();
+        const driverId = linkedDriverId;
+        const driverName = linkedDriverName;
         setDriver(
           rows.find((row) => driverId && String(row.id) === driverId) ??
             rows.find(
@@ -579,7 +610,7 @@ function VehicleDetailsModal({
     return () => {
       cancelled = true;
     };
-  }, [device]);
+  }, [detailsId, linkedDriverId, linkedDriverName]);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -632,7 +663,7 @@ function VehicleDetailsModal({
   const tiles: { label: string; value: string; hue: string; icon: React.ReactNode; tone?: "good" | "muted" }[] = [
     { label: "Speed", value: `${key === "moving" ? Math.round(Number(telem?.speedKph ?? 0)) : 0} km/h`, hue: "indigo", icon: <FiActivity /> },
     { label: "Odometer", value: odometerText ?? "None", hue: "sky", icon: <FiNavigation />, tone: odometerText ? undefined : "muted" },
-    { label: "Engine", value: telem ? (ignition ? "On" : "Off") : "Unknown", hue: "amber", icon: <FiPower />, tone: ignition ? "good" : "muted" },
+    { label: "Engine", value: telem?.ignition == null ? "Unknown" : ignition ? "On" : "Off", hue: "amber", icon: <FiPower />, tone: ignition ? "good" : "muted" },
     { label: "Vehicle battery", value: voltage ?? "None", hue: "emerald", icon: <FiBattery />, tone: voltage ? undefined : "muted" },
     ...(fuelText ? [{ label: "Fuel", value: fuelText, hue: "teal", icon: <FiDroplet /> }] : []),
   ];
@@ -785,7 +816,7 @@ function VehicleDetailsModal({
                   <li key={String(alert.id ?? index)}>
                     <FiAlertTriangle aria-hidden="true" />
                     <span>
-                      <b>{String(alert.alertType ?? alert.type ?? "Alert").replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</b>
+                      <b>{alertLabel(alert.alertType ?? alert.type)}</b>
                       <small>{String(alert.message ?? alert.description ?? "")}</small>
                     </span>
                     <time>{new Date(alert.alertTime ?? alert.receivedAt ?? 0).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>
@@ -1217,43 +1248,39 @@ function NotificationsTable({
   }, [deviceNames, eventFilter, rows, search]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
-      <div className="grid grid-cols-[1fr_132px] border-b border-[#eef2f6] bg-white">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search Vehicle"
-          className="h-10 min-w-0 border-r border-[#eef2f6] bg-white px-3 text-[11px] font-medium text-[#061337] outline-none placeholder:text-[#94a3b8]"
-        />
+    <div className="st-live-alerts">
+      <div className="st-live-alerts-filters">
+        <label className="st-search">
+          <FiSearch size={15} aria-hidden="true" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search vehicle or event"
+            aria-label="Search alerts"
+          />
+        </label>
         <select
+          className="st-input"
           value={eventFilter}
           onChange={(e) => setEventFilter(e.target.value)}
-          className="h-10 min-w-0 bg-white px-2 text-[11px] font-medium text-[#536987] outline-none"
-          aria-label="Event filter"
+          aria-label="Event type"
         >
-          <option value="all">Event Filter</option>
+          <option value="all">All events</option>
           <option value="emergency">SOS / Panic</option>
           {eventTypes.map((event) => (
             <option key={event} value={event}>
-              {event}
+              {alertLabel(event)}
             </option>
           ))}
         </select>
       </div>
-
-      <div className="grid grid-cols-[1fr_1.28fr_1fr_22px] border-b border-[#dbe5ee] bg-[#f8fafc] text-[10px] font-semibold text-[#475569]">
-        <div className="border-r border-[#e2e8f0] px-2 py-2">Object</div>
-        <div className="border-r border-[#e2e8f0] px-2 py-2">Time</div>
-        <div className="px-2 py-2">Event</div>
-        <div />
-      </div>
-
+      <p className="st-live-alerts-count">
+        {filteredRows.length === rows.length ? `${rows.length} recent` : `${filteredRows.length} of ${rows.length}`}
+      </p>
       {filteredRows.length === 0 ? (
-        <div className="px-3 py-6 text-center text-[11px] font-medium text-[#94a3b8]">
-          No notifications match this filter.
-        </div>
+        <p className="st-live-alerts-empty">No alerts match this filter.</p>
       ) : (
-        <div className="max-h-[calc(100vh-330px)] overflow-y-auto">
+        <ul className="st-live-alerts-list">
           {filteredRows.map((row, index) => {
             const objectName = fieldText(
               row.deviceName,
@@ -1263,43 +1290,23 @@ function NotificationsTable({
               row.imei,
               row.deviceId,
             );
+            const message = String(row.message ?? "").trim();
             return (
-              <div
-                key={row.id ?? `${row.deviceId}-${row.alertTime}-${index}`}
-                className={`grid grid-cols-[1fr_1.28fr_1fr_22px] items-center text-[10px] font-medium text-[#26364a] ${
-                  index % 2 === 0 ? "bg-white" : "bg-[#f7f9fb]"
-                }`}
-              >
-                <div className="min-w-0 px-2 py-3">
-                  <div className="truncate font-semibold uppercase">
-                    {objectName}
-                  </div>
-                </div>
-                <div className="min-w-0 px-2 py-3">
-                  <div className="truncate">
-                    {formatNotificationTime(row.alertTime ?? row.receivedAt)}
-                  </div>
-                </div>
-                <div className="min-w-0 px-2 py-3">
-                  <div className="truncate">
-                    {compactAlertType(row.alertType)}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="flex h-full min-h-10 flex-col items-center justify-center gap-0.5"
-                  aria-label={`Notification actions for ${objectName}`}
-                  title={fieldText(row.message, "Notification actions")}
-                >
-                  <span className="h-1 w-1 rounded-full bg-[#111827]" />
-                  <span className="h-1 w-1 rounded-full bg-[#111827]" />
-                  <span className="h-1 w-1 rounded-full bg-[#111827]" />
-                </button>
-              </div>
+              <li key={row.id ?? `${row.deviceId}-${row.alertTime}-${index}`}>
+                <FiAlertTriangle aria-hidden="true" />
+                <span>
+                  <b>{alertLabel(row.alertType)}</b>
+                  <small>{objectName}{message ? ` · ${message}` : ""}</small>
+                </span>
+                <time dateTime={String(row.alertTime ?? row.receivedAt ?? "")}>
+                  {formatNotificationTime(row.alertTime ?? row.receivedAt)}
+                </time>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
+      <Link className="st-live-alerts-more" href="/app/alerts">Open all alerts ↗</Link>
     </div>
   );
 }
@@ -1367,6 +1374,7 @@ function FleetPage() {
     return () => clearTimeout(timer);
   }, [params]);
   const [activePanelTab, setActivePanelTab] = useState("Objects");
+  const drawerOpen = activePanelTab !== "Objects" || fuelOpen;
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
   // One continuous list: batches of 100 are appended as the user scrolls; refresh reloads every batch shown.
@@ -1763,7 +1771,7 @@ function FleetPage() {
         (a, b) =>
           Number(pins.includes(String(b.id))) -
             Number(pins.includes(String(a.id))) ||
-          (fleetSort === "name" ? shortName(a).localeCompare(shortName(b), undefined, { numeric: true }) : fleetSort === "status" ? statKey(telemetry[a.id] ?? null).localeCompare(statKey(telemetry[b.id] ?? null)) : fleetSort === "speed" ? Number(telemetry[b.id]?.speedKph ?? 0) - Number(telemetry[a.id]?.speedKph ?? 0) : (latestTime(telemetry[b.id] ?? null) ?? 0) - (latestTime(telemetry[a.id] ?? null) ?? 0)),
+          compareFleet(a, b, fleetSort, telemetry),
       );
   }, [activeStatus, devices, telemetry, vehicleSearch, pins, fleetSort]);
   const focusedMarkerId =
@@ -1859,6 +1867,13 @@ function FleetPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Vehicle details and the dock drawers share the right-hand slot beside the rail, so only one is open at a time.
+  function openDetails(id: string) {
+    setActivePanelTab("Objects");
+    setFuelOpen(false);
+    setDetailsDeviceId(id);
+  }
+
   return (
     <div className="st-live-layout">
       {streamDevice && (
@@ -1870,7 +1885,7 @@ function FleetPage() {
       )}
       {toast && <Toast msg={toast} onDone={() => setToast(null)} />}
       {mapError && <div className="st-map-error" role="alert">{mapError}<button className="st-button" onClick={() => void load(true)}>Retry</button></div>}
-      {detailsDevice && (
+      {detailsDevice && !drawerOpen && (
         <VehicleDetailsModal
           device={detailsDevice}
           telem={telemetry[detailsDevice.id] ?? null}
@@ -1915,7 +1930,6 @@ function FleetPage() {
           onMarkerClick={setSelected}
         />
       </div>
-      {tools.controls}
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
         <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length ? "" : " is-empty"}`} aria-label="Fleet">
@@ -1944,6 +1958,30 @@ function FleetPage() {
                 >
                   <FiRefreshCw size={16} />
                 </button>
+                <details className="st-live-filter st-live-sort">
+                  <summary
+                    className="st-icon-button"
+                    aria-label={`Sort fleet: ${FLEET_SORTS.find((item) => item.key === fleetSort)?.label ?? "Last update"}`}
+                    title={`Sort: ${FLEET_SORTS.find((item) => item.key === fleetSort)?.label ?? "Last update"}`}
+                    data-active={fleetSort !== "updated" || undefined}
+                  >
+                    <LuArrowUpDown size={16} />
+                  </summary>
+                  <div className="st-popover st-sort-menu" role="menu" aria-label="Sort fleet">
+                    {FLEET_SORTS.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={fleetSort === item.key}
+                        className={fleetSort === item.key ? "is-on" : undefined}
+                        onClick={(event) => { setFleetSort(item.key); event.currentTarget.closest("details")?.removeAttribute("open"); }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </details>
                 <details className="st-live-filter">
                   <summary
                     className="st-icon-button"
@@ -1995,7 +2033,6 @@ function FleetPage() {
               onChange={setActiveStatus}
               mode={statusMode}
             />
-            <label className="st-field"><span>Sort fleet</span><select className="st-input" value={fleetSort} onChange={(event) => setFleetSort(event.target.value)}><option value="name">Name</option><option value="status">Status</option><option value="updated">Last update</option><option value="speed">Speed</option></select></label>
           </div>
           <div className="st-live-rows">
             {loading ? (
@@ -2110,6 +2147,7 @@ function FleetPage() {
       <div
         className={`st-map-tools${!vehiclePanelOpen ? " is-list-closed" : ""}`}
       >
+        {tools.controls}
         <div className="st-map-tool-group">
           <button
             aria-label="Recenter map"
@@ -2157,7 +2195,7 @@ function FleetPage() {
             </button>
             <button
               aria-label="Driver details"
-              onClick={() => setDetailsDeviceId(selectedDevice.id)}
+              onClick={() => openDetails(selectedDevice.id)}
             >
               <FiUser />
             </button>
@@ -2228,7 +2266,7 @@ function FleetPage() {
           disabled={!selectedDevice}
           title={!selectedDevice ? "Select a vehicle first" : "Vehicle details"}
           onClick={() =>
-            selectedDevice && setDetailsDeviceId(selectedDevice.id)
+            selectedDevice && openDetails(selectedDevice.id)
           }
         >
           <FiInfo />
@@ -2254,7 +2292,7 @@ function FleetPage() {
           disabled={!selectedDevice}
           title={!selectedDevice ? "Select a vehicle first" : "Remote control"}
           onClick={() =>
-            selectedDevice && setDetailsDeviceId(selectedDevice.id)
+            selectedDevice && openDetails(selectedDevice.id)
           }
         >
           <FiLock />
