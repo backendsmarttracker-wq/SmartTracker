@@ -28,4 +28,25 @@ class TripMileageQueryTest {
             var second=rows.stream().filter(row->UUID.fromString(row.get("tripId").toString()).equals(active)).findFirst().orElseThrow();assertEquals(1000d,((Number)second.get("distanceM")).doubleValue());assertEquals(2L,((Number)second.get("samples")).longValue());
         }
     }
+
+    @Test void gpsDistanceIgnoresParkedDriftAndCountsDriving() throws Exception {
+        try(var connection=DriverManager.getConnection("jdbc:h2:mem:trip_gps_"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")){
+            var jdbc=new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection,true));
+            jdbc.getJdbcTemplate().execute("CREATE TABLE trips (id UUID,device_id UUID,started_at TIMESTAMP WITH TIME ZONE,ended_at TIMESTAMP WITH TIME ZONE)");
+            jdbc.getJdbcTemplate().execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP WITH TIME ZONE)");
+            jdbc.getJdbcTemplate().execute("CREATE TABLE telemetry_events (id UUID,device_id UUID,latitude DOUBLE PRECISION,longitude DOUBLE PRECISION,speed_kph DOUBLE PRECISION,gps_fix BOOLEAN,event_time TIMESTAMP WITH TIME ZONE,received_at TIMESTAMP WITH TIME ZONE)");
+            UUID device=UUID.randomUUID(),trip=UUID.randomUUID();Instant from=Instant.parse("2026-11-10T00:00:00Z");
+            jdbc.getJdbcTemplate().update("INSERT INTO devices VALUES(?,NULL)",device);
+            jdbc.getJdbcTemplate().update("INSERT INTO trips VALUES (?,?,?,?)",trip,device,Timestamp.from(from),Timestamp.from(from.plusSeconds(600)));
+            int second=0;
+            for(int i=0;i<10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+(i%2)*0.00005,3.3,0d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
+            for(int i=1;i<=10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+i*0.001,3.3,40d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
+            jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,0d,0d,0d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
+            String sql=TelemetryEventRepository.class.getMethod("aggregateTripGpsDistance",List.class,Instant.class).getAnnotation(Query.class).value();
+            var rows=jdbc.queryForList(sql,Map.of("tripIds",List.of(trip),"to",Timestamp.from(from.plusSeconds(3600))));
+            assertEquals(1,rows.size());
+            double metres=((Number)rows.get(0).get("distanceM")).doubleValue();
+            assertTrue(metres>1050&&metres<1200,"about 1.1 km of driving, no drift and no 0,0 jump: "+metres);
+        }
+    }
 }

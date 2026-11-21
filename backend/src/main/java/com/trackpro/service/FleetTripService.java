@@ -37,7 +37,11 @@ public class FleetTripService {
         if(records.isEmpty())return List.of();
         Map<UUID,TelemetryEventRepository.TripMileage> mileage=new HashMap<>();
         Instant metricEnd=filter.to().isBefore(Instant.now())?filter.to():Instant.now();
-        telemetry.aggregateTripMileage(records.stream().map(TripEntity::getId).toList(),metricEnd).forEach(value->mileage.put(value.getTripId(),value));
+        var tripIds=records.stream().map(TripEntity::getId).toList();
+        telemetry.aggregateTripMileage(tripIds,metricEnd).forEach(value->mileage.put(value.getTripId(),value));
+        // Trackers without an odometer (e.g. GT06) get GPS distance instead of an unavailable distance.
+        var withoutOdometer=tripIds.stream().filter(id->{var reading=mileage.get(id);return reading==null||reading.getSamples()==null||reading.getSamples()<2||reading.getDistanceM()==null;}).toList();
+        if(!withoutOdometer.isEmpty())telemetry.aggregateTripGpsDistance(withoutOdometer,metricEnd).forEach(value->mileage.put(value.getTripId(),value));
         var zone=ZoneId.of(filter.timeZone());String search=filter.search().trim().toLowerCase(Locale.ROOT);
         var result=new ArrayList<Row>();
         for(var trip:records){

@@ -65,6 +65,37 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
         COUNT(*) AS "samples" FROM samples GROUP BY trip_id
       """,nativeQuery=true)
   List<TripMileage> aggregateTripMileage(@Param("tripIds") List<UUID> tripIds,@Param("to") Instant to);
+
+  /**
+   * GPS distance per trip for trackers without an odometer: great-circle segments between consecutive valid fixes,
+   * counted while either end is moving (over 3 km/h) or when the vehicle relocated at least 150 m, so parked drift
+   * is not distance, and ignoring jumps faster than 250 km/h (GPS glitches). Same trip windows and visibility rules
+   * as the odometer aggregate.
+   */
+  @Query(value="""
+      WITH fixes AS (
+        SELECT t.id AS trip_id,e.latitude,e.longitude,COALESCE(e.speed_kph,0) AS speed,EXTRACT(EPOCH FROM e.event_time) AS epoch,
+          LAG(EXTRACT(EPOCH FROM e.event_time)) OVER(PARTITION BY t.id ORDER BY e.event_time,e.received_at,e.id) AS previous_epoch,
+          LAG(e.latitude) OVER(PARTITION BY t.id ORDER BY e.event_time,e.received_at,e.id) AS previous_lat,
+          LAG(e.longitude) OVER(PARTITION BY t.id ORDER BY e.event_time,e.received_at,e.id) AS previous_lng,
+          LAG(COALESCE(e.speed_kph,0)) OVER(PARTITION BY t.id ORDER BY e.event_time,e.received_at,e.id) AS previous_speed
+        FROM trips t JOIN devices visible_device ON visible_device.id=t.device_id JOIN telemetry_events e ON e.device_id=t.device_id
+        WHERE t.id IN (:tripIds) AND (visible_device.data_visible_from IS NULL OR t.started_at>=visible_device.data_visible_from) AND e.event_time>=t.started_at
+          AND e.event_time<CASE WHEN t.ended_at IS NOT NULL AND t.ended_at<:to THEN t.ended_at ELSE :to END
+          AND e.latitude IS NOT NULL AND e.longitude IS NOT NULL AND e.latitude BETWEEN -90 AND 90 AND e.longitude BETWEEN -180 AND 180
+          AND NOT (e.latitude=0 AND e.longitude=0) AND (e.gps_fix IS NULL OR e.gps_fix=true)
+      ), segments AS (
+        SELECT trip_id,speed,previous_speed,epoch-previous_epoch AS seconds,
+          2*6371000*ASIN(SQRT(LEAST(1,
+            POWER(SIN(RADIANS(latitude-previous_lat)/2),2)
+            +COS(RADIANS(previous_lat))*COS(RADIANS(latitude))*POWER(SIN(RADIANS(longitude-previous_lng)/2),2)))) AS metres
+        FROM fixes WHERE previous_lat IS NOT NULL
+      )
+      SELECT CAST(trip_id AS VARCHAR(36)) AS "tripId",
+        CAST(SUM(CASE WHEN metres>70*GREATEST(seconds,1) THEN 0 WHEN speed>3 OR previous_speed>3 OR metres>=150 THEN metres ELSE 0 END) AS DOUBLE PRECISION) AS "distanceM",
+        COUNT(*)+1 AS "samples" FROM segments GROUP BY trip_id
+      """,nativeQuery=true)
+  List<TripMileage> aggregateTripGpsDistance(@Param("tripIds") List<UUID> tripIds,@Param("to") Instant to);
   interface MileageAggregate {
     UUID getDeviceId();
     Double getDistanceM();
