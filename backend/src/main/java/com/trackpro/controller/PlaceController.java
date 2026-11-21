@@ -23,7 +23,12 @@ public class PlaceController {
         return id;
     }
     private PlaceEntity mine(UUID id) { return places.findByIdAndOrganisationId(id, organisation()).orElseThrow(() -> new NotFoundException("Place not found")); }
-    @GetMapping public List<PlaceEntity> list() { return places.findByOrganisationIdOrderByNameAsc(organisation()); }
+    /** Root without an own account reads every account's places (the live map overlays them); managing still needs an account. */
+    @GetMapping public List<PlaceEntity> list() {
+        var context = access.resolve();
+        if (context.organisationId() == null && context.root()) return places.findTop1000ByOrderByNameAsc();
+        return places.findByOrganisationIdOrderByNameAsc(organisation());
+    }
     @GetMapping("/{id}") public PlaceEntity get(@PathVariable UUID id) { return mine(id); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
     public PlaceEntity create(@Valid @RequestBody PlaceRequest request) {

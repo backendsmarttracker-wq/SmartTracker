@@ -199,7 +199,8 @@ function Mileage({ revision }: { revision: number }) {
     max = Math.max(1, ...filtered.map((row) => numeric(row.distanceKm) ?? 0));
   return (
     <div className="st-card">
-      <div className="st-card-head">
+      {/* One header row: period, search and export (the toolbar no longer stacks under the tabs). */}
+      <div className="st-card-head st-mileage-head">
         <div className="st-tabs" aria-label="Mileage period">
           {["Today", "7D", "30D", "Custom"].map((value) => (
             <button
@@ -212,9 +213,36 @@ function Mileage({ revision }: { revision: number }) {
             </button>
           ))}
         </div>
-        <span className="st-muted st-mileage-note">
-          Recorded odometer distance
-        </span>
+        <label className="st-search">
+          <Icon name="truck" size={15} />
+          <input
+            aria-label="Search mileage by vehicle"
+            placeholder="Search vehicles"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="st-toolbar-right">
+          <button
+            className="st-button st-small"
+            title="Recorded odometer distance for the loaded vehicles"
+            disabled={loading || !rows.length}
+            onClick={() =>
+              csvDownload(
+                "vehicle-mileage.csv",
+                ["Vehicle", "Trips", "Distance (km)"],
+                filtered.map((row) => [
+                  row.vehiclePlate ?? row.name,
+                  row.tripCount,
+                  row.distanceKm,
+                ]),
+              )
+            }
+          >
+            <FiDownload />
+            Export CSV
+          </button>
+        </div>
       </div>
       {period === "Custom" && (
         <div className="st-card-body st-form-grid">
@@ -238,37 +266,6 @@ function Mileage({ revision }: { revision: number }) {
           </label>
         </div>
       )}
-      <div className="st-table-tools">
-        <label className="st-search">
-          <Icon name="truck" size={15} />
-          <input
-            aria-label="Search mileage by vehicle"
-            placeholder="Search vehicles"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <div className="st-toolbar-right">
-          <button
-            className="st-button st-small"
-            disabled={loading || !rows.length}
-            onClick={() =>
-              csvDownload(
-                "vehicle-mileage.csv",
-                ["Vehicle", "Trips", "Distance (km)"],
-                filtered.map((row) => [
-                  row.vehiclePlate ?? row.name,
-                  row.tripCount,
-                  row.distanceKm,
-                ]),
-              )
-            }
-          >
-            <FiDownload />
-            Export loaded CSV
-          </button>
-        </div>
-      </div>
       <div
         className="st-mileage-scroll"
         tabIndex={0}
@@ -628,7 +625,7 @@ function FleetDashboard() {
       />
     ),
     activity: (
-      <div className={`st-grid${canReadFleetInsights(account) ? " st-grid-2" : ""}`}>
+      <div className={`st-grid st-activity-grid${canReadFleetInsights(account) ? " st-grid-2" : ""}`}>
         {canReadFleetInsights(account) && <article className="st-card" data-accent="blue">
           <div className="st-card-head">
             <h2>Fleet insights</h2>

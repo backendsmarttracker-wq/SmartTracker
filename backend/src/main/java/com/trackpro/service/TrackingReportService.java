@@ -65,7 +65,7 @@ public class TrackingReportService {
             String extra=kind.equals("speeding")?" AND a.alert_type='OVERSPEED'":Set.of("driver-event-log","unit-exception").contains(kind)?" AND a.alert_type IN ('OVERSPEED','HARSH_ACCEL','HARSH_BRAKE','HARSH_CORNERING','IDLE_EXCEEDED','POWER_CUT')":kind.equals("elock-events")?" AND EXISTS(SELECT 1 FROM elock_devices l WHERE l.device_id=d.id AND l.organisation_id=d.organisation_id)":"";
             return sql("SELECT a.id,a.device_id,a.alert_time AS time,a.alert_type,a.severity AS status,a.message,a.speed_kph,a.latitude,a.longitude FROM device_alerts a JOIN devices d ON d.id=a.device_id WHERE a.device_id IN (:ids) AND a.alert_time>=:from AND a.alert_time<:to AND (d.data_visible_from IS NULL OR a.alert_time>=d.data_visible_from)"+extra+" ORDER BY a.alert_time DESC LIMIT 10001",params,byId);
         }
-        var samples=samples(ids,from,to);
+        var samples=Set.of("device-minute","sensor-timeline").contains(kind)?samples(ids,from,to):stateSamples(ids,from,to);
         if(kind.equals("device-minute")||kind.equals("sensor-timeline")){var rows=new ArrayList<Map<String,Object>>();var seen=new HashSet<String>();for(var sample:samples){String key=sample.device()+":"+sample.time().getEpochSecond()/60;if(kind.equals("device-minute")&&!seen.add(key))continue;var row=base(byId.get(sample.device()));row.put("id",sample.id());row.put("time",sample.time());row.put("speedKph",sample.speed());row.put("ignition",sample.ignition());row.put("voltageV",sample.voltage()==null?null:sample.voltage()/1000d);row.put("latitude",sample.lat());row.put("longitude",sample.lng());row.put("status",Boolean.FALSE.equals(sample.fix())?"INVALID_FIX":"RECORDED");rows.add(row);}return rows;}
         if(kind.equals("geofence-activity")||kind.equals("poi-visits"))return visits(kind,samples,byId);
         return intervals(kind,samples,fleet,from,to);
@@ -83,7 +83,7 @@ public class TrackingReportService {
         if(kind.equals("driver-activity")&&!source.isEmpty())jdbc.query("SELECT t.id,t.driver_id FROM trips t JOIN users u ON u.id=t.driver_id JOIN devices d ON d.id=t.device_id WHERE t.id IN (:tripIds) AND u.organisation_id=d.organisation_id",new MapSqlParameterSource("tripIds",source.stream().map(trip->UUID.fromString(trip.id())).toList()),(org.springframework.jdbc.core.RowCallbackHandler)r->driverIds.put(r.getObject("id").toString(),r.getObject("driver_id",UUID.class)));
         for(var trip:source){var row=new LinkedHashMap<String,Object>();row.put("id",trip.id());row.put("deviceId",trip.deviceId());row.put("vehiclePlate",trip.vehiclePlate()==null?trip.deviceName():trip.vehiclePlate());row.put("driver",trip.driverName());row.put("time",trip.startedAt());row.put("endedAt",trip.endedAt());row.put("day",trip.day());row.put("status",trip.status());row.put("distanceKm",trip.distanceKm());row.put("durationSeconds",trip.durationSeconds());row.put("tripCount",trip.tripCount());
             if(kind.equals("driver-activity"))row.put("driverId",driverIds.get(trip.id()));
-            if(kind.equals("trips-between-geofences")){Instant end=trip.endedAt()==null||trip.endedAt().isAfter(to)?to:trip.endedAt();var positions=samples(List.of(trip.deviceId()),trip.startedAt(),end).stream().filter(point->point.lat()!=null&&point.lng()!=null&&!Boolean.FALSE.equals(point.fix())).toList();if(positions.isEmpty())continue;var device=byId.get(trip.deviceId());if(device==null||device.getOrganisation()==null)continue;var orgZones=zones.findByOrganisationIdAndActiveTrue(device.getOrganisation().getId());var first=zoneAt(orgZones,positions.get(0));var last=zoneAt(orgZones,positions.get(positions.size()-1));if(first==null||last==null||first.getId().equals(last.getId()))continue;row.put("startZone",first.getName());row.put("endZone",last.getName());}
+            if(kind.equals("trips-between-geofences")){Instant end=trip.endedAt()==null||trip.endedAt().isAfter(to)?to:trip.endedAt();var positions=stateSamples(List.of(trip.deviceId()),trip.startedAt(),end).stream().filter(point->point.lat()!=null&&point.lng()!=null&&!Boolean.FALSE.equals(point.fix())).toList();if(positions.isEmpty())continue;var device=byId.get(trip.deviceId());if(device==null||device.getOrganisation()==null)continue;var orgZones=zones.findByOrganisationIdAndActiveTrue(device.getOrganisation().getId());var first=zoneAt(orgZones,positions.get(0));var last=zoneAt(orgZones,positions.get(positions.size()-1));if(first==null||last==null||first.getId().equals(last.getId()))continue;row.put("startZone",first.getName());row.put("endZone",last.getName());}
             rows.add(row);
         }
         if(Set.of("activity","distance-speed").contains(kind)&&!fleet.isEmpty()){
@@ -101,6 +101,43 @@ public class TrackingReportService {
     }
     record Sample(UUID id,UUID device,Instant time,Instant received,Double lat,Double lng,Double speed,Boolean ignition,Integer voltage,Boolean fix) {}
     private List<Sample> samples(List<UUID> ids,Instant from,Instant to){return FleetReadScope.bounded(jdbc.query("SELECT e.* FROM telemetry_events e JOIN devices d ON d.id=e.device_id WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) ORDER BY e.device_id,e.event_time,e.received_at,e.id LIMIT 50001",new MapSqlParameterSource("ids",ids).addValue("from",Timestamp.from(from)).addValue("to",Timestamp.from(to)),(r,i)->new Sample(r.getObject("id",UUID.class),r.getObject("device_id",UUID.class),r.getTimestamp("event_time").toInstant(),r.getTimestamp("received_at").toInstant(),(Double)r.getObject("latitude"),(Double)r.getObject("longitude"),(Double)r.getObject("speed_kph"),(Boolean)r.getObject("ignition"),(Integer)r.getObject("voltage_mv"),(Boolean)r.getObject("gps_fix"))),50000);}
+    /**
+     * The telemetry a state report needs, reduced in the database: every change of ignition, moving/stopped or GPS fix,
+     * both edges of every reporting gap over a minute, and one sample per 30 s while moving / per 5 min while stopped.
+     * Each kept sample stands for the identical-state samples after it, so stop, idle, engine-hour, connectivity and
+     * zone-visit results match the raw series while a week of 5-second reporting shrinks from ~120,000 rows per vehicle
+     * to a few thousand.
+     */
+    private List<Sample> stateSamples(List<UUID> ids,Instant from,Instant to){
+        String sql="""
+            WITH raw AS (
+              SELECT e.id,e.device_id,e.event_time,e.received_at,e.latitude,e.longitude,e.speed_kph,e.ignition,e.voltage_mv,e.gps_fix,
+                CASE WHEN e.speed_kph>5 THEN 1 ELSE 0 END AS moving,
+                EXTRACT(EPOCH FROM e.event_time) AS epoch
+              FROM telemetry_events e JOIN devices d ON d.id=e.device_id
+              WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to
+                AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from)
+            ), marked AS (
+              SELECT raw.*,
+                LAG(ignition) OVER w AS previous_ignition,
+                LAG(moving) OVER w AS previous_moving,
+                LAG(gps_fix) OVER w AS previous_fix,
+                LAG(epoch) OVER w AS previous_epoch,
+                LEAD(epoch) OVER w AS next_epoch,
+                ROW_NUMBER() OVER (PARTITION BY device_id,moving,FLOOR(epoch/CASE WHEN moving=1 THEN 30 ELSE 300 END)
+                  ORDER BY event_time,received_at,id) AS bucket_rank
+              FROM raw
+              WINDOW w AS (PARTITION BY device_id ORDER BY event_time,received_at,id)
+            )
+            SELECT * FROM marked
+            WHERE previous_epoch IS NULL OR next_epoch IS NULL OR bucket_rank=1
+              OR previous_ignition IS DISTINCT FROM ignition OR previous_moving<>moving OR previous_fix IS DISTINCT FROM gps_fix
+              OR epoch-previous_epoch>60 OR next_epoch-epoch>60
+            ORDER BY device_id,event_time,received_at,id LIMIT 200001
+            """;
+        return FleetReadScope.bounded(jdbc.query(sql,new MapSqlParameterSource("ids",ids).addValue("from",Timestamp.from(from)).addValue("to",Timestamp.from(to)),
+            (r,i)->new Sample(r.getObject("id",UUID.class),r.getObject("device_id",UUID.class),r.getTimestamp("event_time").toInstant(),r.getTimestamp("received_at").toInstant(),(Double)r.getObject("latitude"),(Double)r.getObject("longitude"),(Double)r.getObject("speed_kph"),(Boolean)r.getObject("ignition"),(Integer)r.getObject("voltage_mv"),(Boolean)r.getObject("gps_fix"))),200000);
+    }
     private List<Map<String,Object>> intervals(String kind,List<Sample> samples,List<DeviceEntity> fleet,Instant from,Instant to){
         var rows=new ArrayList<Map<String,Object>>();for(var device:fleet){var points=samples.stream().filter(sample->sample.device().equals(device.getId())).toList();long observed=0,engine=0,online=0;Map<String,Object> session=null;
             for(int i=0;i<points.size();i++){var point=points.get(i);var next=i+1<points.size()?points.get(i+1).time():to;long duration=Math.max(0,Duration.between(point.time(),next).getSeconds());online+=Math.min(900,duration);boolean known=duration<=900&&point.ignition()!=null;if(known){observed+=duration;if(point.ignition())engine+=duration;}

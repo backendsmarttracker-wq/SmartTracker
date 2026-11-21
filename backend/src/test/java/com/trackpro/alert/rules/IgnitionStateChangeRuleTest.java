@@ -36,6 +36,12 @@ class IgnitionStateChangeRuleTest {
     }
 
     @Test
+    void aPositionStampedBeforeTheHeartbeatDoesNotRepeatTheAlert() {
+        lastAlert(AlertType.IGNITION_OFF);
+        assertThat(rule.evaluate(frame(false), frame(true), device, mock(AlertRuleContext.class))).isEmpty();
+    }
+
+    @Test
     void aKnownChangeAlerts() {
         var events = rule.evaluate(frame(false), frame(true), device, mock(AlertRuleContext.class));
         assertThat(events).singleElement().satisfies(event -> assertThat(event.alertType()).isEqualTo(AlertType.IGNITION_OFF));

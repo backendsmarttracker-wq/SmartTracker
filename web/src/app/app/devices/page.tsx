@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { LuArrowUpDown } from "react-icons/lu";
+import { alertLabel } from "@/lib/alertLabel";
 import { useRouter } from "next/navigation";
 import {
   FiActivity,
@@ -268,18 +269,6 @@ function formatNotificationTime(value?: string | null) {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-/** "IGNITION_OFF", "gpsSignalLoss" or "ignition anomaly" → "Ignition off", "GPS signal loss", "Ignition anomaly". */
-function alertLabel(value: unknown) {
-  const words = fieldText(value, "Alert")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((word) => word.toLowerCase());
-  const acronyms: Record<string, string> = { gps: "GPS", sos: "SOS", acc: "ACC", gsm: "GSM", obd: "OBD", adas: "ADAS", dms: "DMS", sim: "SIM", poi: "POI" };
-  const text = words.map((word) => acronyms[word] ?? word).join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function compactAlertType(value: unknown) {
@@ -749,10 +738,10 @@ function VehicleDetailsModal({
               {onControl && (
                 <div className="st-vdetails-box st-vdetails-control">
                   <div className="st-vdetails-boxhead"><FiLock aria-hidden="true" />Remote control</div>
-                  <p>Engine commands are only sent while the vehicle is online and stationary. Always confirm it is safely parked.</p>
+                  <p>Sent only while online and stationary. Confirm the vehicle is parked.</p>
                   <div className="st-vdetails-actions">
                     <button type="button" className="st-button st-danger" disabled={!online} onClick={() => onControl(device, "immobilise")}>Immobilise</button>
-                    <button type="button" className="st-button" disabled={!online} onClick={() => onControl(device, "mobilise")}>Restore engine</button>
+                    <button type="button" className="st-button" disabled={!online} onClick={() => onControl(device, "mobilise")} title="Restore engine">Restore</button>
                     <button type="button" className="st-button" onClick={() => setCommandsOpen(true)}>Commands</button>
                   </div>
                 </div>
@@ -1487,6 +1476,7 @@ function FleetPage() {
   }
 
   const load = useCallback(async (showSpinner = false) => {
+    lastFullLoad.current = Date.now();
     request.current?.abort();
     const controller = new AbortController();request.current = controller;
     if (showSpinner) setLoading(true);
@@ -1560,27 +1550,55 @@ function FleetPage() {
     return () => { window.clearTimeout(initial); request.current?.abort(); };
   }, [load]);
 
+  // Full refreshes back up the live stream: every 5 s while it is down, every 30 s while it is live, never while
+  // the tab is hidden. (Reloading every batch every 5 s on top of the stream was the main live-map load.)
+  const socketLive = useRef(false);
+  const lastFullLoad = useRef(0);
   useEffect(() => {
     const interval = setInterval(() => {
-      load(false);
+      if (document.hidden) return;
+      if (socketLive.current && Date.now() - lastFullLoad.current < 30000) return;
+      lastFullLoad.current = Date.now();
+      void load(false);
     }, 5000);
-    return () => clearInterval(interval);
+    const onVisible = () => { if (!document.hidden && Date.now() - lastFullLoad.current > 10000) { lastFullLoad.current = Date.now(); void load(false); } };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); };
   }, [load]);
+
+  // The socket stays open for the page's lifetime; membership is read from a ref, so refreshing the list never
+  // reconnects it. Messages are applied in one state update per 250 ms instead of one render per message.
+  const liveIds = useRef<Set<string>>(new Set());
+  useEffect(() => { liveIds.current = new Set(devices.map((d) => String(d.id))); }, [devices]);
+  const hasDevices = devices.length > 0;
 
   useEffect(() => {
     if (
-      devices.length === 0 ||
+      !hasDevices ||
       process.env.NEXT_PUBLIC_LIVE_WEBSOCKET_ENABLED === "false"
     )
       return;
     let closed = false;
     let reconnectId: number | null = null;
     let socket: WebSocket | null = null;
-    const deviceIds = new Set(devices.map((d) => String(d.id)));
+    let flushId: number | null = null;
+    const pending = new Map<string, DeviceRow>();
+    const flush = () => {
+      flushId = null;
+      if (!pending.size) return;
+      const batch = new Map(pending);
+      pending.clear();
+      setTelemetry((prev) => {
+        const next = { ...prev };
+        batch.forEach((payload, deviceId) => { next[deviceId] = mergeTelemetry(prev[deviceId], payload) ?? payload; });
+        return next;
+      });
+    };
 
     function connect() {
       if (closed) return;
       let stompBuffer = "";
+      let subscribed = false;
       try {
         socket = new WebSocket(telemetrySocketUrl());
       } catch {
@@ -1597,22 +1615,23 @@ function FleetPage() {
       };
       socket.onmessage = (event) => {
         stompBuffer += String(event.data);
-        if (stompBuffer.includes("CONNECTED")) {
+        if (!subscribed && stompBuffer.includes("CONNECTED")) {
+          subscribed = true;
+          socketLive.current = true;
           socket?.send(
             "SUBSCRIBE\nid:sub-live-telemetry\ndestination:/topic/telemetry\n\n\0",
           );
         }
         parseStompBodies(stompBuffer).forEach((payload) => {
           const deviceId = String(payload.deviceId ?? "");
-          if (!deviceIds.has(deviceId)) return;
-          setTelemetry((prev) => ({
-            ...prev,
-            [deviceId]: mergeTelemetry(prev[deviceId], payload) ?? payload,
-          }));
+          if (!liveIds.current.has(deviceId)) return;
+          pending.set(deviceId, mergeTelemetry(pending.get(deviceId), payload) ?? payload);
         });
+        if (pending.size && flushId === null) flushId = window.setTimeout(flush, 250);
         if (stompBuffer.includes("\0")) stompBuffer = "";
       };
       socket.onclose = () => {
+        socketLive.current = false;
         if (!closed) reconnectId = window.setTimeout(connect, 5000);
       };
       socket.onerror = () => {
@@ -1623,10 +1642,12 @@ function FleetPage() {
     connect();
     return () => {
       closed = true;
+      socketLive.current = false;
       if (reconnectId !== null) window.clearTimeout(reconnectId);
+      if (flushId !== null) window.clearTimeout(flushId);
       socket?.close();
     };
-  }, [devices]);
+  }, [hasDevices]);
 
   useEffect(() => {
     if (["Objects", "History", "Trips"].includes(activePanelTab)) return;

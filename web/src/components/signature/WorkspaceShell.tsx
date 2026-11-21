@@ -32,7 +32,7 @@ import {
   pageById,
   type HubDefinition,
 } from "./navigation";
-import { rowsFrom, read, textOf, vehicleName, type DataRow } from "./data";
+import { rowsFrom, textOf, vehicleName, type DataRow } from "./data";
 import Icon from "./Icon";
 import PageHeader from "./PageHeader";
 import "./signature.css";
@@ -72,8 +72,10 @@ export default function WorkspaceShell({
     [assistantOpen, setAssistantOpen] = useState(false),
     [query, setQuery] = useState(""),
     [searchRows, setSearchRows] = useState<DataRow[]>([]),
-    [searchError, setSearchError] = useState("");
+    [searchError, setSearchError] = useState(""),
+    [searching, setSearching] = useState(false);
   const paletteRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const impersonating = useAdminAuthStore((state) => state.impersonating),
     stopImpersonation = useAdminAuthStore((state) => state.stopImpersonation);
   useEffect(() => {
@@ -213,10 +215,12 @@ export default function WorkspaceShell({
       !canReadModule(account, "control")
     )
       return;
+    const term = query.trim();
     const controller = new AbortController(),
       timer = setTimeout(() => {
         setSearchError("");
-        fetch(`/api/devices?search=${encodeURIComponent(query)}&size=100`, {
+        setSearching(true);
+        fetch(`/api/devices?search=${encodeURIComponent(term)}&size=8`, {
           signal: controller.signal,
           cache: "no-store",
         })
@@ -225,27 +229,22 @@ export default function WorkspaceShell({
               throw Error("Vehicle search is temporarily unavailable.");
             return response.json();
           })
-          .then((data) =>
-            setSearchRows(
-              rowsFrom(data)
-                .filter((row) =>
-                  [vehicleName(row), read(row, "imei", "id")]
-                    .join(" ")
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-                )
-                .slice(0, 6),
-            ),
-          )
+          // The server already matches name, plate and IMEI across the whole fleet.
+          .then((data) => setSearchRows(rowsFrom(data).slice(0, 6)))
           .catch((cause) => {
             if (cause.name !== "AbortError") setSearchError(cause.message);
-          });
+          })
+          .finally(() => { if (!controller.signal.aborted) setSearching(false); });
       }, 200);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
   }, [query, palette, admin, account]);
+  const pageTerm = query.trim().toLowerCase();
+  const matchingPages = !palette || !account ? [] : [...pages, ...additionalPages]
+    .filter((item) => (!item.admin || root) && canOpenPage(account, item) && item.title.toLowerCase().includes(pageTerm))
+    .slice(0, query.trim().length >= 2 ? 6 : 10);
   function rememberFrame(nextTheme = theme, nextCollapsed = collapsed, nextSidebar = sidebarColour) {
     try {
       localStorage.setItem(
@@ -791,6 +790,11 @@ export default function WorkspaceShell({
                     setQuery(event.target.value);
                     setSearchRows([]);
                   }}
+                  onKeyDown={(event) => {
+                    const first = resultsRef.current?.querySelector<HTMLElement>("a");
+                    if (event.key === "ArrowDown" && first) { event.preventDefault(); first.focus(); }
+                    if (event.key === "Enter" && first) { event.preventDefault(); first.click(); }
+                  }}
                 />
                 <button
                   className="st-icon-button"
@@ -800,16 +804,37 @@ export default function WorkspaceShell({
                   <FiX />
                 </button>
               </label>
-              <div className="st-command-results">
-                {[...pages, ...additionalPages]
-                  .filter(
-                    (item) =>
-                      (!item.admin || root) &&
-                      canOpenPage(account, item) &&
-                      item.title.toLowerCase().includes(query.toLowerCase()),
-                  )
-                  .slice(0, 10)
-                  .map((item) => (
+              <div
+                className="st-command-results"
+                ref={resultsRef}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  const links = [...event.currentTarget.querySelectorAll<HTMLElement>("a")];
+                  const index = links.indexOf(document.activeElement as HTMLElement);
+                  event.preventDefault();
+                  if (event.key === "ArrowUp" && index <= 0) { paletteRef.current?.querySelector<HTMLInputElement>("input")?.focus(); return; }
+                  links[Math.min(links.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))]?.focus();
+                }}
+              >
+                {query.trim().length >= 2 && !admin && canReadModule(account, "control") && (
+                  <>
+                    <h3 className="st-command-heading">Vehicles</h3>
+                    {searchRows.map((row) => (
+                      <Link
+                        key={String(row.id)}
+                        href={`/app/devices?vehicle=${encodeURIComponent(String(row.id))}`}
+                        onClick={closeLayers}
+                      >
+                        <Icon name="truck" />
+                        <span>{vehicleName(row)}</span>
+                        <small>{textOf(row.imei, "")}</small>
+                      </Link>
+                    ))}
+                    {!searchRows.length && !searchError && <p role="status" className="st-muted st-command-empty">{searching ? "Searching…" : "No vehicles match."}</p>}
+                  </>
+                )}
+                {matchingPages.length > 0 && <h3 className="st-command-heading">Pages</h3>}
+                {matchingPages.map((item) => (
                     <Link href={item.href} key={item.id} onClick={closeLayers}>
                       <Icon name={item.icon} />
                       <span>{item.title}</span>
@@ -818,17 +843,6 @@ export default function WorkspaceShell({
                       </small>
                     </Link>
                   ))}
-                {searchRows.map((row) => (
-                  <Link
-                    key={String(row.id)}
-                    href={`/app/devices?vehicle=${encodeURIComponent(String(row.id))}`}
-                    onClick={closeLayers}
-                  >
-                    <Icon name="truck" />
-                    <span>{vehicleName(row)}</span>
-                    <small>{textOf(row.imei, "")}</small>
-                  </Link>
-                ))}
                 {searchError && (
                   <p role="status" className="st-muted">
                     {searchError}

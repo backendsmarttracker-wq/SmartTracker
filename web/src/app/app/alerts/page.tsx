@@ -1,4 +1,5 @@
 "use client";
+import { directoryResponse } from "@/lib/fetchDirectory";
 
 import { useEffect, useMemo, useState } from "react";
 import AlertEvents from "@/components/signature/AlertEvents";
@@ -373,7 +374,7 @@ function AlertSettingsPage() {
     try {
       const [alertRes, deviceRes, settingsRes] = await Promise.all([
         fetch("/api/telemetry?type=alerts&unacknowledgedOnly=false"),
-        fetch("/api/devices?size=2000"),
+        directoryResponse(),
         fetch("/api/telemetry/alert-settings"),
       ]);
 

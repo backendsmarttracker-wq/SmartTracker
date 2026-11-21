@@ -1,4 +1,5 @@
 "use client";
+import { directoryResponse } from "@/lib/fetchDirectory";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -26,7 +27,7 @@ export default function RoutesPage() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const [routesRes, devicesRes] = await Promise.all([fetch("/api/routes", { cache: "no-store" }), fetch("/api/devices?size=2000", { cache: "no-store" })]);
+    const [routesRes, devicesRes] = await Promise.all([fetch("/api/routes", { cache: "no-store" }), directoryResponse()]);
     if (routesRes.ok) setRoutes(await routesRes.json());
     if (devicesRes.ok) setDevices(listFrom<Device>(await devicesRes.json()));
   }, []);

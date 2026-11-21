@@ -16,7 +16,8 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
     void Promise.all([fetch("/api/geofences", { signal: controller.signal }), fetch("/api/places", { signal: controller.signal })]).then(async ([geofences, pois]) => {
       if (geofences.ok) setZones(await geofences.json());
       if (pois.ok) setPlaces(await pois.json());
-      if (!geofences.ok || !pois.ok) setError("Some map layers could not be loaded.");
+      const failed = [!geofences.ok && geofences.status !== 400 && "geofences", !pois.ok && pois.status !== 400 && "places"].filter(Boolean);
+      if (failed.length) setError(`Could not load ${failed.join(" and ")}.`);
     }).catch(() => { if (!controller.signal.aborted) setError("Map layers could not be loaded."); });
     return () => controller.abort();
   }, []);
@@ -30,15 +31,42 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
     ...places.filter((place) => place.active).map((place) => ({ id: place.id, kind: "place", name: place.name, distance: distanceM(origin, [place.longitude, place.latitude]) })),
   ].filter((result) => result.distance <= radius * 1000).sort((a, b) => a.distance - b.distance), [nearby, origin, radius, vehicles, fixes, places]);
   const pick = (point: Coordinate) => { if (ruler) setPoints((old) => old.length < 200 ? [...old, point] : old); else if (nearby) setOrigin(point); };
-  const controls = <details className={styles.controls} open={undefined}><summary className="st-button">Map tools</summary><div className={styles.body}>
-    {error && <p role="alert">{error}</p>}
-    <label><input type="checkbox" checked={showZones} onChange={(event) => setShowZones(event.target.checked)} />Geofences</label>
-    <label><input type="checkbox" checked={showPlaces} onChange={(event) => setShowPlaces(event.target.checked)} />Places</label>
-    {(showZones || showPlaces) && <label>Focus place<select value={focus ?? ""} onChange={(event) => setFocus(event.target.value || null)}><option value="">Choose a place</option>{overlays.map((overlay) => <option key={overlay.id} value={overlay.id}>{overlay.name}</option>)}</select></label>}
-    <button className="st-button" aria-pressed={ruler} onClick={() => { setRuler(!ruler); setNearby(false); }}>Ruler {ruler ? "on" : "off"}</button>
-    {ruler && <><p>Click map points to measure: {(metres / 1000).toFixed(2)} km</p><div className={styles.row}><button className="st-button st-small" disabled={!points.length} onClick={() => setPoints((old) => old.slice(0, -1))}>Undo</button><button className="st-button st-small" disabled={!points.length} onClick={() => setPoints([])}>Clear</button></div></>}
-    <button className="st-button" aria-pressed={nearby} onClick={() => { setNearby(!nearby); setRuler(false); const fix = selected ? fixes[selected] : null; if (fix?.latitude != null && fix.longitude != null) setOrigin([fix.longitude, fix.latitude]); }}>Nearby</button>
-    {nearby && <><p>Click the map or use the selected vehicle as the centre.</p><label>Radius (km)<input type="number" min={0.1} max={500} step={0.1} value={radius} onChange={(event) => setRadius(Math.max(0.1, Math.min(500, Number(event.target.value))))} /></label><button className="st-button st-small" disabled={!selected || fixes[selected]?.latitude == null} onClick={() => { const fix = fixes[selected!]; if (fix.latitude != null && fix.longitude != null) setOrigin([fix.longitude, fix.latitude]); }}>Use selected vehicle</button>{origin && <><p>{results.length} nearby · {origin[1].toFixed(4)}, {origin[0].toFixed(4)}</p>{results.length ? results.map((result) => <button key={result.kind + result.id} className={styles.result} onClick={() => { if (result.kind === "vehicle") onSelect(result.id); else { setShowPlaces(true); setFocus(result.id); } }}><span>{result.name}<small>{result.kind}</small></span><b>{(result.distance / 1000).toFixed(2)} km</b></button>) : <p>No vehicles or places in this radius.</p>}</>}</>}
+  const zoneCount = zones.filter((zone) => zone.active).length, placeCount = places.filter((place) => place.active).length;
+  const centreOnSelected = () => { const fix = selected ? fixes[selected] : null; if (fix?.latitude != null && fix.longitude != null) setOrigin([fix.longitude, fix.latitude]); };
+  const toggle = (label: string, count: number, on: boolean, set: (value: boolean) => void) => (
+    <label className={styles.switchRow}>
+      <span>{label}<small>{count ? `${count} active` : "None yet"}</small></span>
+      <input type="checkbox" role="switch" checked={on} disabled={!count && !on} onChange={(event) => { set(event.target.checked); if (!event.target.checked) setFocus(null); }} />
+    </label>
+  );
+  const controls = <details className={styles.controls}><summary className="st-button">Map tools</summary><div className={styles.body}>
+    {error && <p className={styles.notice} role="status">{error}</p>}
+    <section className={styles.section} aria-label="Layers">
+      <h3>Layers</h3>
+      {toggle("Geofences", zoneCount, showZones, setShowZones)}
+      {toggle("Places", placeCount, showPlaces, setShowPlaces)}
+      {(showZones || showPlaces) && overlays.length > 0 && <label className={styles.field}><span>Jump to</span><select value={focus ?? ""} onChange={(event) => setFocus(event.target.value || null)}><option value="">Choose a zone or place</option>{overlays.map((overlay) => <option key={overlay.id} value={overlay.id}>{overlay.name}</option>)}</select></label>}
+    </section>
+    <section className={styles.section} aria-label="Measure and find">
+      <h3>Measure &amp; find</h3>
+      <div className={styles.segmented}>
+        <button type="button" aria-pressed={ruler} onClick={() => { setRuler(!ruler); setNearby(false); }}>Ruler</button>
+        <button type="button" aria-pressed={nearby} onClick={() => { setNearby(!nearby); setRuler(false); centreOnSelected(); }}>Nearby</button>
+      </div>
+      {ruler && <div className={styles.readout}>
+        <strong>{metres >= 1000 ? `${(metres / 1000).toFixed(2)} km` : `${Math.round(metres)} m`}</strong>
+        <small>{points.length ? `${points.length} point${points.length === 1 ? "" : "s"} · click the map to add` : "Click the map to start measuring"}</small>
+        <div className={styles.row}><button type="button" className="st-button st-small" disabled={!points.length} onClick={() => setPoints((old) => old.slice(0, -1))}>Undo</button><button type="button" className="st-button st-small" disabled={!points.length} onClick={() => setPoints([])}>Clear</button></div>
+      </div>}
+      {nearby && <div className={styles.readout}>
+        <div className={styles.row}>
+          <label className={styles.radius}><span>Radius</span><input type="number" min={0.1} max={500} step={0.5} value={radius} onChange={(event) => setRadius(Math.max(0.1, Math.min(500, Number(event.target.value) || 0.1)))} /><em>km</em></label>
+          <button type="button" className="st-button st-small" disabled={!selected || fixes[selected]?.latitude == null} onClick={centreOnSelected}>Selected vehicle</button>
+        </div>
+        <small>{origin ? `${results.length} within ${radius} km` : "Click the map or use the selected vehicle as the centre"}</small>
+        {origin && results.length > 0 && <div className={styles.results}>{results.slice(0, 50).map((result) => <button type="button" key={result.kind + result.id} className={styles.result} onClick={() => { if (result.kind === "vehicle") onSelect(result.id); else { setShowPlaces(true); setFocus(result.id); } }}><span>{result.name}<small>{result.kind === "vehicle" ? "Vehicle" : "Place"}</small></span><b>{result.distance >= 1000 ? `${(result.distance / 1000).toFixed(1)} km` : `${Math.round(result.distance)} m`}</b></button>)}</div>}
+      </div>}
+    </section>
   </div></details>;
   return { controls, nearbyActive: nearby, mapProps: { overlays, overlayFocus: focus, measurePoints: ruler ? points : [], onMapClick: ruler || nearby ? pick : undefined } };
 }

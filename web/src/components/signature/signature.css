@@ -3366,3 +3366,16 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-tenant-menu[popover] .st-tenant-options { flex: 0 1 auto; min-height: 0; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; margin: 0; }
 .st-tenant-menu[popover] > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding-top: 10px; }
 .st-tenant-menu[popover] > footer > .st-primary { margin-left: auto; }
+
+/* Mileage card: period tabs, vehicle search and export share one header row; they wrap only on narrow screens. */
+.st-card-head.st-mileage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.st-mileage-head > .st-search { flex: 1 1 200px; max-width: 340px; min-width: 0; margin: 0; }
+.st-mileage-head > .st-toolbar-right { margin-left: auto; }
+
+/* Command search: grouped results with quiet headings. */
+.st-command-heading { margin: 6px 10px 2px; color: var(--st-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.st-command-empty { margin: 4px 10px 6px; font-size: 13px; }
+.st-command-results > a:focus-visible { outline: 2px solid var(--st-focus); outline-offset: -2px; }
+
+/* Recent activity: each card keeps its own height, so an empty insights card no longer stretches to the feed's. */
+.st-activity-grid { align-items: start; }

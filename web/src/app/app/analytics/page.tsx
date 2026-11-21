@@ -1,4 +1,5 @@
 "use client";
+import { directoryResponse } from "@/lib/fetchDirectory";
 
 import Link from "next/link";
 import Image from "next/image";
@@ -269,7 +270,7 @@ export default function AnalyticsPage() {
     setError(null);
     try {
       const [deviceRes, alertRes, geofenceRes, historyRes, insightRes, liveRes] = await Promise.all([
-        fetch("/api/devices?size=2000", { cache: "no-store" }),
+        directoryResponse(),
         fetch("/api/telemetry?type=alerts&unacknowledgedOnly=false", { cache: "no-store" }),
         fetch("/api/geofences", { cache: "no-store" }),
         fetch("/api/live-tracking?tab=history&limit=80", { cache: "no-store" }),

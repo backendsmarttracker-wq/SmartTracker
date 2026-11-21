@@ -617,13 +617,6 @@ export const additionalPages: PageDefinition[] = [
   { id: "tenant-licence-catalogue", title: "Plans", group: "Licences", href: "/app/settings/licences/catalogue", icon: "key" },
   { id: "managed-accounts", title: "Accounts", href: "/app/settings/accounts", icon: "building" },
   {
-    id: "directory",
-    title: "Vehicle directory",
-    href: "/app/devices/directory",
-    hub: "control",
-    icon: "truck",
-  },
-  {
     id: "vehicle-states",
     title: "Vehicle states",
     href: "/app/devices/states",

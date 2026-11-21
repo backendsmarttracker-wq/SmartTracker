@@ -341,10 +341,35 @@ export default function DataTable({
     if (lower.firstElementChild) observer.observe(lower.firstElementChild);
     return () => observer.disconnect();
   }, [visibleColumns, loading, rows]);
-  function download(selected = false) {
-    const values = selected
+  /** Server-paged tables export every matching row (up to 5,000), not just the page on screen. */
+  async function allRows(): Promise<DataRow[]> {
+    const out: DataRow[] = [];
+    for (let pageIndex = 0; pageIndex < 50; pageIndex++) {
+      const url = new URL(endpoint, window.location.origin);
+      url.searchParams.set("page", String(pageIndex));
+      url.searchParams.set("size", "100");
+      url.searchParams.set("search", search);
+      if (sort) url.searchParams.set("sort", sort + "," + (descending ? "desc" : "asc"));
+      if (scoped) scope?.forEach((value) => url.searchParams.append("organisationId", value));
+      const response = await fetch(url.pathname + url.search, { cache: "no-store" });
+      if (await redirectIfUnauthorized(response)) throw Error("Your session expired.");
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw Error(data?.message ?? "Records could not be exported.");
+      const batch = rowsFrom(data).filter((row) => !rowFilter || rowFilter(row));
+      out.push(...batch);
+      const totalPages = typeof data?.totalPages === "number" ? data.totalPages : 1;
+      if (pageIndex + 1 >= totalPages || !rowsFrom(data).length) break;
+    }
+    return out;
+  }
+  async function download(selected = false) {
+    let values = selected
       ? filtered.filter((row, index) => picked.includes(rowKey(row, index)))
       : filtered;
+    if (!selected && serverPaged) {
+      try { values = await allRows(); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : "Records could not be exported."); return; }
+    }
     csvDownload(
       id + ".csv",
       (exportColumns ?? visibleColumns).map((column) => column.label),
@@ -455,7 +480,7 @@ export default function DataTable({
             <button
               className="st-button"
               disabled={loading || !filtered.length}
-              onClick={() => onExport ? onExport() : download()}
+              onClick={() => onExport ? onExport() : void download()}
             >
               <FiDownload />
               Export CSV
@@ -473,7 +498,7 @@ export default function DataTable({
           <div className="st-table-tools st-bulk" role="region" aria-label="Selected rows">
             <strong>{picked.length} selected</strong>
             {bulkActions?.(filtered.filter((row, index) => picked.includes(rowKey(row, index))), () => setPicked([]))}
-            <button className="st-button st-small" onClick={() => download(true)}>
+            <button className="st-button st-small" onClick={() => void download(true)}>
               <FiDownload />
               Export selected
             </button>

@@ -151,7 +151,7 @@ export default function ReportWorkspace({ id, initialKind }: { id: string; initi
         }
       }
       void load();
-    }, 0);
+    }, 300); // typing in the table search waits for a pause instead of recomputing the report per keystroke
     return () => {
       clearTimeout(timer);
       controller.abort();

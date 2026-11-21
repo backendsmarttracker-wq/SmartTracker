@@ -51,7 +51,13 @@ public class FuelOverviewService {
         if (!start.isBefore(end)) throw new com.trackpro.exception.BadRequestException("The period must start before it ends");
         if (Duration.between(start, end).toDays() > 366) throw new com.trackpro.exception.BadRequestException("Choose a period of at most one year");
 
-        List<DeviceDto> sensors = directory.page(PageRequest.of(0, MAX_SENSORS), "", selected, "sensors").getContent();
+        // The directory serves at most 200 rows per page; read every page up to the overview's sensor budget.
+        List<DeviceDto> sensors = new java.util.ArrayList<>();
+        for (int page = 0; sensors.size() < MAX_SENSORS; page++) {
+            var batch = directory.page(PageRequest.of(page, 200), "", selected, "sensors");
+            sensors.addAll(batch.getContent());
+            if (!batch.hasNext()) break;
+        }
         List<UUID> ids = sensors.stream().map(DeviceDto::id).toList();
         var allowed = ids.isEmpty() ? java.util.Set.<UUID>of() : licences.permitted(ids, "fuel");
         Map<UUID, DeviceDto> byId = new HashMap<>();

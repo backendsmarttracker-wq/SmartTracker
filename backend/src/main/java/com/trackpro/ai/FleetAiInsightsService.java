@@ -64,7 +64,7 @@ public class FleetAiInsightsService {
         int limit = Math.max(1, Math.min(requestedLimit, 100));
         var rights=moduleAccess(scope.userId());
         var selection=visibility.scope(scope.organisationIds());
-        var all=visibility.visible(repository.canonical(selection.global(),selection.accounts().isEmpty()?java.util.Set.of(new UUID(0,0)):selection.accounts(),selection.personal(),selection.actor(),PageRequest.of(0,1001)),scope.organisationIds());
+        var all=visibility.visible(repository.canonical(selection.global(),selection.accounts().isEmpty()?java.util.Set.of(new UUID(0,0)):selection.accounts(),selection.personal(),selection.actor(),PageRequest.of(0,1000)),scope.organisationIds());
         expireOld(all);
         String visibleKey=com.trackpro.security.TokenHasher.sha256Hex(all.stream().map(item->item.getId()+":"+item.getStatus()+":"+item.getUpdatedAt()).sorted().toList().toString());
         String cacheKey = List.of(scope.identity(),visibleKey, String.valueOf(scope.orgId()),new java.util.TreeMap<>(rights), normal(severity), normal(category),

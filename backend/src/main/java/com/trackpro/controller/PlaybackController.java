@@ -2,7 +2,6 @@ package com.trackpro.controller;
 
 import com.trackpro.exception.NotFoundException;
 import com.trackpro.exception.BadRequestException;
-import com.trackpro.model.TelemetryEvent;
 import com.trackpro.repository.DeviceRepository;
 import com.trackpro.repository.TelemetryEventRepository;
 import com.trackpro.repository.UserRepository;
@@ -44,37 +43,69 @@ public class PlaybackController {
         var device=directory.require(deviceId,com.trackpro.security.PlatformCapability.DEVICE_READ);
         if(organisationId!=null&&(organisationId.size()>1000||device.getOrganisation()==null||!organisationId.contains(device.getOrganisation().getId())))throw new NotFoundException("Device is outside the selected accounts");
         licences.require(deviceId,"history");
-        var loaded=telemetryRepository.findPlayback(deviceId, from, to, PageRequest.of(0,limit+1));
-        boolean truncated=loaded.size()>limit;
-        List<TelemetryEvent> events=loaded.stream().limit(limit).filter(event->event.getLatitude()!=null&&event.getLongitude()!=null&&Double.isFinite(event.getLatitude())&&Double.isFinite(event.getLongitude())&&Math.abs(event.getLatitude())<=90&&Math.abs(event.getLongitude())<=180).toList();
-        List<PlaybackPointDto> points = events.stream().map(PlaybackController::toPoint).toList();
+        // The whole period is scanned (light projection) so totals and the route cover it; the returned route keeps every
+        // moving sample plus the ends of each stop, then is evenly thinned to the requested size.
+        var loaded=telemetryRepository.findPlaybackSamples(deviceId, from, to, PageRequest.of(0,SCAN_LIMIT+1));
+        boolean truncated=loaded.size()>SCAN_LIMIT;
+        List<com.trackpro.repository.PlaybackSample> samples=loaded.stream().limit(SCAN_LIMIT).filter(PlaybackController::validFix).toList();
         double distanceM = 0;
         double maxSpeed = 0;
-        double speedTotal = 0;
-        int speedCount = 0;
-        for (int i = 0; i < events.size(); i++) {
-            TelemetryEvent current = events.get(i);
-            if (i > 0) distanceM += haversine(events.get(i - 1), current);
-            if (current.getSpeedKph() != null&&Double.isFinite(current.getSpeedKph())&&current.getSpeedKph()>=0) {
-                maxSpeed = Math.max(maxSpeed, current.getSpeedKph());
-                speedTotal += current.getSpeedKph();
-                speedCount++;
+        double movingSpeedTotal = 0;
+        int movingCount = 0;
+        var route=new java.util.ArrayList<com.trackpro.repository.PlaybackSample>();
+        for (int i = 0; i < samples.size(); i++) {
+            var current = samples.get(i);
+            var previous = i > 0 ? samples.get(i - 1) : null;
+            double speed = speed(current);
+            if (previous != null) {
+                double segment = haversine(previous.latitude(), previous.longitude(), current.latitude(), current.longitude());
+                // Parked GPS drift is not distance: count a segment when either end is moving or the vehicle relocated.
+                if (Math.max(speed, speed(previous)) > MOVING_KPH || segment >= RELOCATION_M) distanceM += segment;
             }
+            maxSpeed = Math.max(maxSpeed, speed);
+            if (speed > MOVING_KPH) { movingSpeedTotal += speed; movingCount++; }
+            var next = i + 1 < samples.size() ? samples.get(i + 1) : null;
+            boolean moving = speed > MOVING_KPH;
+            boolean stopEdge = previous == null || next == null || moving != (speed(previous) > MOVING_KPH) || (next != null && moving != (speed(next) > MOVING_KPH));
+            boolean ignitionChange = previous != null && !java.util.Objects.equals(previous.ignition(), current.ignition());
+            if (moving || stopEdge || ignitionChange) route.add(current);
         }
-        long durationSeconds = events.size() < 2 ? 0 : Math.max(0, Duration.between(events.get(0).getEventTime(), events.get(events.size() - 1).getEventTime()).toSeconds());
-        return new PlaybackDto(device.getId(), device.getName(), device.getImei(), from, to, points, distanceM, durationSeconds, speedCount == 0 ? 0 : speedTotal / speedCount, maxSpeed,truncated);
+        List<PlaybackPointDto> points = thin(route, limit).stream().map(PlaybackController::toPoint).toList();
+        long durationSeconds = samples.size() < 2 ? 0 : Math.max(0, Duration.between(samples.get(0).eventTime(), samples.get(samples.size() - 1).eventTime()).toSeconds());
+        return new PlaybackDto(device.getId(), device.getName(), device.getImei(), from, to, points, distanceM, durationSeconds, movingCount == 0 ? 0 : movingSpeedTotal / movingCount, maxSpeed,truncated);
     }
 
-    private static PlaybackPointDto toPoint(TelemetryEvent event) {
-        return new PlaybackPointDto(event.getId(), event.getEventTime(), event.getReceivedAt(), event.getLatitude(), event.getLongitude(), event.getSpeedKph(), event.getHeadingDeg(), event.getIgnition(), event.getVoltageMv());
+    private static final int SCAN_LIMIT = 200_000;
+    private static final double MOVING_KPH = 3;
+    private static final double RELOCATION_M = 150;
+
+    private static boolean validFix(com.trackpro.repository.PlaybackSample s) {
+        return s.latitude()!=null&&s.longitude()!=null&&Double.isFinite(s.latitude())&&Double.isFinite(s.longitude())&&Math.abs(s.latitude())<=90&&Math.abs(s.longitude())<=180;
     }
 
-    private static double haversine(TelemetryEvent a, TelemetryEvent b) {
+    private static double speed(com.trackpro.repository.PlaybackSample s) {
+        return s.speedKph()!=null&&Double.isFinite(s.speedKph())&&s.speedKph()>=0?s.speedKph():0;
+    }
+
+    /** Evenly spaced subset that always keeps the first and last sample. */
+    static <T> List<T> thin(List<T> rows, int limit) {
+        if (rows.size() <= limit) return rows;
+        var out = new java.util.ArrayList<T>(limit);
+        double step = (rows.size() - 1) / (double) (limit - 1);
+        for (int i = 0; i < limit; i++) out.add(rows.get((int) Math.round(i * step)));
+        return out;
+    }
+
+    private static PlaybackPointDto toPoint(com.trackpro.repository.PlaybackSample s) {
+        return new PlaybackPointDto(s.id(), s.eventTime(), s.receivedAt(), s.latitude(), s.longitude(), s.speedKph(), s.headingDeg(), s.ignition(), s.voltageMv());
+    }
+
+    private static double haversine(double lat1d, double lng1d, double lat2d, double lng2d) {
         double earth = 6371000d;
-        double lat1 = Math.toRadians(a.getLatitude());
-        double lat2 = Math.toRadians(b.getLatitude());
+        double lat1 = Math.toRadians(lat1d);
+        double lat2 = Math.toRadians(lat2d);
         double dLat = lat2 - lat1;
-        double dLng = Math.toRadians(b.getLongitude() - a.getLongitude());
+        double dLng = Math.toRadians(lng2d - lng1d);
         double h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
         return 2 * earth * Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))));
     }

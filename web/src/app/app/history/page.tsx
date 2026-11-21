@@ -307,7 +307,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           }}
         />
 
-        {playback?.truncated && <p className="st-error" role="status">Showing the first {playback.points.length.toLocaleString()} positions. Narrow the period for a complete replay and totals.</p>}
+        {playback?.truncated && <p className="st-error" role="status">This period has more than 200,000 positions; the replay and totals stop there. Choose a shorter period.</p>}
         {error && (
           <div className="m-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
             {error}
@@ -388,8 +388,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           </div>
         )}
         {!!points.length && (
-          <section aria-label="Replay controls" className="st-replay-controls absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[820px] overflow-hidden rounded-md border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[0_20px_55px_rgba(15,23,42,0.25)] backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-[var(--st-line)] px-4 py-2 text-[10px] font-bold uppercase text-[var(--st-muted)]">
+          <section aria-label="Replay controls" className="st-replay-controls absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[600px] overflow-hidden rounded-md border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[0_20px_55px_rgba(15,23,42,0.25)] backdrop-blur-md">
+            <div className="flex items-center justify-between border-b border-[var(--st-line)] px-3 py-1.5 text-[10px] font-bold uppercase text-[var(--st-muted)]">
               <span className="flex items-center gap-2">
                 <span
                   className={`h-2 w-2 rounded-full ${playing ? "animate-pulse bg-[#22a878]" : "bg-[#94a3b8]"}`}
@@ -402,12 +402,12 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
               </span>
               <span>{progress}% complete</span>
             </div>
-            <div className="flex items-center gap-4 px-4 py-3">
+            <div className="flex items-center gap-3 px-3 py-2">
               <button
                 type="button"
                 aria-label={playing ? "Pause playback" : "Play history"}
                 onClick={() => setPlaying((value) => !value)}
-                className="st-replay-control is-primary is-large"
+                className="st-replay-control is-primary"
               >
                 {playing ? <FiPause /> : <FiPlay className="ml-1" />}
               </button>
@@ -458,7 +458,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                 <FiRotateCcw />
               </button>
             </div>
-            <div className="grid gap-3 border-t border-[var(--st-line)] px-4 py-3 md:grid-cols-[1fr_auto]">
+            <div className="grid gap-2 border-t border-[var(--st-line)] px-3 py-2 md:grid-cols-[1fr_auto]">
               <div className="flex min-w-0 items-start gap-2 text-xs font-semibold text-[var(--st-ink)]">
                 <FiMapPin className="mt-0.5 shrink-0 text-[var(--st-red,#c22a31)]" />
                 <span>{current ? formatCoordinate(current, 6) : "--"}</span>
@@ -505,11 +505,11 @@ function Metric({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="min-w-0 px-3 py-2">
+    <div className="min-w-0 px-2.5 py-1.5">
       <span className="text-[10px] font-medium text-[var(--st-muted)]">
         {label}
       </span>
-      <strong className="mt-1 flex items-center gap-1 truncate text-sm font-semibold text-[var(--st-ink)]">
+      <strong className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-semibold text-[var(--st-ink)]">
         {icon}
         {value}
       </strong>

@@ -41,3 +41,13 @@ async function fetchCursorDirectory<T>(url: URL, signal?: AbortSignal): Promise<
   }
   throw Error("This directory is too large to load at once. Narrow the tenant selection.");
 }
+
+/** The whole device directory as a JSON Response (array body), for callers written against a single fetch. */
+export async function directoryResponse(endpoint = "/api/devices", signal?: AbortSignal): Promise<Response> {
+  try {
+    const rows = await fetchDirectory<unknown>(endpoint, signal);
+    return new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } });
+  } catch (cause) {
+    return new Response(JSON.stringify({ message: cause instanceof Error ? cause.message : "Directory unavailable" }), { status: 502, headers: { "content-type": "application/json" } });
+  }
+}

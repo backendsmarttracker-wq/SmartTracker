@@ -43,7 +43,10 @@ public class FleetReportController {
             @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status){
         var definition=schema(kind);var source=data(kind,from,to,organisationId);var rows=filtered(definition,source,search,sort,status);
         int safeSize=Math.max(1,Math.min(100,size)),safePage=Math.max(0,page),start=(int)Math.min(rows.size(),(long)safePage*safeSize),end=Math.min(rows.size(),start+safeSize);
-        var result=new LinkedHashMap<String,Object>();result.put("content",rows.subList(start,end));result.put("totalElements",rows.size());result.put("totalPages",Math.max(1,(int)Math.ceil(rows.size()/(double)safeSize)));result.put("number",safePage);result.put("size",safeSize);result.put("summary",summary(rows,definition));return result;
+        var result=new LinkedHashMap<String,Object>();result.put("content",rows.subList(start,end));result.put("totalElements",rows.size());result.put("totalPages",Math.max(1,(int)Math.ceil(rows.size()/(double)safeSize)));result.put("number",safePage);result.put("size",safeSize);var summary=summary(rows,definition);
+        // Status choices come from the rows before the status filter, so another status can be picked directly.
+        if(!status.isBlank())summary.put("statuses",summary(filtered(definition,source,search,sort,""),definition).get("statuses"));
+        result.put("summary",summary);return result;
     }
     private List<Map<String,Object>> filtered(FuelReportService.Definition definition,List<Map<String,Object>> source,String search,String sort,String status){
         if(search.length()>256)throw new BadRequestException("Search must contain at most 256 characters");

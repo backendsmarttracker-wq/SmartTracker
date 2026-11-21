@@ -27,7 +27,11 @@ public class AlertFeedController {
         if(filters.from()!=null){where+=" AND a.alert_time>=:from";p.addValue("from",Timestamp.from(filters.from()));}
         if(filters.to()!=null){where+=" AND a.alert_time<=:to";p.addValue("to",Timestamp.from(filters.to()));}
         if(filters.type()!=null&&!filters.type().isBlank()){try{AlertType.valueOf(filters.type());}catch(IllegalArgumentException ex){throw new BadRequestException("Unknown alert type");}where+=" AND a.alert_type=:type";p.addValue("type",filters.type());}
-        if(filters.severity()!=null&&!filters.severity().isBlank()){try{AlertSeverity.valueOf(filters.severity());}catch(IllegalArgumentException ex){throw new BadRequestException("Unknown severity");}where+=" AND a.severity=:severity";p.addValue("severity",filters.severity());}
+        if(filters.severity()!=null&&!filters.severity().isBlank()){
+            // One severity or a comma list ("HIGH,CRITICAL" is the Critical card).
+            var severities=java.util.Arrays.stream(filters.severity().split(",")).map(String::trim).filter(v->!v.isEmpty()).distinct().toList();
+            try{severities.forEach(AlertSeverity::valueOf);}catch(IllegalArgumentException ex){throw new BadRequestException("Unknown severity");}
+            where+=" AND a.severity IN (:severity)";p.addValue("severity",severities);}
         if(filters.deviceId()!=null){where+=" AND a.device_id=:device";p.addValue("device",filters.deviceId());}
         if(filters.acknowledged()!=null){where+=" AND a.acknowledged=:ack";p.addValue("ack",filters.acknowledged());}
         if(filters.search()!=null&&!filters.search().isBlank()){
@@ -53,7 +57,7 @@ public class AlertFeedController {
     @GetMapping("/summary")
     public Summary summary(@ModelAttribute Filters filters) {
         var q=query(filters);q.params().addValue("today",Timestamp.from(LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC)));
-        var counts=jdbc.queryForMap("SELECT count(*) AS total,coalesce(sum(CASE WHEN a.alert_time>=:today THEN 1 ELSE 0 END),0) AS today,coalesce(sum(CASE WHEN a.acknowledged=false THEN 1 ELSE 0 END),0) AS unacknowledged,coalesce(sum(CASE WHEN a.severity='HIGH' THEN 1 ELSE 0 END),0) AS critical"+q.where(),q.params());
+        var counts=jdbc.queryForMap("SELECT count(*) AS total,coalesce(sum(CASE WHEN a.alert_time>=:today THEN 1 ELSE 0 END),0) AS today,coalesce(sum(CASE WHEN a.acknowledged=false THEN 1 ELSE 0 END),0) AS unacknowledged,coalesce(sum(CASE WHEN a.severity IN ('HIGH','CRITICAL') THEN 1 ELSE 0 END),0) AS critical"+q.where(),q.params());
         var types=new LinkedHashMap<String,Long>();jdbc.query("SELECT a.alert_type,count(*) AS count"+q.where()+" GROUP BY a.alert_type ORDER BY count(*) DESC,a.alert_type LIMIT 3",q.params(),(org.springframework.jdbc.core.RowCallbackHandler)rs->types.put(rs.getString("alert_type"),rs.getLong("count")));
         return new Summary(((Number)counts.get("total")).longValue(),((Number)counts.get("today")).longValue(),((Number)counts.get("unacknowledged")).longValue(),((Number)counts.get("critical")).longValue(),types);
     }

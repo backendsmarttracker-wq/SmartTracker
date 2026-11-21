@@ -144,6 +144,18 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
       @Param("to") Instant to,
       Pageable pageable);
 
+  /** Replay columns only (no entity state): a day of 5-second reporting is ~17,000 rows. */
+  @Query(
+      "select new com.trackpro.repository.PlaybackSample(t.id, t.eventTime, t.receivedAt,"
+          + " t.latitude, t.longitude, t.speedKph, t.headingDeg, t.ignition, t.voltageMv) from TelemetryEvent t"
+          + " where t.device.id = :deviceId and t.eventTime between :from and :to and t.latitude is not null"
+          + " and t.longitude is not null order by t.eventTime asc, t.id asc")
+  List<PlaybackSample> findPlaybackSamples(
+      @Param("deviceId") UUID deviceId,
+      @Param("from") Instant from,
+      @Param("to") Instant to,
+      Pageable pageable);
+
   // One indexed seek per tracker avoids evaluating a correlated MAX for every historical row.
   @org.springframework.data.jpa.repository.QueryHints(
       @jakarta.persistence.QueryHint(name = "jakarta.persistence.query.timeout", value = "5000"))
