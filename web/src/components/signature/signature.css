@@ -3138,13 +3138,13 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-workspace {
   --st-teal: color-mix(in srgb, var(--st-green) 50%, var(--st-blue));
 }
-.st-workspace [data-accent] { --st-hue: var(--st-blue); }
-.st-workspace [data-accent="green"] { --st-hue: var(--st-green); }
-.st-workspace [data-accent="amber"] { --st-hue: var(--st-amber); }
-.st-workspace [data-accent="red"] { --st-hue: var(--st-red); }
-.st-workspace [data-accent="teal"] { --st-hue: var(--st-teal); }
-.st-workspace [data-accent="violet"] { --st-hue: var(--st-violet); }
-.st-workspace [data-accent="slate"] { --st-hue: var(--st-secondary); }
+.st-workspace [data-accent] { --st-hue: var(--st-blue); --st-kpi-fill: #1d4ed8; }
+.st-workspace [data-accent="green"] { --st-hue: var(--st-green); --st-kpi-fill: #087745; }
+.st-workspace [data-accent="amber"] { --st-hue: var(--st-amber); --st-kpi-fill: #a25908; }
+.st-workspace [data-accent="red"] { --st-hue: var(--st-red); --st-kpi-fill: #b91c25; }
+.st-workspace [data-accent="teal"] { --st-hue: var(--st-teal); --st-kpi-fill: #0e6574; }
+.st-workspace [data-accent="violet"] { --st-hue: var(--st-violet); --st-kpi-fill: #6d28d9; }
+.st-workspace [data-accent="slate"] { --st-hue: var(--st-secondary); --st-kpi-fill: #475569; }
 
 /* Icon chip shared by tiles */
 .st-accent-chip {
@@ -3234,13 +3234,26 @@ dialog.st-dialog:not([open]) { display: none; }
   height: 2px;
   background: color-mix(in srgb, var(--st-hue) 55%, transparent);
 }
+/* Report totals are primary metrics; dashboard bands and chart/content cards stay quiet. */
+.st-band.st-report-summary > [data-accent] {
+  background: linear-gradient(150deg, #ffffff12, transparent 60%), var(--st-kpi-fill);
+  color: #fff;
+  border-color: #ffffff33;
+}
+.st-report-summary > [data-accent] :is(span, strong, small, .st-accent-chip) { color: #fff; }
+.st-report-summary > [data-accent] > .st-accent-chip { background: #ffffff26; }
+.st-report-summary > [data-accent]::after { display: none; }
+.st-widget .st-card:has(> .st-card-head),
+.st-widget .st-band > [data-accent],
+.st-widget .st-band > a[data-accent]:hover { background: var(--st-surface); }
+.st-widget .st-band > [data-accent]::after { display: none; }
 @media (max-width: 860px) {
   .st-band > [data-accent]:has(> .st-accent-chip) { padding-right: 46px; }
   .st-band > [data-accent] > .st-accent-chip { top: 10px; right: 10px; width: 28px; height: 28px; }
 }
 
-/* Management-page summary cards (Vehicles, Devices, SIM cards): equal cards across the full width, each with a
-   coloured icon chip, label, large count and a soft hue wash. Hues come from [data-accent] (theme tokens). */
+/* Primary summary cards share the dashboard motion row's deep colour depth in both themes.
+   Fixed fill colours keep white copy readable when general accent tokens brighten in dark mode. */
 .st-kpi-strip {
   --st-hue: var(--st-blue);
   display: grid;
@@ -3255,10 +3268,11 @@ dialog.st-dialog:not([open]) { display: none; }
   min-width: 0;
   min-height: 76px;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--st-hue) 24%, var(--st-line));
-  border-left: 4px solid var(--st-hue);
+  border: 1px solid #ffffff26;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--st-hue) 15%, var(--st-surface));
+  background: linear-gradient(150deg, #ffffff12, transparent 60%), var(--st-kpi-fill, #1d4ed8);
+  color: #fff;
+  text-align: left;
   box-shadow: var(--st-shadow);
 }
 .st-kpi-card-icon {
@@ -3268,8 +3282,8 @@ dialog.st-dialog:not([open]) { display: none; }
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--st-hue) 18%, var(--st-surface));
-  color: var(--st-hue);
+  background: #ffffff26;
+  color: #fff;
 }
 .st-kpi-card-text {
   display: grid;
@@ -3277,7 +3291,7 @@ dialog.st-dialog:not([open]) { display: none; }
   min-width: 0;
 }
 .st-kpi-card-text small {
-  color: var(--st-secondary);
+  color: #fff;
   font-size: 12.5px;
   font-weight: 600;
   white-space: normal;
@@ -3285,23 +3299,23 @@ dialog.st-dialog:not([open]) { display: none; }
   line-height: 1.3;
 }
 .st-kpi-card-text strong {
-  color: color-mix(in srgb, var(--st-hue) 55%, var(--st-ink));
+  color: #fff;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.st-kpi-card[role="button"] { cursor: pointer; transition: background .15s ease, box-shadow .15s ease; }
-.st-kpi-card[role="button"]:hover { background: color-mix(in srgb, var(--st-hue) 24%, var(--st-surface)); }
-.st-kpi-card[role="button"]:focus-visible, .st-kpi-card[aria-pressed="true"] { outline: 2px solid var(--st-hue); outline-offset: 2px; }
+.st-kpi-card-text > em { color: #fff; }
+.st-kpi-card:is(button, [role="button"]) { cursor: pointer; transition: filter .15s ease, box-shadow .15s ease; }
+.st-kpi-card:is(button, [role="button"]):hover { filter: brightness(.96); }
+.st-kpi-card:focus-visible, .st-kpi-card[aria-pressed="true"] { outline: 2px solid var(--st-focus); outline-offset: 2px; box-shadow: inset 0 0 0 1px #ffffffb3, 0 0 0 2px var(--st-surface); }
 .st-kpi-error { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; color: var(--st-red); font-size: 13px; }
 .st-kpi-card.is-loading {
-  background: var(--st-soft);
   animation: st-kpi-pulse 1.2s ease-in-out infinite;
 }
 @keyframes st-kpi-pulse {
-  50% { opacity: 0.55; }
+  50% { filter: brightness(.92); }
 }
 @media (max-width: 900px) {
   .st-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }

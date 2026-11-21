@@ -480,6 +480,13 @@ is removed. See docs/WEB_SECURITY.md for environment changes, checks and limitat
 
 ### Summary cards, filters and tenant selection · 21 November 2026
 
+- Primary metric cards across hubs, fleet registers, places, alerts, fuel, administration and
+  report summaries use deep semantic fills with white labels, values and icons, matching the
+  dashboard motion row's colour depth. Keep these fills deep in both themes; general dark-mode
+  accent colours are not suitable as metric backgrounds. Hover darkens slightly and keyboard/
+  selected states remain visible. Loading retains the fill and label. Dashboard lower bands
+  and chart/content cards use the plain theme surface (white in light mode, dark in dark mode).
+
 - Vehicle, device and SIM summaries keep their labels and status colours during loading.
   Show an ellipsis while loading, actual zero for a successful empty result, and an
   unavailable marker with Retry counts on failure. Never leave empty white skeletons

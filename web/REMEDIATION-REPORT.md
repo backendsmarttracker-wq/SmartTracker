@@ -180,3 +180,19 @@ regression require release/CI verification. Design-reference documentation and S
 The owner subsequently authorised deployment through the repository's existing acceptance and
 production workflows. This supersedes the earlier no-release statement for this UI correction only;
 provider/hardware operation and complete populated role/action acceptance are not established here.
+
+### Primary metric colour depth · 21 November 2026
+
+Primary summary cards and report totals now use saturated semantic fills with white
+labels/values/icons, matching the dashboard motion row. Deep fills remain constant
+across themes; hover darkens slightly and loading retains its colour. Lower dashboard
+bands and chart/content cards use plain theme surfaces. Scope covers the shared fleet,
+hub, place, fuel, alert and administration metric classes; content/table surfaces stay neutral.
+The reference source and Start Here documentation are synchronized.
+
+Pre-release browser validation used the edited CSS over deployed assets with isolated
+API/realtime fixtures. Seven check groups passed, including six widths in both themes,
+all seven palette fills and neutral dashboard surface rules. White-copy contrast at
+the brightest point of the sheen ranges from 4.62:1 to 6.29:1. No unexpected console or
+application errors occurred (one intentional summary failure exercises Retry). This
+visual check does not establish provider, hardware or customer-data workflow acceptance.
