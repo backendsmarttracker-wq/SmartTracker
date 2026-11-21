@@ -8,8 +8,8 @@ import {
 } from "recharts";
 import { FiUsers, FiAlertTriangle, FiCpu, FiActivity, FiRefreshCw } from "react-icons/fi";
 
-const TOOLTIP_STYLE = { background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, color: "#fff", fontSize: 12 };
-const CARD_STYLE = { background: "#0A2A28", border: "1px solid rgba(255,255,255,0.07)" };
+const TOOLTIP_STYLE = { background: "var(--st-surface)", border: "1px solid var(--st-line)", borderRadius: 8, color: "var(--st-ink)", fontSize: 12 };
+const CARD_STYLE = { background: "var(--st-surface)", border: "1px solid var(--st-line)" };
 
 function StatCard({ icon: Icon, label, value, sub, iconColor, loading }: {
   icon: React.ElementType; label: string; value: string; sub: string; iconColor: string; loading?: boolean;
@@ -17,42 +17,42 @@ function StatCard({ icon: Icon, label, value, sub, iconColor, loading }: {
   return (
     <div className="rounded-2xl p-5 flex flex-col gap-3" style={CARD_STYLE}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold tracking-wide uppercase" style={{ color: "#4A8A87" }}>{label}</span>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: iconColor + "1a" }}>
+        <span className="text-xs font-semibold tracking-wide uppercase" style={{ color: "var(--st-muted)" }}>{label}</span>
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${iconColor} 10%, transparent)` }}>
           <Icon size={15} style={{ color: iconColor }} />
         </div>
       </div>
-      <div className="text-2xl font-extrabold text-white">
-        {loading ? <span className="inline-block w-12 h-6 rounded animate-pulse" style={{ background: "rgba(255,255,255,0.1)" }} /> : value}
+      <div className="text-2xl font-extrabold text-[var(--st-ink)]">
+        {loading ? <span className="inline-block w-12 h-6 rounded animate-pulse" style={{ background: "var(--st-soft)" }} /> : value}
       </div>
-      <div className="text-xs" style={{ color: "#4A8A87" }}>{sub}</div>
+      <div className="text-xs" style={{ color: "var(--st-muted)" }}>{sub}</div>
     </div>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { bg: string; color: string }> = {
-    Active:    { bg: "#22C55E1a", color: "#22C55E" },
-    Trial:     { bg: "#F59E0B1a", color: "#F59E0B" },
-    Suspended: { bg: "#EF44441a", color: "#EF4444" },
-    Churned:   { bg: "rgba(255,255,255,0.05)", color: "#9CA3AF" },
+    Active:    { bg: "color-mix(in srgb, var(--st-green) 10%, transparent)", color: "var(--st-green)" },
+    Trial:     { bg: "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: "var(--st-amber)" },
+    Suspended: { bg: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)" },
+    Churned:   { bg: "var(--st-soft)", color: "var(--st-muted)" },
   };
   const s = map[status] ?? map.Churned;
   return <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: s.bg, color: s.color }}>{status}</span>;
 }
 
 function SeverityDot({ severity }: { severity: string }) {
-  const colors: Record<string, string> = { Low: "#22C55E", Medium: "#F59E0B", High: "#F97316", CRITICAL: "#EF4444", WARNING: "#F59E0B", INFO: "#22C55E" };
-  return <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: colors[severity] ?? "#9CA3AF" }} />;
+  const colors: Record<string, string> = { Low: "var(--st-green)", Medium: "var(--st-amber)", High: "var(--st-amber)", CRITICAL: "var(--st-red)", WARNING: "var(--st-amber)", INFO: "var(--st-green)" };
+  return <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: colors[severity] ?? "var(--st-muted)" }} />;
 }
 
 function SeverityBadge({ severity }: { severity: string }) {
   const map: Record<string, { bg: string; color: string }> = {
-    Low: { bg: "#22C55E1a", color: "#22C55E" }, Medium: { bg: "#F59E0B1a", color: "#F59E0B" },
-    High: { bg: "#F9731614", color: "#F97316" }, Critical: { bg: "#EF44441a", color: "#EF4444" },
-    CRITICAL: { bg: "#EF44441a", color: "#EF4444" }, WARNING: { bg: "#F59E0B1a", color: "#F59E0B" }, INFO: { bg: "#22C55E1a", color: "#22C55E" },
+    Low: { bg: "color-mix(in srgb, var(--st-green) 10%, transparent)", color: "var(--st-green)" }, Medium: { bg: "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: "var(--st-amber)" },
+    High: { bg: "color-mix(in srgb, var(--st-amber) 8%, transparent)", color: "var(--st-amber)" }, Critical: { bg: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)" },
+    CRITICAL: { bg: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)" }, WARNING: { bg: "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: "var(--st-amber)" }, INFO: { bg: "color-mix(in srgb, var(--st-green) 10%, transparent)", color: "var(--st-green)" },
   };
-  const s = map[severity] ?? { bg: "rgba(255,255,255,0.06)", color: "#9CA3AF" };
+  const s = map[severity] ?? { bg: "var(--st-soft)", color: "var(--st-muted)" };
   return <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: s.bg, color: s.color }}>{severity}</span>;
 }
 
@@ -105,8 +105,8 @@ export default function AdminOverviewPage() {
   // Alert severity breakdown from real alerts
   const severityMap: Record<string, number> = {};
   alerts.forEach(a => { const k = a.severity ?? a.alertType ?? "INFO"; severityMap[k] = (severityMap[k] ?? 0) + 1; });
-  const severityColors: Record<string, string> = { CRITICAL: "#EF4444", WARNING: "#F59E0B", INFO: "#22C55E", High: "#F97316", Medium: "#F59E0B", Low: "#22C55E", Critical: "#EF4444" };
-  const alertSeverityData = Object.entries(severityMap).map(([name, value]) => ({ name, value, color: severityColors[name] ?? "#9CA3AF" }));
+  const severityColors: Record<string, string> = { CRITICAL: "var(--st-red)", WARNING: "var(--st-amber)", INFO: "var(--st-green)", High: "var(--st-amber)", Medium: "var(--st-amber)", Low: "var(--st-green)", Critical: "var(--st-red)" };
+  const alertSeverityData = Object.entries(severityMap).map(([name, value]) => ({ name, value, color: severityColors[name] ?? "var(--st-muted)" }));
 
   const recentOrgs = [...orgs].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).slice(0, 5);
 
@@ -115,40 +115,40 @@ export default function AdminOverviewPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-base font-bold text-white">Platform Overview</h1>
-          <p className="text-xs mt-0.5" style={{ color: "#4A8A87" }}>Last refreshed: {lastRefresh.toLocaleTimeString()}</p>
+          <h1 className="text-base font-bold text-[var(--st-ink)]">Platform Overview</h1>
+          <p className="text-xs mt-0.5" style={{ color: "var(--st-muted)" }}>Last refreshed: {lastRefresh.toLocaleTimeString()}</p>
         </div>
-        <button onClick={load} className="flex items-center gap-2 h-8 px-3 rounded-xl text-xs font-semibold hover:bg-white/10 transition-colors" style={{ color: "#7BBBB8" }}>
+        <button onClick={load} className="flex items-center gap-2 h-8 px-3 rounded-xl text-xs font-semibold hover:bg-[var(--st-soft)] transition-colors" style={{ color: "var(--st-muted)" }}>
           <FiRefreshCw size={12} className={loading ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard icon={FiUsers}         label="Organisations"   value={String(stats?.totalOrgs ?? "—")}    sub={`${stats?.activeOrgs ?? "—"} active`}              iconColor="#22C55E"  loading={loading} />
-        <StatCard icon={FiCpu}           label="Devices"         value={String(stats?.totalDevices ?? "—")} sub={`${stats?.onlineDevices ?? "—"} online`}           iconColor="#1A7A75"  loading={loading} />
-        <StatCard icon={FiUsers}         label="Users"           value={String(stats?.totalUsers ?? "—")}   sub="Platform-wide"                                     iconColor="#F97316"  loading={loading} />
-        <StatCard icon={FiAlertTriangle} label="Total Alerts"    value={String(stats?.totalAlerts ?? "—")}  sub={`${stats?.unackedAlerts ?? "—"} unacknowledged`}   iconColor="#EF4444"  loading={loading} />
-        <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="#F59E0B"  loading={loading} />
+        <StatCard icon={FiUsers}         label="Organisations"   value={String(stats?.totalOrgs ?? "—")}    sub={`${stats?.activeOrgs ?? "—"} active`}              iconColor="var(--st-green)"  loading={loading} />
+        <StatCard icon={FiCpu}           label="Devices"         value={String(stats?.totalDevices ?? "—")} sub={`${stats?.onlineDevices ?? "—"} online`}           iconColor="var(--st-muted)"  loading={loading} />
+        <StatCard icon={FiUsers}         label="Users"           value={String(stats?.totalUsers ?? "—")}   sub="Platform-wide"                                     iconColor="var(--st-amber)"  loading={loading} />
+        <StatCard icon={FiAlertTriangle} label="Total Alerts"    value={String(stats?.totalAlerts ?? "—")}  sub={`${stats?.unackedAlerts ?? "—"} unacknowledged`}   iconColor="var(--st-red)"  loading={loading} />
+        <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
       </div>
 
       {/* Charts row */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Devices per org */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-white mb-4">Devices per Organisation (Top 8)</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Devices per Organisation (Top 8)</div>
           {vehiclesPerOrg.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-xs" style={{ color: "#4A8A87" }}>
+            <div className="h-48 flex items-center justify-center text-xs" style={{ color: "var(--st-muted)" }}>
               {loading ? "Loading…" : "No device data yet"}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={vehiclesPerOrg} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
-                <XAxis type="number" tick={{ fill: "#4A8A87", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
-                <YAxis type="category" dataKey="name" tick={{ fill: "#4A8A87", fontSize: 10 }} axisLine={false} tickLine={false} width={90} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--st-soft)" horizontal={false} />
+                <XAxis type="number" tick={{ fill: "var(--st-muted)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <YAxis type="category" dataKey="name" tick={{ fill: "var(--st-muted)", fontSize: 10 }} axisLine={false} tickLine={false} width={90} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="devices" fill="#0D4A47" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="devices" fill="var(--st-surface)" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -156,9 +156,9 @@ export default function AdminOverviewPage() {
 
         {/* Alert severity donut */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-white mb-4">Alert Severity Breakdown</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Alert Severity Breakdown</div>
           {alertSeverityData.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-xs" style={{ color: "#4A8A87" }}>
+            <div className="h-48 flex items-center justify-center text-xs" style={{ color: "var(--st-muted)" }}>
               {loading ? "Loading…" : "No alerts recorded"}
             </div>
           ) : (
@@ -168,7 +168,7 @@ export default function AdminOverviewPage() {
                   {alertSeverityData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                 </Pie>
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend formatter={(v) => <span style={{ color: "#7BBBB8", fontSize: 11 }}>{v}</span>} />
+                <Legend formatter={(v) => <span style={{ color: "var(--st-muted)", fontSize: 11 }}>{v}</span>} />
               </PieChart>
             </ResponsiveContainer>
           )}
@@ -179,26 +179,26 @@ export default function AdminOverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Recent orgs */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-white mb-4">Recent Organisations</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Recent Organisations</div>
           {loading ? (
-            <div className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="h-8 rounded-lg animate-pulse" style={{ background: "rgba(255,255,255,0.05)" }} />)}</div>
+            <div className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="h-8 rounded-lg animate-pulse" style={{ background: "var(--st-soft)" }} />)}</div>
           ) : recentOrgs.length === 0 ? (
-            <p className="text-xs text-center py-6" style={{ color: "#4A8A87" }}>No organisations yet</p>
+            <p className="text-xs text-center py-6" style={{ color: "var(--st-muted)" }}>No organisations yet</p>
           ) : (
             <table className="st-table">
               <thead>
-                <tr style={{ color: "#4A8A87" }}>
+                <tr style={{ color: "var(--st-muted)" }}>
                   <th className="text-left pb-3 font-semibold">Name</th>
                   <th className="text-left pb-3 font-semibold">Status</th>
                   <th className="text-left pb-3 font-semibold">Created</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
+              <tbody className="divide-y" style={{ borderColor: "var(--st-soft)" }}>
                 {recentOrgs.map((o) => (
                   <tr key={o.id}>
-                    <td className="py-2.5 text-white font-medium">{o.name}</td>
+                    <td className="py-2.5 text-[var(--st-ink)] font-medium">{o.name}</td>
                     <td className="py-2.5"><StatusBadge status={o.status ?? "Active"} /></td>
-                    <td className="py-2.5" style={{ color: "#4A8A87" }}>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}</td>
+                    <td className="py-2.5" style={{ color: "var(--st-muted)" }}>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -208,19 +208,19 @@ export default function AdminOverviewPage() {
 
         {/* Recent alerts */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-white mb-4">Recent Alerts</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Recent Alerts</div>
           {loading ? (
-            <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-10 rounded-lg animate-pulse" style={{ background: "rgba(255,255,255,0.05)" }} />)}</div>
+            <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-10 rounded-lg animate-pulse" style={{ background: "var(--st-soft)" }} />)}</div>
           ) : alerts.length === 0 ? (
-            <p className="text-xs text-center py-6" style={{ color: "#4A8A87" }}>No alerts recorded yet</p>
+            <p className="text-xs text-center py-6" style={{ color: "var(--st-muted)" }}>No alerts recorded yet</p>
           ) : (
             <div className="space-y-1">
               {alerts.slice(0, 8).map((a) => (
-                <div key={a.id} className="flex items-center gap-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                <div key={a.id} className="flex items-center gap-3 py-2" style={{ borderBottom: "1px solid var(--st-line)" }}>
                   <SeverityDot severity={a.severity ?? a.alertType ?? "INFO"} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold text-white truncate">{a.alertType ?? a.type ?? "Alert"} — {a.deviceImei ?? a.deviceId ?? "—"}</div>
-                    <div className="text-[10px] truncate" style={{ color: "#4A8A87" }}>{a.alertTime ? new Date(a.alertTime).toLocaleString() : "—"}</div>
+                    <div className="text-xs font-semibold text-[var(--st-ink)] truncate">{a.alertType ?? a.type ?? "Alert"} — {a.deviceImei ?? a.deviceId ?? "—"}</div>
+                    <div className="text-[10px] truncate" style={{ color: "var(--st-muted)" }}>{a.alertTime ? new Date(a.alertTime).toLocaleString() : "—"}</div>
                   </div>
                   <SeverityBadge severity={a.severity ?? a.alertType ?? "INFO"} />
                 </div>
