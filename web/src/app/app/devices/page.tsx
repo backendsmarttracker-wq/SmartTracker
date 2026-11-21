@@ -45,6 +45,8 @@ import { redirectIfUnauthorized } from "@/lib/clientSession";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 import { objectIconImage } from "@/lib/objectIcons";
 import { geocodeKey, reverseGeocode } from "@/lib/reverseGeocode";
+import { useLiveMapTools } from "@/components/signature/LiveMapTools";
+import ShareLocationDialog from "@/components/signature/ShareLocationDialog";
 
 const MapboxMap = dynamic(() => import("@/components/MapboxMap"), {
   ssr: false,
@@ -1339,6 +1341,13 @@ function FleetPage() {
   const [mapStyle, setMapStyle] = useState("outdoors");
   const [vehiclePanelOpen, setVehiclePanelOpen] = useState(true);
   const [pins, setPins] = useState<string[]>([]);
+  const [fleetSort, setFleetSort] = useState("updated");
+  const [sharing, setSharing] = useState<DeviceRow | null>(null);
+  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") });
+  useEffect(() => {
+    const timer = setTimeout(() => { try { const stored = JSON.parse(localStorage.getItem(`st-map-pins:${account.id}`) ?? "[]"); if (Array.isArray(stored)) setPins(stored.filter((id): id is string => typeof id === "string")); } catch { /* Browser preferences are optional. */ } }, 0);
+    return () => clearTimeout(timer);
+  }, [account.id]);
   const [fuelOpen, setFuelOpen] = useState(false);
   const [activeStatus, setActiveStatus] = useState<StatusFilterKey>("all");
   const [statusMode, setStatusMode] = useState<StatusMode>("motion");
@@ -1369,7 +1378,7 @@ function FleetPage() {
   const scopeKey = JSON.stringify(scope);
   // Batches reset whenever the account scope changes; a status filter needs the whole fleet loaded.
   const batches = batchState.key === scopeKey ? batchState.count : 1;
-  const loadAll = activeStatus !== "all";
+  const loadAll = activeStatus !== "all" || tools.nearbyActive || fleetSort !== "updated";
   useEffect(() => {
     // Load the next batch when the end of the list scrolls into view.
     const marker = listEnd.current;
@@ -1661,14 +1670,7 @@ function FleetPage() {
 
   const handleShare = (e: React.MouseEvent, d: DeviceRow) => {
     e.stopPropagation();
-    const t = telemetry[d.id];
-    const text = `${shortName(d)}\n${coords(t ?? null)}\nSpeed: ${Math.round(Number(t?.speedKph ?? 0))} km/h`;
-    if (navigator.share)
-      navigator.share({ title: shortName(d), text }).catch(() => {});
-    else
-      navigator.clipboard
-        .writeText(text)
-        .then(() => notify(`Info copied for ${shortName(d)}`));
+    setSharing(d);
   };
 
   const copyCoordinates = (e: React.MouseEvent, telem: DeviceRow | null) => {
@@ -1761,10 +1763,9 @@ function FleetPage() {
         (a, b) =>
           Number(pins.includes(String(b.id))) -
             Number(pins.includes(String(a.id))) ||
-          (latestTime(telemetry[b.id] ?? null) ?? 0) -
-            (latestTime(telemetry[a.id] ?? null) ?? 0),
+          (fleetSort === "name" ? shortName(a).localeCompare(shortName(b), undefined, { numeric: true }) : fleetSort === "status" ? statKey(telemetry[a.id] ?? null).localeCompare(statKey(telemetry[b.id] ?? null)) : fleetSort === "speed" ? Number(telemetry[b.id]?.speedKph ?? 0) - Number(telemetry[a.id]?.speedKph ?? 0) : (latestTime(telemetry[b.id] ?? null) ?? 0) - (latestTime(telemetry[a.id] ?? null) ?? 0)),
       );
-  }, [activeStatus, devices, telemetry, vehicleSearch, pins]);
+  }, [activeStatus, devices, telemetry, vehicleSearch, pins, fleetSort]);
   const focusedMarkerId =
     selected ??
     (vehicleSearch.trim() && visibleDevices.length === 1
@@ -1902,6 +1903,7 @@ function FleetPage() {
       </ConfirmDialog>
       <div className="st-live-canvas">
         <MapboxMap
+          {...tools.mapProps}
           markers={markers}
           flyToId={focusedMarkerId}
           focusId={selected}
@@ -1913,6 +1915,8 @@ function FleetPage() {
           onMarkerClick={setSelected}
         />
       </div>
+      {tools.controls}
+      {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
         <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length ? "" : " is-empty"}`} aria-label="Fleet">
           <div className="st-live-list-head">
@@ -1991,6 +1995,7 @@ function FleetPage() {
               onChange={setActiveStatus}
               mode={statusMode}
             />
+            <label className="st-field"><span>Sort fleet</span><select className="st-input" value={fleetSort} onChange={(event) => setFleetSort(event.target.value)}><option value="name">Name</option><option value="status">Status</option><option value="updated">Last update</option><option value="speed">Speed</option></select></label>
           </div>
           <div className="st-live-rows">
             {loading ? (
@@ -2055,13 +2060,11 @@ function FleetPage() {
                           aria-label={`${isPinned ? "Unpin" : "Pin"} ${shortName(device)}`}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setPins((current) =>
-                              isPinned
-                                ? current.filter(
-                                    (id) => id !== String(device.id),
-                                  )
-                                : [...current, String(device.id)],
-                            );
+                            setPins((current) => {
+                              const next = isPinned ? current.filter((id) => id !== String(device.id)) : [...current, String(device.id)];
+                              try { localStorage.setItem(`st-map-pins:${account.id}`, JSON.stringify(next)); } catch { /* Browser preferences are optional. */ }
+                              return next;
+                            });
                           }}
                         >
                           <FiMapPin size={12} />

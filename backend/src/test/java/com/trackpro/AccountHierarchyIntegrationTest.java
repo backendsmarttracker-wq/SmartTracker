@@ -57,6 +57,11 @@ class AccountHierarchyIntegrationTest {
         for(var entry:routeMappings.getHandlerMethods().entrySet())for(String route:entry.getKey().getPatternValues()){
             if(!route.startsWith("/api/"))continue;
             if(route.startsWith("/api/v1/auth/")||route.startsWith("/api/v1/webhooks/"))continue;
+            if(route.equals("/api/v1/public/location-shares/{token}")) {
+                // This read is intentionally public; an invalid token must disclose nothing.
+                assertEquals(404,http.perform(get("/api/v1/public/location-shares/invalid")).andReturn().getResponse().getStatus());
+                continue;
+            }
             if(route.startsWith("/api/v1/sms/inbound")&&entry.getValue().getMethodAnnotation(org.springframework.security.access.prepost.PreAuthorize.class)==null)continue;
             for(var verb:entry.getKey().getMethodsCondition().getMethods()){
                 String key=verb+" "+route;if(!checked.add(key))continue;

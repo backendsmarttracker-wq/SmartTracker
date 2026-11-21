@@ -1,7 +1,9 @@
 "use client";
 
 import "mapbox-gl/dist/mapbox-gl.css";
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
+import { overlayRing, type MapOverlay } from "./mapGeometry";
+import type { Coordinate } from "./signature/geo";
 import LeafletMap from "./LeafletMap";
 import { objectIconSvg } from "@/lib/objectIcons";
 
@@ -45,6 +47,9 @@ export interface MapProps {
   routeProgress?: number;
   fitRoute?: boolean;
   onMapClick?: (coordinate: [number, number]) => void;
+  overlays?: MapOverlay[];
+  overlayFocus?: string | null;
+  measurePoints?: Coordinate[];
 }
 
 const DEFAULT_CENTER: [number, number] = [3.3792, 6.5244];
@@ -62,7 +67,12 @@ function MapboxEngine({
   style = DEFAULT_STYLE,
   className = "w-full h-full",
   onMarkerClick,
+  onMapClick,
+  overlays,
+  overlayFocus,
+  measurePoints,
 }: MapProps) {
+  const [mapReady, setMapReady] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
@@ -74,6 +84,8 @@ function MapboxEngine({
   const clusterRunRef = useRef(0);
   const initializedRef = useRef(false);
   const onMarkerClickRef = useRef(onMarkerClick);
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => { onMapClickRef.current = onMapClick; }, [onMapClick]);
   const markersDataRef = useRef(markers);
   const flyToIdRef = useRef(flyToId);
   const followIdRef = useRef(followId);
@@ -403,9 +415,11 @@ function MapboxEngine({
       resizeObserver.observe(container);
 
       map.on("load", () => {
+        setMapReady(true);
         markers.forEach((m) => addMarker(m, mapboxgl, map as mapboxgl.Map));
         window.requestAnimationFrame(applyClusters);
       });
+      map.on("click", (event: mapboxgl.MapMouseEvent) => onMapClickRef.current?.([event.lngLat.lng, event.lngLat.lat]));
     });
 
     return () => {
@@ -546,6 +560,33 @@ function MapboxEngine({
     if (!mapRef.current || !style) return;
     mapRef.current.setStyle(style);
   }, [style]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const render = () => {
+      if (!map.isStyleLoaded()) return;
+      const fallback = getComputedStyle(containerRef.current!).getPropertyValue("--st-blue").trim();
+      const features: GeoJSON.Feature[] = (overlays ?? []).map((overlay) => ({ type: "Feature", properties: { color: overlay.color.startsWith("var(") ? fallback : overlay.color, name: overlay.name ?? "" }, geometry: { type: "Polygon", coordinates: [overlayRing(overlay)] } }));
+      if ((measurePoints?.length ?? 0) >= 2) features.push({ type: "Feature", properties: { color: fallback }, geometry: { type: "LineString", coordinates: measurePoints! } });
+      const data: GeoJSON.FeatureCollection = { type: "FeatureCollection", features };
+      const source = map.getSource("st-tools") as mapboxgl.GeoJSONSource | undefined;
+      if (source) source.setData(data); else {
+        map.addSource("st-tools", { type: "geojson", data });
+        map.addLayer({ id: "st-tools-fill", type: "fill", source: "st-tools", filter: ["==", "$type", "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.18 } });
+        map.addLayer({ id: "st-tools-line", type: "line", source: "st-tools", paint: { "line-color": ["get", "color"], "line-width": 2 } });
+      }
+    };
+    render(); map.on("style.load", render);
+    return () => { map.off("style.load", render); };
+  }, [mapReady, overlays, measurePoints]);
+  useEffect(() => {
+    if (!mapReady || !overlayFocus || !mapRef.current) return;
+    const overlay = overlays?.find((item) => item.id === overlayFocus);
+    const points = overlay ? overlayRing(overlay) : [];
+    if (!points.length) return;
+    mapRef.current.fitBounds([[Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))], [Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))]], { padding: 100, maxZoom: 16 });
+  }, [mapReady, overlayFocus, overlays]);
 
   return (
     <>

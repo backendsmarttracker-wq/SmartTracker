@@ -51,6 +51,8 @@ public class WorkspaceAccessService {
     }
     private JsonNode parse(String json){try{return mapper.readTree(json);}catch(com.fasterxml.jackson.core.JsonProcessingException malformed){throw new IllegalStateException("Workspace access policy could not be read",malformed);}}
     public static String moduleFor(String path){
+        if(path.startsWith("/api/v1/public/location-shares/"))return null; // Public token and expiry boundary enforced by its handler.
+        if(path.equals("/api/v1/location-shares")||path.startsWith("/api/v1/location-shares/"))return "control";
         if(path.startsWith("/api/v1/reports/fuel-"))return "fuel";
         if(path.startsWith("/api/v1/workspaces/")){String module=path.substring("/api/v1/workspaces/".length()).split("/")[0];return Set.of("control","video","maintenance").contains(module)?module:"unmapped";}
         if(path.startsWith("/api/v1/accounts/")&&path.endsWith("/devices"))return "control";

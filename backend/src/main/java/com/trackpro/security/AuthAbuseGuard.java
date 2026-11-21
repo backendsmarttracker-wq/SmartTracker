@@ -66,6 +66,10 @@ public class AuthAbuseGuard {
         catch(ResponseStatusException rejected){throw rejected;}
         catch(Exception unavailable){throw unavailable();}
     }
+    public void locationShare(String tokenHash, String remoteAddress) {
+        limited("location-share:token:" + tokenHash, 120);
+        limited("location-share:ip:" + TokenHasher.sha256Hex(remoteAddress), 6000);
+    }
     public void successfulLogin(String email) {
         if(preview)return;
         try{redis.delete(List.of("auth:fail:"+account(email),"auth:lock:"+account(email)));}

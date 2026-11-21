@@ -1,0 +1,8 @@
+.controls { position: absolute; right: 72px; top: 12px; z-index: 500; width: 260px; max-height: 70%; overflow-y: auto; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
+.body { padding: 12px; display: grid; gap: 10px; }
+.body label { display: grid; gap: 5px; font-size: 13px; }
+.body input:not([type=checkbox]), .body select { width: 100%; padding: 7px; border: 1px solid var(--st-line); border-radius: 6px; background: var(--st-surface); color: var(--st-ink); }
+.body p { margin: 0; font-size: 12px; color: var(--st-muted); }
+.row { display: flex; gap: 8px; }
+.result { display: flex; justify-content: space-between; gap: 10px; padding: 8px; border: 1px solid var(--st-line); border-radius: 6px; background: var(--st-soft); color: var(--st-ink); text-align: left; cursor: pointer; }
+.result small { display: block; color: var(--st-muted); }

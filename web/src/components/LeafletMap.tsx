@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as Leaflet, Marker, TileLayer, Polyline, LatLng } from "leaflet";
 import type { MapProps, MarkerData } from "./MapboxMap";
 import { normaliseObjectIcon } from "@/lib/objectIcons";
+import { overlayRing } from "./mapGeometry";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY_ROUTE: [number, number][] = [];
@@ -126,6 +127,9 @@ export default function LeafletMap({
   fitRoute = true,
   onMapClick,
   cardAvoid = EMPTY_AVOID,
+  overlays,
+  overlayFocus,
+  measurePoints,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<Leaflet | null>(null),
@@ -157,6 +161,30 @@ export default function LeafletMap({
     mapClick = useRef(onMapClick);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
+
+  useEffect(() => {
+    const L = library.current, instance = map.current;
+    if (!ready || !L || !instance) return;
+    const group = L.layerGroup().addTo(instance);
+    const fallback = getComputedStyle(container.current!).getPropertyValue("--st-blue").trim();
+    (overlays ?? []).forEach((overlay) => {
+      const points = overlayRing(overlay).map(([lng, lat]) => L.latLng(lat, lng));
+      if (!points.length) return;
+      const polygon = L.polygon(points, { color: overlay.color.startsWith("var(") ? fallback : overlay.color, fillOpacity: 0.18 }).addTo(group);
+      if (overlay.name) polygon.bindTooltip(overlay.name);
+    });
+    if (measurePoints?.length) {
+      L.polyline(measurePoints.map(([lng, lat]) => L.latLng(lat, lng)), { color: fallback, dashArray: "5 5" }).addTo(group);
+      measurePoints.forEach(([lng, lat], index) => L.circleMarker([lat, lng], { radius: 5, color: fallback }).addTo(group).bindTooltip(String(index + 1)));
+    }
+    return () => { group.remove(); };
+  }, [ready, overlays, measurePoints]);
+  useEffect(() => {
+    if (!ready || !overlayFocus || !map.current) return;
+    const overlay = overlays?.find((item) => item.id === overlayFocus);
+    const ring = overlay ? overlayRing(overlay) : [];
+    if (ring.length) map.current.fitBounds(ring.map(([lng, lat]) => [lat, lng] as [number, number]), { padding: [80, 80], maxZoom: 16 });
+  }, [ready, overlays, overlayFocus]);
 
   useEffect(() => {
     click.current = onMarkerClick;
