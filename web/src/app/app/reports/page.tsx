@@ -1,105 +1,50 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import type { IconType } from "react-icons";
-import {
-  FiActivity,
-  FiAlertTriangle,
-  FiChevronRight,
-  FiSearch,
-  FiBarChart2,
-  FiBell,
-  FiCalendar,
-  FiClock,
-  FiMapPin,
-  FiNavigation,
-  FiPower,
-  FiThermometer,
-  FiTool,
-} from "react-icons/fi";
+import { useEffect, useState } from "react";
+import { FiArrowRight, FiCheck, FiClock, FiLock, FiSearch } from "react-icons/fi";
 import PageHeader from "@/components/signature/PageHeader";
+import Icon from "@/components/signature/Icon";
+import ReportWorkspace from "@/components/signature/ReportWorkspace";
 import { pageById } from "@/components/signature/navigation";
+import { reportLibrary, reportCategories } from "@/components/signature/reportLibrary";
+import { useWorkspace } from "@/components/signature/WorkspaceContext";
+import { canReadModule } from "@/components/signature/access";
+import { useSearchParams, useRouter } from "next/navigation";
 import styles from "./reports.module.css";
 
-type Report = { title: string; desc: string; href: string; action: string; icon: IconType; tone: string };
-
-/** Reports grouped by the question they answer; every card opens the screen that holds that data. */
-const groups: { title: string; intro: string; reports: Report[] }[] = [
-  {
-    title: "Activity",
-    intro: "Where vehicles went and how they were used.",
-    reports: [
-      { title: "Trip report", desc: "Trips with distance, duration and average speed.", href: "/app/history", action: "Open trips", icon: FiNavigation, tone: "blue" },
-      { title: "Stoppage report", desc: "Parking events, idle time and stop locations.", href: "/app/history", action: "Open stops", icon: FiClock, tone: "amber" },
-      { title: "Ignition report", desc: "Engine on and off times and operating hours.", href: "/app/history", action: "Open ignition history", icon: FiPower, tone: "green" },
-      { title: "Daily report", desc: "Everything a vehicle did on a chosen day.", href: "/app/history", action: "Choose a day", icon: FiCalendar, tone: "violet" },
-    ],
-  },
-  {
-    title: "Fleet performance",
-    intro: "Totals and trends across the fleet.",
-    reports: [
-      { title: "Summary report", desc: "Fleet activity, distance and vehicle performance.", href: "/app/analytics", action: "Open summary", icon: FiBarChart2, tone: "blue" },
-      { title: "Eco-driving", desc: "Driver behaviour scores and violations.", href: "/app/drivers/performance", action: "Open driver scores", icon: FiActivity, tone: "green" },
-    ],
-  },
-  {
-    title: "Safety and alerts",
-    intro: "Events that need attention.",
-    reports: [
-      { title: "Over-speed report", desc: "Speeding alerts by vehicle, time and place.", href: "/app/alerts", action: "Open speeding alerts", icon: FiAlertTriangle, tone: "red" },
-      { title: "Events", desc: "Speeding, SOS and custom sensor events.", href: "/app/alerts", action: "Open events", icon: FiBell, tone: "amber" },
-      { title: "Sensor report", desc: "Air conditioning and other sensor events.", href: "/app/alerts", action: "Open sensor events", icon: FiThermometer, tone: "violet" },
-    ],
-  },
-  {
-    title: "Places and upkeep",
-    intro: "Zones, visits and maintenance.",
-    reports: [
-      { title: "Geofence report", desc: "Zones, visits and boundary activity.", href: "/app/geofences", action: "Open geofences", icon: FiMapPin, tone: "green" },
-      { title: "Maintenance", desc: "Service schedules and upcoming work.", href: "/app/maintenance", action: "Open maintenance", icon: FiTool, tone: "blue" },
-    ],
-  },
-];
-
 export default function ReportsPage() {
-  const [search, setSearch] = useState("");
+  const { account } = useWorkspace(); const params = useSearchParams(), router = useRouter();
+  const [search, setSearch] = useState(""); const selected = reportLibrary.find((report) => report.kind === params.get("type"));
+  const [scheduled, setScheduled] = useState<Record<string, string>>({});
+  const canSchedule = account.roles.includes("SUPER_ADMIN") || account.moduleAccess?.reports === "WRITE";
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      const result: Record<string, string> = {};
+      for (let page = 0, pages = 1; page < pages; page++) {
+        const response = await fetch(`/api/report-schedules?area=reports&status=ACTIVE&size=100&page=${page}`, { signal: controller.signal });
+        if (!response.ok) return;
+        const body = await response.json(); pages = body.totalPages ?? 1;
+        for (const row of body.content ?? []) result[row.reportKind] = String(row.frequency).toLowerCase();
+      }
+      if (!controller.signal.aborted) setScheduled(result);
+    };
+    void load().catch(() => {}); return () => controller.abort();
+  }, []);
+  if (selected && canReadModule(account, selected.module)) return <div className={styles.page}><div><Link className="st-button" href="/app/reports">Back to report library</Link></div><ReportWorkspace key={selected.kind} id="report-library" initialKind={selected.kind} /></div>;
   const query = search.trim().toLowerCase();
-  const shown = groups
-    .map((group) => ({ ...group, reports: group.reports.filter((report) => !query || `${report.title} ${report.desc}`.toLowerCase().includes(query)) }))
-    .filter((group) => group.reports.length);
-  const total = groups.reduce((sum, group) => sum + group.reports.length, 0);
-  return (
-    <div className={styles.page}>
-      <PageHeader page={pageById("report-library")!} tenant={false} />
-      <div className={styles.column}>
-        <label className={styles.search}>
-          <FiSearch size={16} aria-hidden="true" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total} reports`} aria-label="Search reports" />
-        </label>
-        {!shown.length && <p className={styles.empty}>No reports match &ldquo;{search.trim()}&rdquo;.</p>}
-        {shown.map((group) => (
-          <section key={group.title} className={styles.group} aria-labelledby={`reports-${group.title}`}>
-            <header>
-              <h2 id={`reports-${group.title}`}>{group.title}</h2>
-              <p>{group.intro}</p>
-            </header>
-            <div className={styles.panel}>
-              {group.reports.map(({ title, desc, href, action, icon: Icon, tone }) => (
-                <Link key={title} href={href} className={styles.row} data-tone={tone} aria-label={`${title}: ${action}`}>
-                  <span className={styles.icon} aria-hidden="true"><Icon size={16} /></span>
-                  <span className={styles.text}>
-                    <strong>{title}</strong>
-                    <span>{desc}</span>
-                  </span>
-                  <span className={styles.action}>{action}</span>
-                  <FiChevronRight size={16} className={styles.chevron} aria-hidden="true" />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
-  );
+  const sections = reportCategories.map((category) => ({ ...category, reports: reportLibrary.filter((report) => report.category === category.id && (!query || `${report.title} ${report.description}`.toLowerCase().includes(query))) })).filter((category) => category.reports.length);
+  const run = (kind: string) => router.push(`/app/reports?type=${encodeURIComponent(kind)}`);
+  return <div className={styles.page}><PageHeader page={pageById("report-library")!} actions={<Link className="st-button" href="/app/reports/schedules">Scheduled reports</Link>} />
+    <div className={styles.top}><p>{reportLibrary.length} reports. Open one to pick dates, or schedule delivery.</p><label className={styles.search}><FiSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reports" aria-label="Search reports" /></label></div>
+    <div className={styles.layout}><div className={styles.main}>
+      {!sections.length && <p className={styles.empty}>No reports match “{search.trim()}”.</p>}
+      {sections.map((category) => <section key={category.id} id={`report-category-${category.id}`} className={styles.section} aria-labelledby={`report-heading-${category.id}`}><header><h2 id={`report-heading-${category.id}`}>{category.title}</h2><p>{category.reports.length} reports · {category.description}</p></header><div className={styles.grid}>
+        {category.reports.map((report) => { const allowed = canReadModule(account, report.module); return <article key={report.kind} className={styles.card} data-locked={!allowed}>
+          <button className={styles.body} disabled={!allowed} onClick={() => run(report.kind)}><span className={styles.icon}><Icon name={report.icon} size={17} /></span><span className={styles.text}><strong>{report.title}</strong><span>{allowed ? report.description : `Needs the ${report.module} module. Ask an administrator to enable it.`}</span></span></button>
+          <footer>{allowed ? <>{scheduled[report.kind] ? <span className={styles.scheduled}><FiCheck size={14} />Scheduled, {scheduled[report.kind]}</span> : canSchedule ? <Link className={styles.quiet} href={`/app/reports/schedules?report=${encodeURIComponent(report.kind)}`}><FiClock size={15} />Schedule</Link> : <span />}<button className={styles.run} onClick={() => run(report.kind)}>Run report<FiArrowRight size={15} /></button></> : <><span className={styles.badge}><FiLock size={12} />{report.module}</span><span>Not available</span></>}</footer>
+        </article>; })}
+      </div></section>)}
+    </div><nav className={styles.rail} aria-label="On this page"><strong>On this page</strong>{sections.map((category) => <a key={category.id} href={`#report-category-${category.id}`}>{category.title}<small>{category.reports.length}</small></a>)}</nav></div>
+  </div>;
 }

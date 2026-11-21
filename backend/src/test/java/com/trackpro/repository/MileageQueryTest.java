@@ -30,7 +30,7 @@ class MileageQueryTest {
             jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?, ?, ?, ?, ?)", UUID.randomUUID(), first, 999999, Timestamp.from(start.plusSeconds(86400)), Timestamp.from(start.plusSeconds(86400)));
             String sql = TelemetryEventRepository.class.getMethod("aggregateMileage", List.class, Instant.class, Instant.class).getAnnotation(Query.class).value();
             var rows = jdbc.queryForList(sql, Map.of("deviceIds", List.of(first), "from", Timestamp.from(start), "to", Timestamp.from(start.plusSeconds(86400))));
-            assertEquals(1, rows.size()); assertEquals(first, rows.get(0).get("deviceId"));
+            assertEquals(1, rows.size()); assertEquals(first, UUID.fromString(rows.get(0).get("deviceId").toString()));
             assertEquals(700d, ((Number)rows.get(0).get("distanceM")).doubleValue());
             assertEquals(4L, ((Number)rows.get(0).get("sampleCount")).longValue());
         }

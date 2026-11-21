@@ -24,8 +24,8 @@ class TripMileageQueryTest {
             int[] values={1000,1500,100,300,1000,2000,90000};for(int i=0;i<values.length;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?)",UUID.randomUUID(),device,values[i],Timestamp.from(from.plusSeconds(i)),Timestamp.from(from.plusSeconds(i)));
             String sql=TelemetryEventRepository.class.getMethod("aggregateTripMileage",List.class,Instant.class).getAnnotation(Query.class).value();
             var rows=jdbc.queryForList(sql,Map.of("tripIds",List.of(closed,active),"to",Timestamp.from(from.plusSeconds(6))));assertEquals(2,rows.size());
-            var first=rows.stream().filter(row->row.get("tripId").equals(closed)).findFirst().orElseThrow();assertEquals(700d,((Number)first.get("distanceM")).doubleValue());assertEquals(4L,((Number)first.get("samples")).longValue());
-            var second=rows.stream().filter(row->row.get("tripId").equals(active)).findFirst().orElseThrow();assertEquals(1000d,((Number)second.get("distanceM")).doubleValue());assertEquals(2L,((Number)second.get("samples")).longValue());
+            var first=rows.stream().filter(row->UUID.fromString(row.get("tripId").toString()).equals(closed)).findFirst().orElseThrow();assertEquals(700d,((Number)first.get("distanceM")).doubleValue());assertEquals(4L,((Number)first.get("samples")).longValue());
+            var second=rows.stream().filter(row->UUID.fromString(row.get("tripId").toString()).equals(active)).findFirst().orElseThrow();assertEquals(1000d,((Number)second.get("distanceM")).doubleValue());assertEquals(2L,((Number)second.get("samples")).longValue());
         }
     }
 }

@@ -23,6 +23,7 @@ class FleetDirectoryIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean AuthAbuseGuard abuse;
     @Autowired MockMvc http; @Autowired ObjectMapper mapper; @Autowired UserRepository users; @Autowired RoleRepository roles;
     @Autowired OrganisationRepository organisations; @Autowired JwtService jwt; @Autowired PasswordEncoder encoder; @Autowired DeviceRepository devices; @Autowired JdbcTemplate jdbc;
+    @Autowired TelemetryEventRepository telemetry; @Autowired TripRepository trips; @Autowired DriverScoreRepository scores; @Autowired GeofenceRepository zones; @Autowired PlaceRepository places; @Autowired FleetRecordRepository records;
     record Actor(String token,UserEntity user) {}
     Actor actor() {
         String id=UUID.randomUUID().toString();var account=new OrganisationEntity();account.setName("Register "+id);account.setSlug("register-"+id);account.setAdminEmail(id+"@example.test");account.setStatus("Active");account.setVehicleLimit(50);account=organisations.saveAndFlush(account);
@@ -49,5 +50,27 @@ class FleetDirectoryIntegrationTest {
         var response=http.perform(post("/api/v1/devices/bulk").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("ids",List.of(own.getId(),foreign.getId()),"action","archive")))).andReturn().getResponse();assertEquals(404,response.getStatus(),response.getContentAsString());assertNull(devices.findById(own.getId()).orElseThrow().getArchivedAt());
         response=http.perform(post("/api/v1/devices/bulk").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("ids",List.of(own.getId()),"action","assign","organisationId",other.user().getOrganisation().getId())))).andReturn().getResponse();assertEquals(403,response.getStatus(),response.getContentAsString());
         response=http.perform(post("/api/v1/devices/bulk").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("ids",List.of(own.getId()),"action","archive")))).andReturn().getResponse();assertEquals(200,response.getStatus(),response.getContentAsString());assertNotNull(jdbc.queryForObject("SELECT archived_at FROM devices WHERE id=?",Timestamp.class,own.getId()));
+    }
+    @Test void reportCatalogueRunsDistinctTypesWithScopedRecordedDataAndExports() throws Exception {
+        var actor=actor();var foreign=actor();var vehicle=device(actor,true);vehicle.setVehiclePlate("REPORT 1");devices.saveAndFlush(vehicle);var other=device(foreign,true);report(actor,vehicle,30);report(foreign,other,80);
+        Instant from=Instant.now().minusSeconds(600),to=Instant.now();
+        for(int i=0;i<2;i++){var event=new TelemetryEvent();event.setDevice(vehicle);event.setEventTime(from.plusSeconds(20+i*200));event.setLatitude(0d);event.setLongitude(i*0.001);event.setSpeedKph(i==0?30d:0d);event.setIgnition(i==0);event.setOdometerM(1000L+i*1000);event.setGpsFix(true);telemetry.saveAndFlush(event);}
+        var trip=new TripEntity();trip.setDevice(vehicle);trip.setDriver(actor.user());trip.setStartedAt(from.plusSeconds(10));trip.setEndedAt(to.minusSeconds(10));trip.setStatus("COMPLETED");trip=trips.saveAndFlush(trip);
+        var score=new DriverScore();score.setTrip(trip);score.setDriver(actor.user());score.setOrganisation(actor.user().getOrganisation());score.setScore(90);scores.saveAndFlush(score);
+        var place=new PlaceEntity();place.setOrganisationId(actor.user().getOrganisation().getId());place.setName("Depot");place.setLatitude(0);place.setLongitude(0);place.setRadiusM(50);places.saveAndFlush(place);
+        for(int i=0;i<2;i++){var zone=new GeofenceEntity();zone.setOrganisation(actor.user().getOrganisation());zone.setName("Zone "+i);zone.setGeofenceType(GeofenceEntity.GeofenceType.CIRCLE);zone.setCenterLat(0d);zone.setCenterLng(i*0.001);zone.setRadiusM(30d);zone.setGeometryJson("{\"type\":\"Point\",\"coordinates\":["+i*0.001+",0]}");zones.saveAndFlush(zone);}
+        var group=new FleetRecord();group.setName("Delivery group");group.setRecordType("VEHICLE_GROUP");group.setOrganisation(actor.user().getOrganisation());group.setCreatedBy(actor.user());group.setPayload("{\"vehicles\":[\"REPORT 1\"]}");records.saveAndFlush(group);
+        var alert=new DeviceAlert();alert.setDevice(vehicle);alert.setAlertTime(from.plusSeconds(100));alert.setAlertType(com.trackpro.alert.AlertType.OVERSPEED);alert.setSeverity(com.trackpro.alert.AlertSeverity.HIGH);alert.setMessage("Scoped speeding fixture");
+        jdbc.update("INSERT INTO device_alerts(id,device_id,alert_time,received_at,alert_type,severity,message,acknowledged) VALUES(?,?,?,?,?,?,?,false)",UUID.randomUUID(),vehicle.getId(),Timestamp.from(alert.getAlertTime()),Timestamp.from(to),"OVERSPEED","HIGH",alert.getMessage());
+        var errors=new ArrayList<String>();
+        for(String kind:com.trackpro.service.FleetReportCatalog.KINDS){
+            var schema=http.perform(get("/api/v1/reports/"+kind+"/schema").header("Authorization",actor.token())).andReturn().getResponse();assertEquals(200,schema.getStatus(),kind+": "+schema.getContentAsString());
+            var response=http.perform(get("/api/v1/reports/"+kind).header("Authorization",actor.token()).param("from",from.toString()).param("to",to.toString())).andReturn().getResponse();if(response.getStatus()!=200){errors.add(kind+": "+response.getContentAsString());continue;}
+            var body=mapper.readTree(response.getContentAsString());assertTrue(body.path("content").isArray(),kind);for(var row:body.path("content"))assertNotEquals(other.getId().toString(),row.path("deviceId").asText(),kind);
+            if(Set.of("trips","mileage","poi-visits","geofence-activity","speeding","driver-scoreboard","group-summary","engine-hours","trips-between-geofences").contains(kind)&&body.path("totalElements").asInt()==0)errors.add(kind+": missing expected fixture rows");
+        }
+        assertTrue(errors.isEmpty(),String.join("\n",errors));
+        var export=http.perform(get("/api/v1/reports/speeding/export").header("Authorization",actor.token()).param("from",from.toString()).param("to",to.toString())).andReturn().getResponse();assertEquals(200,export.getStatus());assertTrue(export.getContentAsString().contains("Scoped speeding fixture"));
+        var filtered=http.perform(get("/api/v1/reports/speeding").header("Authorization",actor.token()).param("from",from.toString()).param("to",to.toString()).param("search","no matching event")).andReturn().getResponse();assertEquals(0,mapper.readTree(filtered.getContentAsString()).path("summary").path("rows").asInt());
     }
 }

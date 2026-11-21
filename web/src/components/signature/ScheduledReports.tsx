@@ -7,6 +7,7 @@ import { rowsFrom, type DataRow } from "./data";
 import styles from "./ScheduledReports.module.css";
 import { useConfirm } from "./ConfirmDialog";
 import { FiX } from "react-icons/fi";
+import { useSearchParams } from "next/navigation";
 
 type Schedule = DataRow & { id: string; name: string; reportKind: string; reportTitle: string; frequency: string; timeZone: string; nextRunLocal: string; nextRunAt: string | null; periodDays: number; format: string; channel: string; recipients: string[]; active: boolean; version: number };
 type Metadata = { reports: { kind: string; title: string; note: string }[]; emailConfigured: boolean; timeZones: string[]; canWrite: boolean };
@@ -27,6 +28,8 @@ function initial(metadata: Metadata, row?: Schedule | null): Draft {
   return { name: row?.name ?? "", reportKind: row?.reportKind ?? metadata.reports[0]?.kind ?? "", frequency: row?.frequency ?? "WEEKLY", timeZone, nextRunLocal: row?.nextRunLocal?.slice(0, 16) ?? `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`, periodDays: row?.periodDays ?? 7, format: row?.format ?? "xlsx", channel: row?.channel ?? "IN_APP", recipients: row?.recipients.join(", ") ?? "", active: row?.active ?? true };
 }
 export default function ScheduledReports({ maintenance = false }: { maintenance?: boolean }) {
+  const requestedReport = useSearchParams().get("report");
+  const appliedPreset = useRef<string | null>(null);
   const area = maintenance ? "maintenance" : "reports";
   const page = pageById(maintenance ? "maintenance-delivery" : "delivery")!;
   const endpoint = `/api/report-schedules?area=${area}`;
@@ -36,6 +39,14 @@ export default function ScheduledReports({ maintenance = false }: { maintenance?
   const [legacy, setLegacy] = useState<DataRow[]>([]), [legacyId, setLegacyId] = useState<string | null>(null);
   const [askConfirm, confirmDialog] = useConfirm();
   const formDialog = useRef<HTMLDialogElement>(null), historyDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!metadata?.canWrite || !requestedReport || appliedPreset.current === requestedReport) return;
+    const report = metadata.reports.find((report) => report.kind === requestedReport);
+    if (!report) return;
+    appliedPreset.current = requestedReport;
+    const timer = setTimeout(() => { setEditing(null); setDraft({ ...initial(metadata), reportKind: requestedReport, name: report.title }); }, 0);
+    return () => clearTimeout(timer);
+  }, [metadata, requestedReport]);
   const target = useCallback((path: string) => `/api/report-schedules/${path}?area=${area}`, [area]);
   useEffect(() => {
     const controller = new AbortController();

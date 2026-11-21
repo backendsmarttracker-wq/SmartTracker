@@ -41,16 +41,16 @@ function currentRange() {
   start.setHours(0, 0, 0, 0);
   return { label: "Today", from: localDate(start), to: localDate(end) };
 }
-export default function ReportWorkspace({ id }: { id: string }) {
+export default function ReportWorkspace({ id, initialKind }: { id: string; initialKind?: string }) {
   const { scope, account } = useWorkspace();
   const query = useSearchParams();
   const reportType = query.get("type");
   const options = useMemo(
     () =>
-      kinds[id] ?? [
+      initialKind ? [{ kind: initialKind, label: "Report" }] : kinds[id] ?? [
         { kind: reportType ?? "fuel-consumption", label: "Report" },
       ],
-    [id, reportType],
+    [id, reportType, initialKind],
   );
   const [tableQuery, setTableQuery] = useState({ search: "", sort: "" });
   const [kind, setKind] = useState(options[0].kind),
@@ -64,7 +64,7 @@ export default function ReportWorkspace({ id }: { id: string }) {
     [exporting, setExporting] = useState(false);
   const dateMenu = useRef<HTMLDetailsElement>(null),
     exportMenu = useRef<HTMLDetailsElement>(null);
-  const prefs = `st-report-tab:${account.id}:${id}`;
+  const prefs = `st-report-tab:${account.id}:${id}:${initialKind ?? ""}`;
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -131,7 +131,7 @@ export default function ReportWorkspace({ id }: { id: string }) {
               "Choose a date range of at most 31 days, with the end after the start.",
             );
           }
-          const result = await fetch(`/api/reports/${kind}?${params}&size=1`, {
+          const result = await fetch(`/api/reports/${kind}?${exportParams}&size=1`, {
             signal: controller.signal,
             cache: "no-store",
           });
@@ -156,7 +156,7 @@ export default function ReportWorkspace({ id }: { id: string }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [kind, params, valid, scope, revision]);
+  }, [kind, exportParams, valid, scope, revision]);
   const columns = useMemo<Column[]>(
     () =>
       definition?.columns.map((column) => ({
@@ -333,7 +333,7 @@ export default function ReportWorkspace({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        page={page}
+        page={initialKind && definition ? { ...page, title: definition.title } : page}
         onRefresh={() => {
           if (range.label !== "Custom") choosePeriod(range.label);
           setRevision((value) => value + 1);

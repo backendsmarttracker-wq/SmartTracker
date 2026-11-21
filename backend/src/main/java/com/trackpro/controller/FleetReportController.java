@@ -26,15 +26,16 @@ public class FleetReportController {
     private final FuelReportService fuel;
     private final OperationalReportService operational;
     private final com.trackpro.service.DeviceDirectoryService directory;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.service.TrackingReportService tracking;
     public FleetReportController(FuelReportService fuel,OperationalReportService operational,com.trackpro.service.DeviceDirectoryService directory){this.fuel=fuel;this.operational=operational;this.directory=directory;}
-    private FuelReportService.Definition schema(String kind){return kind.startsWith("fuel-")?FuelReportService.definition(kind):OperationalReportService.definition(kind);}
+    private FuelReportService.Definition schema(String kind){return com.trackpro.service.TrackingReportService.KINDS.contains(kind)?com.trackpro.service.TrackingReportService.definition(kind):kind.startsWith("fuel-")?FuelReportService.definition(kind):OperationalReportService.definition(kind);}
     @GetMapping("/{kind}/schema")
     public FuelReportService.Definition definition(@PathVariable String kind){CurrentUser.principal();return schema(kind);}
     private List<Map<String,Object>> data(String kind,Instant from,Instant to,List<UUID> orgIds){
         FuelReportService.validatePeriod(from,to);CurrentUser.principal();
         directory.validateSelection(orgIds);
         // Regenerate derived results rather than caching them across authority or ownership changes.
-        return kind.startsWith("fuel-")?fuel.rows(kind,from,to,orgIds):operational.rows(kind,from,to,orgIds);
+        return com.trackpro.service.TrackingReportService.KINDS.contains(kind)?tracking.rows(kind,from,to,orgIds):kind.startsWith("fuel-")?fuel.rows(kind,from,to,orgIds):operational.rows(kind,from,to,orgIds);
     }
     @GetMapping("/{kind}")
     public Map<String,Object> result(@PathVariable String kind,@RequestParam Instant from,@RequestParam Instant to,
@@ -42,7 +43,7 @@ public class FleetReportController {
             @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="") String status){
         var definition=schema(kind);var source=data(kind,from,to,organisationId);var rows=filtered(definition,source,search,sort,status);
         int safeSize=Math.max(1,Math.min(100,size)),safePage=Math.max(0,page),start=(int)Math.min(rows.size(),(long)safePage*safeSize),end=Math.min(rows.size(),start+safeSize);
-        var result=new LinkedHashMap<String,Object>();result.put("content",rows.subList(start,end));result.put("totalElements",rows.size());result.put("totalPages",Math.max(1,(int)Math.ceil(rows.size()/(double)safeSize)));result.put("number",safePage);result.put("size",safeSize);result.put("summary",summary(source,definition));return result;
+        var result=new LinkedHashMap<String,Object>();result.put("content",rows.subList(start,end));result.put("totalElements",rows.size());result.put("totalPages",Math.max(1,(int)Math.ceil(rows.size()/(double)safeSize)));result.put("number",safePage);result.put("size",safeSize);result.put("summary",summary(rows,definition));return result;
     }
     private List<Map<String,Object>> filtered(FuelReportService.Definition definition,List<Map<String,Object>> source,String search,String sort,String status){
         if(search.length()>256)throw new BadRequestException("Search must contain at most 256 characters");

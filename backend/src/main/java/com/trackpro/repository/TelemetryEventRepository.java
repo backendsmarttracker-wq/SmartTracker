@@ -60,7 +60,7 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
           AND e.event_time<CASE WHEN t.ended_at IS NOT NULL AND t.ended_at<:to THEN t.ended_at ELSE :to END
           AND e.odometer_m IS NOT NULL AND e.odometer_m>=0
       )
-      SELECT trip_id AS "tripId",
+      SELECT CAST(trip_id AS VARCHAR(36)) AS "tripId",
         CAST(SUM(CASE WHEN previous_m IS NOT NULL AND odometer_m>=previous_m THEN odometer_m-previous_m ELSE 0 END) AS DOUBLE PRECISION) AS "distanceM",
         COUNT(*) AS "samples" FROM samples GROUP BY trip_id
       """,nativeQuery=true)
@@ -79,7 +79,7 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
         WHERE device_id IN (:deviceIds) AND event_time >= :from AND event_time < :to AND EXISTS (SELECT 1 FROM devices visible_device WHERE visible_device.id=device_id AND (visible_device.data_visible_from IS NULL OR event_time>=visible_device.data_visible_from))
           AND odometer_m IS NOT NULL AND odometer_m >= 0
       )
-      SELECT device_id AS "deviceId",
+      SELECT CAST(device_id AS VARCHAR(36)) AS "deviceId",
         CAST(SUM(CASE WHEN previous_m IS NOT NULL AND odometer_m >= previous_m
           THEN odometer_m - previous_m ELSE 0 END) AS DOUBLE PRECISION) AS "distanceM",
         COUNT(*) AS "sampleCount"
