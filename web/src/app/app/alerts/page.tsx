@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AlertEvents from "@/components/signature/AlertEvents";
 import {
   FiAlertCircle,
   FiCalendar,
@@ -349,7 +350,7 @@ function Toggle({
   );
 }
 
-export default function AlertsPage() {
+function AlertSettingsPage() {
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [savedSettings, setSavedSettings] = useState<SavedSettingRow[]>([]);
@@ -813,4 +814,9 @@ export default function AlertsPage() {
       )}
     </div>
   );
+}
+
+export default function AlertsPage() {
+  const [settings, setSettings] = useState(false);
+  return settings ? <><button className="st-button" onClick={() => setSettings(false)}>Back to alert events</button><AlertSettingsPage /></> : <AlertEvents onSettings={() => setSettings(true)} />;
 }

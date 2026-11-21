@@ -57,6 +57,8 @@ export default function DataTable({
   searchable = true,
   importEndpoint,
   exportColumns,
+  bulkActions,
+  onExport,
 }: {
   id: string;
   endpoint: string;
@@ -77,6 +79,8 @@ export default function DataTable({
   /** Shows an Import button that posts CSV rows to this endpoint (vehicle/device import). */
   importEndpoint?: string;
   exportColumns?: Column[];
+  bulkActions?: (selected: DataRow[], clear: () => void) => ReactNode;
+  onExport?: () => void;
   /** Hide the search box when the server endpoint cannot search. */
   searchable?: boolean;
 }) {
@@ -436,7 +440,7 @@ export default function DataTable({
             <button
               className="st-button"
               disabled={loading || !filtered.length}
-              onClick={() => download()}
+              onClick={() => onExport ? onExport() : download()}
             >
               <FiDownload />
               Export CSV
@@ -453,6 +457,7 @@ export default function DataTable({
         {picked.length > 0 && (
           <div className="st-table-tools st-bulk" role="region" aria-label="Selected rows">
             <strong>{picked.length} selected</strong>
+            {bulkActions?.(filtered.filter((row, index) => picked.includes(rowKey(row, index))), () => setPicked([]))}
             <button className="st-button st-small" onClick={() => download(true)}>
               <FiDownload />
               Export selected

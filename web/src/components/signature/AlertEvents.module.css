@@ -1,0 +1,8 @@
+.page { display: grid; gap: 16px; padding-bottom: 24px; color: var(--st-ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 20px; }
+.filters label { display: grid; gap: 5px; font-size: 12px; color: var(--st-muted); }
+.filters input, .filters select { width: 190px; padding: 8px; border: 1px solid var(--st-line); border-radius: 7px; background: var(--st-surface); color: var(--st-ink); }
+.severity { display: inline-flex; padding: 3px 8px; border-radius: 20px; background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); }
+.severity[data-level=HIGH] { background: color-mix(in srgb, var(--st-red) 12%, transparent); color: var(--st-red); }
+.severity[data-level=MEDIUM] { background: color-mix(in srgb, var(--st-amber) 12%, transparent); color: var(--st-amber); }
+.page :global(.st-kpi-card[aria-pressed=true]) { outline: 2px solid var(--st-blue); outline-offset: -2px; }
