@@ -51,6 +51,17 @@ public class AdminDeviceService {
         return deviceRepository.findAll(pageable).map(AdminDeviceService::toDto);
     }
 
+    /** Paged admin register with optional search (name, IMEI, plate, account name), status and plated-only filters. */
+    @Transactional
+    public Page<AdminDeviceDto> search(String search, List<String> statuses, boolean plated, UUID accountId, Pageable pageable) {
+        String term = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        if (term.length() > 200) term = term.substring(0, 200);
+        List<String> wanted = statuses == null ? List.of() : statuses.stream().filter(value -> value != null && !value.isBlank()).toList();
+        return deviceRepository.adminSearch(term, wanted.isEmpty(), wanted.isEmpty() ? List.of("") : wanted, plated,
+                accountId == null, accountId == null ? new UUID(0, 0) : accountId, pageable)
+                .map(AdminDeviceService::toDto);
+    }
+
     @Transactional
     public AdminDeviceDto get(UUID id) {
         return toDto(deviceRepository.findById(id).orElseThrow(() -> new NotFoundException("Device not found")));

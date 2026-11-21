@@ -1,10 +1,14 @@
 "use client";
-import RowActions from "@/components/signature/RowActions";
 import Modal from "@/components/signature/Modal";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { FiSearch, FiPlus, FiX, FiCheckCircle, FiRefreshCw } from "react-icons/fi";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { FiSearch, FiPlus, FiX, FiCheckCircle } from "react-icons/fi";
+import DataTable, { type Column } from "@/components/signature/DataTable";
+import FilterMenu from "@/components/signature/FilterMenu";
+import AccountPicker from "@/components/signature/AccountPicker";
+import DevicePicker from "@/components/signature/DevicePicker";
+import type { DataRow } from "@/components/signature/data";
 import { Device } from "@/admin/data/mockData";
 import { OBJECT_ICON_OPTIONS, objectIconLabel, objectIconSvg, normaliseObjectIcon, type ObjectIconKey } from "@/lib/objectIcons";
 import { useConfirm } from "@/components/signature/ConfirmDialog";
@@ -50,12 +54,52 @@ function calibrationText(value?: string | null) {
   } catch { return ""; }
 }
 
+type AdminUser = { id: string; displayName: string; email: string };
+/** Users matching the search, paged on the server (the platform can hold far more than one page of users). */
+function useAdminUserSearch(query: string) {
+  const [result, setResult] = useState<{ key: string; rows: AdminUser[]; error: string }>({ key: "", rows: [], error: "" });
+  const key = query.trim();
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/admin/users?size=20&sort=displayName,asc&search=${encodeURIComponent(key)}`, { signal: controller.signal, cache: "no-store" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw Error(data?.message ?? "Users unavailable.");
+        const rows = (Array.isArray(data?.content) ? data.content : []).map((user: AdminUser) => ({ id: String(user.id), displayName: user.displayName, email: user.email }));
+        if (!controller.signal.aborted) setResult({ key, rows, error: "" });
+      } catch (cause) {
+        if (!controller.signal.aborted) setResult({ key, rows: [], error: cause instanceof Error ? cause.message : "Users unavailable." });
+      }
+    }, 200);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [key]);
+  return { rows: result.key === key ? result.rows : [], loading: result.key !== key, error: result.key === key ? result.error : "" };
+}
+
+function AdminUserSelect({ value, onChange, required = false }: { value: string; onChange: (id: string, name: string) => void; required?: boolean }) {
+  const [query, setQuery] = useState(""), [chosen, setChosen] = useState<AdminUser | null>(null);
+  const { rows, loading, error } = useAdminUserSearch(query);
+  return (
+    <div className="st-form-stack">
+      <Input type="search" placeholder="Search users" maxLength={200} value={query} onChange={e => setQuery(e.target.value)} aria-label="Search users" />
+      <Select required={required} value={value} onChange={e => {
+        const user = rows.find(row => row.id === e.target.value) ?? null;
+        setChosen(user);
+        onChange(e.target.value, user ? user.displayName : "");
+      }}>
+        <option value="">— None —</option>
+        {value && !rows.some(row => row.id === value) && <option value={value}>{chosen?.id === value ? `${chosen.displayName} (${chosen.email})` : "Selected user"}</option>}
+        {rows.map(u => <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>)}
+      </Select>
+      {loading ? <small role="status">Searching users…</small> : error ? <small role="alert" className="st-error">{error}</small> : null}
+    </div>
+  );
+}
+
 interface AddDeviceModalProps {
   onClose: () => void;
   onSuccess: (devices: Device[]) => void;
-  orgs: { id: string; name: string }[];
-  users: { id: string; displayName: string; email: string }[];
-  devices: DeviceEx[];
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -125,7 +169,7 @@ function ObjectIconPicker({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceModalProps) {
+function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
   const [mode, setMode] = useState<FormMode>("single");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -147,6 +191,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
   const [serialNo, setSerialNo]       = useState("");
   const [assignMode, setAssignMode]   = useState<"org" | "user">("org");
   const [assignOrg, setAssignOrg]     = useState("");
+  const [assignOrgName, setAssignOrgName] = useState("");
   const [assignUser, setAssignUser]   = useState("");
   const [assignVehicle, setAssignVehicle] = useState("");
   const [notes, setNotes]             = useState("");
@@ -163,6 +208,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
   const [bulkFirmware, setBulkFirmware] = useState("v4.2.1");
   const [bulkAssignMode, setBulkAssignMode] = useState<"org" | "user">("org");
   const [bulkOrg, setBulkOrg]         = useState("");
+  const [bulkOrgName, setBulkOrgName] = useState("");
   const [bulkUser, setBulkUser]       = useState("");
   const [bulkSimNumber, setBulkSimNumber] = useState("");
   const [bulkManufacturer, setBulkManufacturer] = useState("");
@@ -212,8 +258,6 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
         setError(d?.message ?? "Failed to add device.");
         return;
       }
-      const org = orgs.find(o => o.id === assignOrg);
-      const user = users.find(u => u.id === assignUser);
       const newDevice: Device = {
         id: `d${Date.now()}`,
         imei: imei.trim(),
@@ -221,12 +265,11 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
         firmware,
         vehicle: assignVehicle || "—",
         orgId: assignOrg || null,
-        orgName: org?.name ?? "Unassigned",
+        orgName: assignOrg ? assignOrgName : "Unassigned",
         status: "Unassigned",
         lastPing: "Never",
         objectIcon,
       };
-      void user;
       setSuccess(true);
       onSuccess([newDevice]);
     } finally {
@@ -261,7 +304,6 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
         setError(d?.message ?? "Failed to add devices.");
         return;
       }
-      const org = orgs.find(o => o.id === bulkOrg);
       const newDevices: Device[] = lines.map((im, i) => ({
         id: `d${Date.now()}${i}`,
         imei: im,
@@ -269,7 +311,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
         firmware: bulkFirmware,
         vehicle: "—",
         orgId: bulkOrg || null,
-        orgName: org?.name ?? "Unassigned",
+        orgName: bulkOrg ? bulkOrgName : "Unassigned",
         status: "Unassigned" as const,
         lastPing: "Never",
         objectIcon: bulkObjectIcon,
@@ -353,11 +395,11 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                   </Field>
                   {type === "Dashcam" && <>
                     <Field label="Device ID *"><Input required inputMode="numeric" placeholder="e.g. 628072025645" value={serialNo} onChange={e => setSerialNo(e.target.value.replace(/\D/g, ""))} maxLength={20} /></Field>
-                    <Field label="Assigned Vehicle (optional)"><Select value={gatewayDeviceId} onChange={e => setGatewayDeviceId(e.target.value)}><option value="">Standalone dashcam</option>{devices.filter(d => d.type !== "Fuel Sensor" && d.type !== "Dashcam").map(d => <option key={d.id} value={d.id}>{d.name || d.imei} ({d.imei})</option>)}</Select></Field>
+                    <Field label="Assigned Vehicle (optional)"><DevicePicker kind="vehicles" label="Assigned vehicle" value={gatewayDeviceId} onChange={setGatewayDeviceId} /></Field>
                   </>}
                   {type === "Fuel Sensor" && <>
                     <Field label="BLE MAC Address *"><Input required placeholder="AA:BB:CC:DD:EE:FF" value={bleMacAddress} onChange={e => setBleMacAddress(e.target.value.toUpperCase())} /></Field>
-                    <Field label="Assigned Vehicle / Gateway Tracker *"><Select required value={gatewayDeviceId} onChange={e => setGatewayDeviceId(e.target.value)}><option value="">Select vehicle tracker</option>{devices.filter(d => d.type !== "Fuel Sensor" && d.type !== "Dashcam").map(d => <option key={d.id} value={d.id}>{d.name || d.imei} ({d.imei})</option>)}</Select></Field>
+                    <Field label="Assigned Vehicle / Gateway Tracker *"><DevicePicker kind="vehicles" label="Gateway tracker" required value={gatewayDeviceId} onChange={setGatewayDeviceId} /></Field>
                     <Field label="Measurement Range"><Select value={fuelMeasurementRange} onChange={e => setFuelMeasurementRange(e.target.value)}><option value="4095">1-4095 (recommended)</option><option value="1023">1-1023 (sensor under 500 mm)</option></Select></Field>
                     <Field label="Tank Capacity (litres) *"><Input required type="number" min="1" step="0.1" placeholder="e.g. 300" value={tankCapacityLiters} onChange={e => setTankCapacityLiters(e.target.value)} /></Field>
                     <Field label="Low Sensor Battery (mV)"><Input type="number" min="2500" max="4000" value={sensorBatteryLowMv} onChange={e => setSensorBatteryLowMv(e.target.value)} /></Field>
@@ -430,17 +472,11 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                   <div className="grid grid-cols-2 gap-3">
                     {assignMode === "org" ? (
                       <Field label="Assign to Organisation">
-                        <Select required value={assignOrg} onChange={e => setAssignOrg(e.target.value)}>
-                          <option value="">— None —</option>
-                          {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                        </Select>
+                        <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="— None —" required value={assignOrg} onChange={(id, name) => { setAssignOrg(id); setAssignOrgName(name ?? ""); }} />
                       </Field>
                     ) : (
                       <Field label="Assign to User">
-                        <Select required value={assignUser} onChange={e => setAssignUser(e.target.value)}>
-                          <option value="">— None —</option>
-                          {users.map(u => <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>)}
-                        </Select>
+                        <AdminUserSelect required value={assignUser} onChange={id => setAssignUser(id)} />
                       </Field>
                     )}
                     <Field label="Vehicle Plate / Name">
@@ -536,15 +572,9 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                     </div>
                   </div>
                   {bulkAssignMode === "org" ? (
-                    <Select value={bulkOrg} onChange={e => setBulkOrg(e.target.value)}>
-                      <option value="">— None —</option>
-                      {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                    </Select>
+                    <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="— None —" value={bulkOrg} onChange={(id, name) => { setBulkOrg(id); setBulkOrgName(name ?? ""); }} />
                   ) : (
-                    <Select value={bulkUser} onChange={e => setBulkUser(e.target.value)}>
-                      <option value="">— None —</option>
-                      {users.map(u => <option key={u.id} value={u.id}>{u.displayName} ({u.email})</option>)}
-                    </Select>
+                    <AdminUserSelect value={bulkUser} onChange={id => setBulkUser(id)} />
                   )}
                 </div>
 
@@ -573,12 +603,11 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
 
 interface EditDeviceModalProps {
   device: DeviceEx;
-  devices: DeviceEx[];
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModalProps) {
+function EditDeviceModal({ device, onClose, onSuccess }: EditDeviceModalProps) {
   const [name, setName] = useState(device.name ?? "");
   const [deviceType, setDeviceType] = useState<string>(device.type ?? "GPS Tracker");
   const [firmware, setFirmware] = useState(device.firmware ?? "");
@@ -665,11 +694,11 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
             <div className="col-span-2"><Field label={`Object Icon: ${objectIconLabel(objectIcon)}`}><ObjectIconPicker value={objectIcon} onChange={setObjectIcon} /></Field></div>
             {deviceType === "Dashcam" && <>
               <Field label="Device ID *"><Input required inputMode="numeric" value={serialNo} onChange={e => setSerialNo(e.target.value.replace(/\D/g, ""))} maxLength={20} /></Field>
-              <Field label="Assigned Vehicle (optional)"><Select value={gatewayDeviceId} onChange={e => setGatewayDeviceId(e.target.value)}><option value="">Standalone dashcam</option>{devices.filter(item => item.id !== device.id && item.type !== "Fuel Sensor" && item.type !== "Dashcam").map(item => <option key={item.id} value={item.id}>{item.name || item.imei} ({item.imei})</option>)}</Select></Field>
+              <Field label="Assigned Vehicle (optional)"><DevicePicker kind="vehicles" label="Assigned vehicle" value={gatewayDeviceId} onChange={(id) => setGatewayDeviceId(id === device.id ? "" : id)} /></Field>
             </>}
             {deviceType === "Fuel Sensor" && <>
               <Field label="BLE MAC Address *"><Input required value={bleMacAddress} onChange={e => setBleMacAddress(e.target.value.toUpperCase())} /></Field>
-              <Field label="Assigned Vehicle / Gateway Tracker *"><Select required value={gatewayDeviceId} onChange={e => setGatewayDeviceId(e.target.value)}><option value="">Select vehicle tracker</option>{devices.filter(item => item.id !== device.id && item.type !== "Fuel Sensor" && item.type !== "Dashcam").map(item => <option key={item.id} value={item.id}>{item.name || item.imei} ({item.imei})</option>)}</Select></Field>
+              <Field label="Assigned Vehicle / Gateway Tracker *"><DevicePicker kind="vehicles" label="Gateway tracker" required value={gatewayDeviceId} onChange={(id) => setGatewayDeviceId(id === device.id ? "" : id)} /></Field>
               <Field label="Measurement Range"><Select value={fuelMeasurementRange} onChange={e => setFuelMeasurementRange(e.target.value)}><option value="4095">1-4095 (recommended)</option><option value="1023">1-1023 (under 500 mm)</option></Select></Field>
               <Field label="Tank Capacity (litres) *"><Input required type="number" min="1" step="0.1" value={tankCapacityLiters} onChange={e => setTankCapacityLiters(e.target.value)} /></Field>
               <Field label="Low Sensor Battery (mV)"><Input type="number" min="2500" max="4000" value={sensorBatteryLowMv} onChange={e => setSensorBatteryLowMv(e.target.value)} /></Field>
@@ -775,16 +804,16 @@ function fromApiDto(d: any): DeviceEx {
   };
 }
 
-function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
+function UserAssignmentModal({ device, saving, onClose, onSave }: {
   device: DeviceEx;
-  users: { id: string; displayName: string; email: string }[];
   saving: boolean;
   onClose: () => void;
   onSave: (userIds: string[]) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(device.assignedUserIds);
   const [query, setQuery] = useState("");
-  const visibleUsers = users.filter(user => `${user.displayName} ${user.email}`.toLowerCase().includes(query.toLowerCase()));
+  // Searched on the server, so every platform user can be found, not only a first page.
+  const { rows: visibleUsers, loading: searchingUsers } = useAdminUserSearch(query);
 
   function toggle(userId: string) {
     setSelected(current => current.includes(userId) ? current.filter(id => id !== userId) : [...current, userId]);
@@ -818,7 +847,7 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
                 </label>
               );
             })}
-            {visibleUsers.length === 0 && <p className="py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>No users found.</p>}
+            {visibleUsers.length === 0 && <p role="status" className="py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>{searchingUsers ? "Searching users…" : "No users found."}</p>}
           </div>
           <div className="mt-5 flex gap-3">
             <button type="button" onClick={onClose} className="h-10 flex-1 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>Cancel</button>
@@ -830,53 +859,85 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
   );
 }
 
+const STATUS_FILTERS: Record<string, string[]> = { Online: ["Assigned", "Online"], Offline: ["Offline"], Unassigned: ["Unassigned"] };
+const EMPTY_FILTERS = { status: "", organisationId: "" };
+
+function ActivationBadge({ status }: { status: string }) {
+  const ac = ACTIVATION_COLORS[status] ?? ACTIVATION_COLORS.UNACTIVATED;
+  return <span className={`inline-flex items-center h-5 px-2 rounded text-[10px] font-bold gap-1${ac.pulse ? " animate-pulse" : ""}`} style={{ background: ac.bg, color: ac.color }}>{ac.label}</span>;
+}
+
+/** Activation and SIM details plus account assignment (searchable, so every account is reachable). */
+function DeviceDetailsModal({ device, busy, onAssign, onClose }: { device: DeviceEx; busy: boolean; onAssign: (orgId: string) => void; onClose: () => void }) {
+  const items: [string, React.ReactNode][] = [
+    ["SIM Number", <span key="sim" className="font-mono">{device.simNumber || "—"}</span>],
+    ["Manufacturer", device.manufacturer || "—"],
+    ["Server Configured", <span key="server" style={{ color: device.serverConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{device.serverConfigured ? "Yes" : "No"}</span>],
+    ["APN Configured", <span key="apn" style={{ color: device.apnConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{device.apnConfigured ? "Yes" : "No"}</span>],
+    ["Last Checked", device.activationAttemptedAt ? new Date(device.activationAttemptedAt).toLocaleString() : "Never"],
+    ["Confirmed Live", device.activationConfirmedAt ? new Date(device.activationConfirmedAt).toLocaleString() : "—"],
+    ["Retry Attempts", device.activationAttempts],
+  ];
+  return (
+    <Modal title="Device details" onClose={onClose} busy={busy} className="st-legacy-device-modal">
+      <div className="w-full max-w-lg rounded-2xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
+        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
+          <div>
+            <h2 className="text-sm font-bold text-[var(--st-ink)]">{device.name || device.imei}</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--st-muted)" }}>{device.imei} · {device.orgName}</p>
+          </div>
+          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--st-soft)]" aria-label="Close"><FiX size={15} /></button>
+        </div>
+        <div className="p-5 grid grid-cols-2 gap-4 text-[11px]">
+          <div className="st-field col-span-2"><span>Assign account</span>
+            <AccountPicker endpoint="/api/admin/accounts" label="Account" emptyLabel="Choose an account" disabled={busy} value={device.orgId ?? ""} onChange={(orgId) => { if (orgId) onAssign(orgId); }} />
+          </div>
+          {items.map(([label, value]) => (
+            <div key={label}>
+              <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">{label}</div>
+              <div className="text-[var(--st-ink)]">{value}</div>
+            </div>
+          ))}
+          {device.lastSmsReply && (
+            <div className="col-span-2">
+              <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last SMS Reply</div>
+              <div className="font-mono text-[10px] px-2 py-1.5 rounded-lg break-all" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>{device.lastSmsReply}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export default function DeviceManagerPage() {
   const [askConfirm, confirmDialog] = useConfirm();
-  const [devices, setDevices] = useState<DeviceEx[]>([]);
-  const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
-  const [users, setUsers] = useState<{ id: string; displayName: string; email: string }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [apiAvailable, setApiAvailable] = useState(false);
-  const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
+  const [revision, setRevision] = useState(0);
+  const [filters, setFilters] = useState(EMPTY_FILTERS), [draft, setDraft] = useState(EMPTY_FILTERS);
   const [showModal, setShowModal] = useState(false);
   const [editingDevice, setEditingDevice] = useState<DeviceEx | null>(null);
   const [userAssignmentDevice, setUserAssignmentDevice] = useState<DeviceEx | null>(null);
+  const [detailsDevice, setDetailsDevice] = useState<DeviceEx | null>(null);
   const [assigningId, setAssigningId] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
   const wsRef = useRef<WebSocket | null>(null);
+  const refreshTimer = useRef<number | null>(null);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  /** Live activation events arrive in bursts; refresh the visible page at most once a second. */
+  const scheduleRefresh = useCallback(() => {
+    if (refreshTimer.current) return;
+    refreshTimer.current = window.setTimeout(() => { refreshTimer.current = null; refresh(); }, 1000);
+  }, [refresh]);
+  useEffect(() => () => { if (refreshTimer.current) window.clearTimeout(refreshTimer.current); }, []);
 
-  async function loadDevices() {
-    setLoading(true);
-    try {
-      const [dRes, oRes, uRes] = await Promise.allSettled([
-        fetch("/api/admin/devices?size=500"),
-        fetch("/api/admin/organisations?size=100"),
-        fetch("/api/admin/users?size=200"),
-      ]);
-      if (dRes.status === "fulfilled" && dRes.value.ok) {
-        const data = await dRes.value.json();
-        const list = data?.content ?? data ?? [];
-        setDevices(Array.isArray(list) ? list.map(fromApiDto) : []);
-        setApiAvailable(true);
-      }
-      if (oRes.status === "fulfilled" && oRes.value.ok) {
-        const data = await oRes.value.json();
-        setOrgs((data?.content ?? data ?? []).map((o: { id: string; name: string }) => ({ id: o.id, name: o.name })));
-      }
-      if (uRes.status === "fulfilled" && uRes.value.ok) {
-        const data = await uRes.value.json();
-        setUsers((data?.content ?? data ?? []).map((u: { id: string; displayName: string; email: string }) => ({ id: u.id, displayName: u.displayName, email: u.email })));
-      }
-    } catch {
-      // silently stay empty
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { const initial = window.setTimeout(() => { void loadDevices(); }, 0); return () => window.clearTimeout(initial); }, []);
+  const endpoint = useMemo(() => {
+    const query = new URLSearchParams();
+    for (const status of STATUS_FILTERS[filters.status] ?? []) query.append("status", status);
+    if (filters.organisationId) query.set("organisationId", filters.organisationId);
+    const text = query.toString();
+    return text ? `/api/admin/devices?${text}` : "/api/admin/devices";
+  }, [filters]);
 
   // WebSocket subscription — live activation status updates
   useEffect(() => {
@@ -910,13 +971,7 @@ export default function DeviceManagerPage() {
         if (msgMatch) {
           try {
             const event = JSON.parse(msgMatch[1]);
-            if (event?.imei && event?.activationStatus) {
-              setDevices(prev => prev.map(d =>
-                d.imei === event.imei
-                  ? { ...d, activationStatus: event.activationStatus }
-                  : d
-              ));
-            }
+            if (event?.imei && event?.activationStatus) scheduleRefresh();
           } catch { /* ignore malformed */ }
           stompBuffer = "";
         }
@@ -924,110 +979,55 @@ export default function DeviceManagerPage() {
       sock.onerror = () => { /* silently ignore if WS unavailable */ };
     } catch { /* silently ignore */ }
     return () => { closed = true; wsRef.current?.close(); };
-  }, []);
+  }, [scheduleRefresh]);
 
   const handleCheckNow = useCallback(async (imei: string) => {
     setCheckingId(imei);
     try {
       await fetch(`/api/admin/devices/${imei}/check`, { method: "POST" });
-      setDevices(prev => prev.map(d =>
-        d.imei === imei ? { ...d, activationStatus: "PENDING" } : d
-      ));
+      refresh();
     } finally {
       setCheckingId(null);
     }
-  }, []);
-
-  const filtered = devices.filter(d => {
-    const q = search.toLowerCase();
-    const matchSearch = d.imei.includes(q) || d.vehicle.toLowerCase().includes(q) || d.orgName.toLowerCase().includes(q);
-    const matchStatus = filterStatus === "All" || d.status === filterStatus;
-    return matchSearch && matchStatus;
-  });
-
-  function handleSuccess(_newDevices: Device[]) {
-    if (apiAvailable) {
-      loadDevices();
-    } else {
-      const extended: DeviceEx[] = _newDevices.map(d => ({
-        ...d,
-        assignedUserIds: [],
-        assignedUserNames: [],
-        activationStatus: "UNACTIVATED",
-        activationAttempts: 0,
-        serverConfigured: false,
-        apnConfigured: false,
-      }));
-      setDevices(prev => [...extended, ...prev]);
-    }
-  }
-
-  async function handleDeviceUpdated() {
-    setEditingDevice(null);
-    await loadDevices();
-  }
+  }, [refresh]);
 
   async function handleDelete(id: string) {
     if (!(await askConfirm({ title: "Archive device", message: "Archive this device? It leaves the live fleet and frees its licence and IMEI; its tracking history is kept.", confirmLabel: "Archive device" }))) return;
-    if (apiAvailable) {
-      await fetch(`/api/admin/devices/${id}`, { method: "DELETE" });
-      setDevices(prev => prev.filter(d => d.id !== id));
-    } else {
-      setDevices(prev => prev.filter(d => d.id !== id));
+    const response = await fetch(`/api/admin/devices/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) setActionError("The device could not be archived. Retry.");
+    refresh();
+  }
+
+  async function patchDevice(id: string, body: Record<string, unknown>) {
+    setAssigningId(id);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/admin/devices/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error("The device could not be updated.");
+      refresh();
+      return true;
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "The device could not be updated.");
+      return false;
+    } finally {
+      setAssigningId(null);
     }
   }
 
-  async function handleUnassign(id: string) {
-    if (apiAvailable) {
-      setAssigningId(id);
-      try {
-        const res = await fetch(`/api/admin/devices/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({}),
-        });
-        if (res.ok) await loadDevices();
-      } finally {
-        setAssigningId(null);
-      }
-    } else {
-      setDevices(prev => prev.map(d => d.id === id ? { ...d, orgId: null, orgName: "—", vehicle: "—", status: "Unassigned" } : d));
-    }
-  }
-
-  async function handleAssign(id: string, orgId: string) {
-    if (apiAvailable) {
-      setAssigningId(id);
-      try {
-        const res = await fetch(`/api/admin/devices/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ organisationId: orgId }),
-        });
-        if (res.ok) await loadDevices();
-      } finally {
-        setAssigningId(null);
-      }
-    }
-  }
-
-  async function handleAssignUsers(id: string, userIds: string[]) {
-    if (apiAvailable) {
-      setAssigningId(id);
-      try {
-        const res = await fetch(`/api/admin/devices/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ userIds }),
-        });
-        if (!res.ok) throw new Error("Could not update user access");
-        await loadDevices();
-        setUserAssignmentDevice(null);
-      } finally {
-        setAssigningId(null);
-      }
-    }
-  }
+  const columns = useMemo<Column[]>(() => [
+    { key: "imei", label: "IMEI", render: (row: DataRow) => <span className="font-mono">{fromApiDto(row).imei}</span> },
+    { key: "deviceType", label: "Type" },
+    { key: "firmware", label: "Firmware" },
+    { key: "vehiclePlate", label: "Assigned vehicle", render: (row: DataRow) => fromApiDto(row).vehicle || "—" },
+    { key: "organisationName", label: "Organisation", sortable: false, render: (row: DataRow) => fromApiDto(row).orgName },
+    { key: "assignedUserNames", label: "Users", sortable: false, render: (row: DataRow) => { const names = fromApiDto(row).assignedUserNames; return <span title={names.join(", ")}>{names.length ? `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}` : "—"}</span>; } },
+    { key: "activationStatus", label: "Activation", render: (row: DataRow) => <ActivationBadge status={fromApiDto(row).activationStatus} /> },
+    { key: "status", label: "Status", render: (row: DataRow) => { const status = fromApiDto(row).status; const sc = STATUS_COLORS[status] ?? STATUS_COLORS.Offline; return <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: sc.bg, color: sc.color }}>{status}</span>; } },
+  ], []);
 
   return (
     <div className="space-y-4">
@@ -1035,201 +1035,80 @@ export default function DeviceManagerPage() {
       {showModal && (
         <AddDeviceModal
           onClose={() => setShowModal(false)}
-          onSuccess={(d) => { handleSuccess(d); setShowModal(false); }}
-          orgs={orgs}
-          users={users}
-          devices={devices}
+          onSuccess={() => { refresh(); setShowModal(false); }}
         />
       )}
       {editingDevice && (
         <EditDeviceModal
           device={editingDevice}
-          devices={devices}
           onClose={() => setEditingDevice(null)}
-          onSuccess={handleDeviceUpdated}
+          onSuccess={() => { setEditingDevice(null); refresh(); }}
         />
       )}
       {userAssignmentDevice && (
         <UserAssignmentModal
           device={userAssignmentDevice}
-          users={users}
           saving={assigningId === userAssignmentDevice.id}
           onClose={() => setUserAssignmentDevice(null)}
-          onSave={(userIds) => handleAssignUsers(userAssignmentDevice.id, userIds)}
+          onSave={(userIds) => { void patchDevice(userAssignmentDevice.id, { userIds }).then((saved) => { if (saved) setUserAssignmentDevice(null); }); }}
         />
       )}
-
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--st-muted)" }} />
-          <input
-            placeholder="Search by IMEI, vehicle, org…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 h-9 rounded-xl text-sm text-[var(--st-ink)] outline-none"
-            style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}
-          />
-        </div>
-        {["All", "Online", "Offline", "Unassigned"].map(s => (
-          <button key={s} onClick={() => setFilterStatus(s)}
-            className="h-9 px-3 rounded-xl text-xs font-semibold transition-colors"
-            style={{ background: filterStatus === s ? "var(--st-surface)" : "var(--st-soft)", color: filterStatus === s ? "var(--st-surface)" : "var(--st-muted)" }}>
-            {s}
+      {detailsDevice && (
+        <DeviceDetailsModal
+          device={detailsDevice}
+          busy={assigningId === detailsDevice.id}
+          onClose={() => setDetailsDevice(null)}
+          onAssign={(orgId) => { void patchDevice(detailsDevice.id, { organisationId: orgId }).then((saved) => { if (saved) setDetailsDevice(null); }); }}
+        />
+      )}
+      {actionError && <p role="alert" className="st-error">{actionError}</p>}
+      <DataTable
+        id="admin-devices"
+        endpoint={endpoint}
+        columns={columns}
+        serverPaged
+        scoped={false}
+        refreshKey={revision}
+        filterKey={JSON.stringify(filters)}
+        filters={
+          <FilterMenu
+            title="Device filters"
+            count={Object.values(filters).filter(Boolean).length}
+            onOpen={() => setDraft(filters)}
+            onApply={() => setFilters(draft)}
+            onClear={() => { setFilters(EMPTY_FILTERS); setDraft(EMPTY_FILTERS); }}
+          >
+            <label>
+              Status
+              <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))}>
+                <option value="">All statuses</option>
+                {Object.keys(STATUS_FILTERS).map((status) => <option key={status} value={status}>{status}</option>)}
+              </select>
+            </label>
+            <div className="st-field">
+              <span>Organisation</span>
+              <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="All organisations" value={draft.organisationId} onChange={(organisationId) => setDraft((current) => ({ ...current, organisationId }))} />
+            </div>
+          </FilterMenu>
+        }
+        actions={
+          <button onClick={() => setShowModal(true)} className="st-button st-primary">
+            <FiPlus size={13} /> Add Device(s)
           </button>
-        ))}
-
-        {/* Stats pills + API indicator */}
-        <div className="flex gap-2 ml-auto items-center">
-          <span className="hidden sm:flex items-center gap-1 text-[10px] px-2 h-6 rounded-lg font-semibold"
-            style={{ background: apiAvailable ? "color-mix(in srgb, var(--st-green) 10%, transparent)" : "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: apiAvailable ? "var(--st-green)" : "var(--st-amber)" }}>
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: apiAvailable ? "var(--st-green)" : "var(--st-amber)" }} />
-            {apiAvailable ? "Live" : "Demo"}
-          </span>
-          {[
-            { label: "Online", color: "var(--st-green)" },
-            { label: "Offline", color: "var(--st-muted)" },
-            { label: "Unassigned", color: "var(--st-amber)" },
-          ].map(({ label, color }) => (
-            <span key={label} className="hidden sm:flex items-center gap-1.5 text-[10px] font-semibold px-2 h-7 rounded-lg" style={{ background: "var(--st-soft)", color }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
-              {devices.filter(d => d.status === label).length} {label}
-            </span>
-          ))}
-          <button onClick={loadDevices} title="Refresh"
-            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-[var(--st-soft)]"
-            style={{ color: "var(--st-muted)" }}>
-            <FiRefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          </button>
-        </div>
-
-        <button onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 h-9 px-4 rounded-xl text-xs font-bold text-[var(--st-ink)]"
-          style={{ background: "var(--st-amber)" }}>
-          <FiPlus size={13} /> Add Device(s)
-        </button>
-      </div>
-
-      {/* Table */}
-      <div className="rounded-2xl overflow-hidden" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
-        <div className="st-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
-          <table className="st-table">
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--st-line)", color: "var(--st-muted)" }}>
-                {["IMEI", "Type", "Firmware", "Assigned Vehicle", "Organisation", "Users", "Activation", "Status", "Actions"].map(h => (
-                  <th key={h} className={h === "Actions" ? "st-row-actions-heading" : "text-left px-4 py-3 font-semibold whitespace-nowrap"}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>
-                    No devices match your search.
-                  </td>
-                </tr>
-              ) : filtered.map(d => {
-                const sc = STATUS_COLORS[d.status] ?? STATUS_COLORS.Offline;
-                const ac = ACTIVATION_COLORS[d.activationStatus] ?? ACTIVATION_COLORS.UNACTIVATED;
-                const isExpanded = expandedId === d.id;
-                return (
-                  <>
-                  <tr key={d.id} className="hover:bg-white/[0.03] transition-colors" style={{ borderBottom: isExpanded ? "none" : "1px solid var(--st-line)" }}>
-                    <td className="px-4 py-3 font-mono text-[var(--st-ink)]">{d.imei}</td>
-                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.type}</td>
-                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.firmware}</td>
-                    <td className="px-4 py-3 text-[var(--st-ink)]">{d.vehicle}</td>
-                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.orgName}</td>
-                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>
-                      <span title={d.assignedUserNames.join(", ")}>{d.assignedUserNames.length ? `${d.assignedUserNames.slice(0, 2).join(", ")}${d.assignedUserNames.length > 2 ? ` +${d.assignedUserNames.length - 2}` : ""}` : "—"}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center h-5 px-2 rounded text-[10px] font-bold gap-1${ac.pulse ? " animate-pulse" : ""}`}
-                        style={{ background: ac.bg, color: ac.color }}>
-                        {ac.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: sc.bg, color: sc.color }}>
-                        {d.status}
-                      </span>
-                    </td>
-                    <td className="st-row-actions-cell">
-                      <RowActions label={d.name || d.imei} items={[
-                        { label: "Edit device", onClick: () => setEditingDevice(d) },
-                        { label: "Assign account", disabled: assigningId === d.id, onClick: () => setExpandedId(d.id) },
-                        { label: "Manage user access", disabled: assigningId === d.id, onClick: () => setUserAssignmentDevice(d) },
-                        { label: isExpanded ? "Collapse details" : "View details", onClick: () => setExpandedId(isExpanded ? null : d.id) },
-                        { label: "Check activation now", disabled: checkingId === d.imei || d.activationStatus === "PENDING", onClick: () => { void handleCheckNow(d.imei); } },
-                        ...((d.orgId || d.ownerId || d.assignedUserIds.length > 0) ? [{ label: "Unassign", disabled: assigningId === d.id, onClick: () => { void handleUnassign(d.id); } }] : []),
-                        { label: "Archive device", destructive: true, onClick: () => { void handleDelete(d.id); } },
-                      ]} />
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <tr key={`${d.id}-detail`} style={{ borderBottom: "1px solid var(--st-line)" }}>
-                      <td colSpan={9} className="px-6 pb-4 pt-1">
-                        <div className="rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px]" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}>
-                          <label className="st-field col-span-2 sm:col-span-4"><span>Assign account</span>
-                            <select className="st-input" disabled={assigningId === d.id} value={d.orgId ?? ""} onChange={event => { if (event.target.value) void handleAssign(d.id, event.target.value); }}>
-                              <option value="">Choose an account</option>{orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
-                            </select>
-                          </label>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">SIM Number</div>
-                            <div className="text-[var(--st-ink)] font-mono">{d.simNumber ?? "—"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Manufacturer</div>
-                            <div className="text-[var(--st-ink)]">{d.manufacturer ?? "—"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Server Configured</div>
-                            <div style={{ color: d.serverConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{d.serverConfigured ? "Yes" : "No"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">APN Configured</div>
-                            <div style={{ color: d.apnConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{d.apnConfigured ? "Yes" : "No"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last Checked</div>
-                            <div className="text-[var(--st-ink)]">{d.activationAttemptedAt ? new Date(d.activationAttemptedAt).toLocaleString() : "Never"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Confirmed Live</div>
-                            <div className="text-[var(--st-ink)]">{d.activationConfirmedAt ? new Date(d.activationConfirmedAt).toLocaleString() : "—"}</div>
-                          </div>
-                          <div>
-                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Retry Attempts</div>
-                            <div className="text-[var(--st-ink)]">{d.activationAttempts}</div>
-                          </div>
-                          {d.lastSmsReply && (
-                            <div className="col-span-2 sm:col-span-4">
-                              <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last SMS Reply</div>
-                              <div className="font-mono text-[10px] px-2 py-1.5 rounded-lg break-all" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>{d.lastSmsReply}</div>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  </>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="px-4 py-3 text-xs flex items-center justify-between" style={{ color: "var(--st-muted)", borderTop: "1px solid var(--st-line)" }}>
-          <span>{filtered.length} of {devices.length} devices</span>
-          <span className="flex gap-3">
-            <span>{devices.filter(d => d.status === "Unassigned").length} unassigned</span>
-            <span style={{ color: "var(--st-green)" }}>{devices.filter(d => d.activationStatus === "ACTIVE").length} live</span>
-            <span style={{ color: "var(--st-amber)" }}>{devices.filter(d => d.activationStatus === "PENDING").length} checking</span>
-            <span style={{ color: "var(--st-red)" }}>{devices.filter(d => d.activationStatus === "UNREACHABLE").length} unreachable</span>
-          </span>
-        </div>
-      </div>
+        }
+        rowActions={(row) => {
+          const d = fromApiDto(row);
+          return [
+            { label: "Edit device", onClick: () => setEditingDevice(d) },
+            { label: "Assign account", disabled: assigningId === d.id, onClick: () => setDetailsDevice(d) },
+            { label: "Manage user access", disabled: assigningId === d.id, onClick: () => setUserAssignmentDevice(d) },
+            { label: "Activation details", onClick: () => setDetailsDevice(d) },
+            { label: "Check activation now", disabled: checkingId === d.imei || d.activationStatus === "PENDING", onClick: () => { void handleCheckNow(d.imei); } },
+            ...((d.orgId || d.ownerId || d.assignedUserIds.length > 0) ? [{ label: "Unassign", disabled: assigningId === d.id, onClick: () => { void patchDevice(d.id, {}); } }] : []),
+            { label: "Archive device", destructive: true, onClick: () => { void handleDelete(d.id); } },
+          ];
+        }}
+      />
     </div>
   );
 }
