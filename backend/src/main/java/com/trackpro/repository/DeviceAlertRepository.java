@@ -38,6 +38,7 @@ public interface DeviceAlertRepository extends JpaRepository<DeviceAlert, UUID> 
     List<DeviceAlert> findTop2ByDeviceIdAndAlertTypeAndAcknowledgedFalseOrderByAlertTimeDesc(UUID deviceId, com.trackpro.alert.AlertType alertType);
 
     boolean existsByDeviceIdAndAlertTypeIn(UUID deviceId, Collection<com.trackpro.alert.AlertType> alertTypes);
+    java.util.Optional<DeviceAlert> findFirstByDeviceIdAndAlertTypeInOrderByAlertTimeDesc(UUID deviceId, Collection<com.trackpro.alert.AlertType> alertTypes);
 
     @Query("SELECT DISTINCT a FROM DeviceAlert a LEFT JOIN a.device.assignedUsers au WHERE (a.device.owner.id = :userId OR au.id = :userId OR a.device.organisation.id = :orgId) "
             + "AND a.alertTime BETWEEN :from AND :to ORDER BY a.alertTime DESC")

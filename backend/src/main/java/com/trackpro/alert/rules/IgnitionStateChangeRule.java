@@ -42,6 +42,14 @@ public class IgnitionStateChangeRule implements AlertRule {
             }
             return Collections.emptyList();
         }
+        if (previousIgnition == null) {
+            // Records between ignition reports can carry no ignition (e.g. GT06 location records while driving); the
+            // last alerted state decides whether this is a change, so unknown gaps never repeat ON/OFF alerts.
+            var last = alertRepository.findFirstByDeviceIdAndAlertTypeInOrderByAlertTimeDesc(device.getId(), IGNITION_TYPES);
+            if (last.isPresent() && (last.get().getAlertType() == AlertType.IGNITION_ON) == current.ignition()) {
+                return Collections.emptyList();
+            }
+        }
 
         return buildEvent(current, device);
     }
