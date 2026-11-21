@@ -39,21 +39,21 @@ export default function AuditLogPage() {
           {actionTypes.slice(0, 6).map(a => (
             <button key={a} onClick={() => setFilterAction(a)}
               className="h-8 px-3 rounded-xl text-xs font-semibold transition-colors"
-              style={{ background: filterAction === a ? "#0D4A47" : "rgba(255,255,255,0.06)", color: filterAction === a ? "#fff" : "#7BBBB8" }}>
+              style={{ background: filterAction === a ? "var(--st-surface)" : "var(--st-soft)", color: filterAction === a ? "var(--st-surface)" : "var(--st-muted)" }}>
               {a}
             </button>
           ))}
         </div>
-        <button onClick={load} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/10" style={{ color: "#7BBBB8" }}>
+        <button onClick={load} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}>
           <FiRefreshCw size={13} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
 
-      <div className="rounded-2xl overflow-hidden" style={{ background: "#0A2A28", border: "1px solid rgba(255,255,255,0.07)" }}>
+      <div className="rounded-2xl overflow-hidden" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
         <div className="st-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
           <table className="st-table">
             <thead>
-              <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", color: "#4A8A87" }}>
+              <tr style={{ borderBottom: "1px solid var(--st-line)", color: "var(--st-muted)" }}>
                 {["Timestamp", "Actor", "Action", "Target", "IP Address"].map(h => (
                   <th key={h} className="text-left px-4 py-3 font-semibold whitespace-nowrap">{h}</th>
                 ))}
@@ -61,40 +61,40 @@ export default function AuditLogPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center" style={{ color: "#4A8A87" }}>Loading…</td></tr>
+                <tr><td colSpan={5} className="px-4 py-10 text-center" style={{ color: "var(--st-muted)" }}>Loading…</td></tr>
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center">
                     <div className="flex flex-col items-center gap-3">
-                      <FiShield size={28} style={{ color: "#4A8A87" }} />
-                      <div className="text-xs font-semibold" style={{ color: "#4A8A87" }}>
+                      <FiShield size={28} style={{ color: "var(--st-muted)" }} />
+                      <div className="text-xs font-semibold" style={{ color: "var(--st-muted)" }}>
                         No audit entries yet
                       </div>
-                      <div className="text-[10px] max-w-xs" style={{ color: "#2A5A57" }}>
+                      <div className="text-[10px] max-w-xs" style={{ color: "var(--st-ink)" }}>
                         Admin actions such as creating organisations, managing users, and suspending accounts will appear here.
                       </div>
                     </div>
                   </td>
                 </tr>
               ) : filtered.map(entry => (
-                <tr key={entry.id} className="hover:bg-white/[0.03] transition-colors" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                  <td className="px-4 py-3 font-mono whitespace-nowrap" style={{ color: "#4A8A87" }}>
+                <tr key={entry.id} className="hover:bg-white/[0.03] transition-colors" style={{ borderBottom: "1px solid var(--st-line)" }}>
+                  <td className="px-4 py-3 font-mono whitespace-nowrap" style={{ color: "var(--st-muted)" }}>
                     {entry.timestamp ?? entry.createdAt ? new Date(entry.timestamp ?? entry.createdAt).toLocaleString() : "—"}
                   </td>
-                  <td className="px-4 py-3" style={{ color: "#7BBBB8" }}>{entry.actor ?? entry.actorEmail ?? "—"}</td>
+                  <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{entry.actor ?? entry.actorEmail ?? "—"}</td>
                   <td className="px-4 py-3">
-                    <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: "#F974161a", color: "#F97316" }}>
+                    <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: "var(--st-amber)" }}>
                       {entry.action ?? entry.eventType ?? "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-white">{entry.target ?? entry.resourceId ?? "—"}</td>
-                  <td className="px-4 py-3 font-mono" style={{ color: "#4A8A87" }}>{entry.ip ?? "—"}</td>
+                  <td className="px-4 py-3 text-[var(--st-ink)]">{entry.target ?? entry.resourceId ?? "—"}</td>
+                  <td className="px-4 py-3 font-mono" style={{ color: "var(--st-muted)" }}>{entry.ip ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-3 text-xs" style={{ color: "#4A8A87", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+        <div className="px-4 py-3 text-xs" style={{ color: "var(--st-muted)", borderTop: "1px solid var(--st-line)" }}>
           {filtered.length} of {entries.length} entries
         </div>
       </div>
