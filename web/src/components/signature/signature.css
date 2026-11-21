@@ -3406,3 +3406,12 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-notification-list li .st-icon-button { width: 28px; height: 28px; color: var(--st-muted); }
 .st-notification-list li .st-icon-button:hover { color: var(--st-green); }
 .st-notification-empty { margin: 0; padding: 28px 16px; color: var(--st-muted); text-align: center; font-size: 13px; }
+
+/* A page/sort/search change keeps the previous rows on screen, dimmed, until the new page arrives. */
+.st-table-scroll[aria-busy="true"] tbody {
+  opacity: 0.55;
+  transition: opacity 0.12s ease 0.08s;
+}
+.st-table-scroll tbody {
+  transition: opacity 0.12s ease;
+}
