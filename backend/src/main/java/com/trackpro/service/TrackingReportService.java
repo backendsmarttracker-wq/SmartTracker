@@ -81,9 +81,10 @@ public class TrackingReportService {
         var fleet=scope.devices(accounts,"history","vehicles");var byId=new HashMap<UUID,DeviceEntity>();fleet.forEach(device->byId.put(device.getId(),device));
         var driverIds=new HashMap<String,UUID>();
         if(kind.equals("driver-activity")&&!source.isEmpty())jdbc.query("SELECT t.id,t.driver_id FROM trips t JOIN users u ON u.id=t.driver_id JOIN devices d ON d.id=t.device_id WHERE t.id IN (:tripIds) AND u.organisation_id=d.organisation_id",new MapSqlParameterSource("tripIds",source.stream().map(trip->UUID.fromString(trip.id())).toList()),(org.springframework.jdbc.core.RowCallbackHandler)r->driverIds.put(r.getObject("id").toString(),r.getObject("driver_id",UUID.class)));
+        var positionsByDevice=kind.equals("trips-between-geofences")?tripPositions(source,to):Map.<UUID,List<Sample>>of();var zonesByAccount=new HashMap<UUID,List<GeofenceEntity>>();
         for(var trip:source){var row=new LinkedHashMap<String,Object>();row.put("id",trip.id());row.put("deviceId",trip.deviceId());row.put("vehiclePlate",trip.vehiclePlate()==null?trip.deviceName():trip.vehiclePlate());row.put("driver",trip.driverName());row.put("time",trip.startedAt());row.put("endedAt",trip.endedAt());row.put("day",trip.day());row.put("status",trip.status());row.put("distanceKm",trip.distanceKm());row.put("durationSeconds",trip.durationSeconds());row.put("tripCount",trip.tripCount());
             if(kind.equals("driver-activity"))row.put("driverId",driverIds.get(trip.id()));
-            if(kind.equals("trips-between-geofences")){Instant end=trip.endedAt()==null||trip.endedAt().isAfter(to)?to:trip.endedAt();var positions=stateSamples(List.of(trip.deviceId()),trip.startedAt(),end).stream().filter(point->point.lat()!=null&&point.lng()!=null&&!Boolean.FALSE.equals(point.fix())).toList();if(positions.isEmpty())continue;var device=byId.get(trip.deviceId());if(device==null||device.getOrganisation()==null)continue;var orgZones=zones.findByOrganisationIdAndActiveTrue(device.getOrganisation().getId());var first=zoneAt(orgZones,positions.get(0));var last=zoneAt(orgZones,positions.get(positions.size()-1));if(first==null||last==null||first.getId().equals(last.getId()))continue;row.put("startZone",first.getName());row.put("endZone",last.getName());}
+            if(kind.equals("trips-between-geofences")){Instant end=trip.endedAt()==null||trip.endedAt().isAfter(to)?to:trip.endedAt();var positions=slice(positionsByDevice.getOrDefault(trip.deviceId(),List.of()),trip.startedAt(),end);if(positions.isEmpty())continue;var device=byId.get(trip.deviceId());if(device==null||device.getOrganisation()==null)continue;var orgZones=zonesByAccount.computeIfAbsent(device.getOrganisation().getId(),zones::findByOrganisationIdAndActiveTrue);var first=zoneAt(orgZones,positions.get(0));var last=zoneAt(orgZones,positions.get(positions.size()-1));if(first==null||last==null||first.getId().equals(last.getId()))continue;row.put("startZone",first.getName());row.put("endZone",last.getName());}
             rows.add(row);
         }
         if(Set.of("activity","distance-speed").contains(kind)&&!fleet.isEmpty()){
@@ -100,6 +101,28 @@ public class TrackingReportService {
         var groups=new LinkedHashMap<String,Map<String,Object>>();for(var row:rows){String key=row.get("driverId")==null?"unassigned:"+row.get("deviceId"):row.get("driverId").toString();var total=groups.computeIfAbsent(key,k->{var value=new LinkedHashMap<String,Object>();value.put("id",k);value.put("driver",row.get("driver")==null?"Unassigned":row.get("driver"));value.put("deviceId",row.get("deviceId"));value.put("tripCount",0L);value.put("distanceKm",0d);value.put("durationSeconds",0L);return value;});sum(total,row,"tripCount");sum(total,row,"durationSeconds");sum(total,row,"distanceKm");}return new ArrayList<>(groups.values());
     }
     record Sample(UUID id,UUID device,Instant time,Instant received,Double lat,Double lng,Double speed,Boolean ignition,Integer voltage,Boolean fix) {}
+    /**
+     * Fixed positions for every trip's device, loaded with one state-sample query per device covering all of that
+     * device's trips (instead of one query per trip). Each list is in time order and is sliced per trip in memory.
+     */
+    private Map<UUID,List<Sample>> tripPositions(List<FleetTripService.Row> source,Instant to){
+        var windows=new LinkedHashMap<UUID,Instant[]>();
+        for(var trip:source){if(trip.deviceId()==null||trip.startedAt()==null)continue;Instant end=trip.endedAt()==null||trip.endedAt().isAfter(to)?to:trip.endedAt();
+            windows.merge(trip.deviceId(),new Instant[]{trip.startedAt(),end},(a,b)->new Instant[]{a[0].isBefore(b[0])?a[0]:b[0],a[1].isAfter(b[1])?a[1]:b[1]});}
+        var result=new HashMap<UUID,List<Sample>>();
+        windows.forEach((device,window)->{if(!window[0].isBefore(window[1]))return;result.put(device,stateSamples(List.of(device),window[0],window[1]).stream().filter(point->point.lat()!=null&&point.lng()!=null&&!Boolean.FALSE.equals(point.fix())).toList());});
+        return result;
+    }
+    /** The samples of a time-ordered list whose time is in [from, to), found by binary search. */
+    static List<Sample> slice(List<Sample> ordered,Instant from,Instant to){
+        int start=firstAtOrAfter(ordered,from),end=firstAtOrAfter(ordered,to);
+        return start>=end?List.of():ordered.subList(start,end);
+    }
+    private static int firstAtOrAfter(List<Sample> ordered,Instant time){
+        int low=0,high=ordered.size();
+        while(low<high){int mid=(low+high)>>>1;if(ordered.get(mid).time().isBefore(time))low=mid+1;else high=mid;}
+        return low;
+    }
     private List<Sample> samples(List<UUID> ids,Instant from,Instant to){return FleetReadScope.bounded(jdbc.query("SELECT e.* FROM telemetry_events e JOIN devices d ON d.id=e.device_id WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) ORDER BY e.device_id,e.event_time,e.received_at,e.id LIMIT 50001",new MapSqlParameterSource("ids",ids).addValue("from",Timestamp.from(from)).addValue("to",Timestamp.from(to)),(r,i)->new Sample(r.getObject("id",UUID.class),r.getObject("device_id",UUID.class),r.getTimestamp("event_time").toInstant(),r.getTimestamp("received_at").toInstant(),(Double)r.getObject("latitude"),(Double)r.getObject("longitude"),(Double)r.getObject("speed_kph"),(Boolean)r.getObject("ignition"),(Integer)r.getObject("voltage_mv"),(Boolean)r.getObject("gps_fix"))),50000);}
     /**
      * The telemetry a state report needs, reduced in the database: every change of ignition, moving/stopped or GPS fix,
