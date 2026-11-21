@@ -37,11 +37,11 @@ class TripMileageQueryTest {
             jdbc.getJdbcTemplate().execute("CREATE TABLE telemetry_events (id UUID,device_id UUID,latitude DOUBLE PRECISION,longitude DOUBLE PRECISION,speed_kph DOUBLE PRECISION,gps_fix BOOLEAN,event_time TIMESTAMP WITH TIME ZONE,received_at TIMESTAMP WITH TIME ZONE)");
             UUID device=UUID.randomUUID(),trip=UUID.randomUUID();Instant from=Instant.parse("2026-11-10T00:00:00Z");
             jdbc.getJdbcTemplate().update("INSERT INTO devices VALUES(?,NULL)",device);
-            jdbc.getJdbcTemplate().update("INSERT INTO trips VALUES (?,?,?,?)",trip,device,Timestamp.from(from),Timestamp.from(from.plusSeconds(600)));
+            jdbc.getJdbcTemplate().update("INSERT INTO trips VALUES (?,?,?,?)",trip,device,Timestamp.from(from),Timestamp.from(from.plusSeconds(3000)));
             int second=0;
-            for(int i=0;i<10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+(i%2)*0.00005,3.3,0d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
-            for(int i=1;i<=10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+i*0.001,3.3,40d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
-            jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,0d,0d,0d,true,Timestamp.from(from.plusSeconds(second)),Timestamp.from(from.plusSeconds(second++)));
+            for(int i=0;i<10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+(i%2)*0.00005,3.3,0d,true,Timestamp.from(from.plusSeconds(second*10L)),Timestamp.from(from.plusSeconds(second++*10L)));
+            for(int i=1;i<=10;i++)jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,6.5+i*0.001,3.3,40d,true,Timestamp.from(from.plusSeconds(second*10L)),Timestamp.from(from.plusSeconds(second++*10L)));
+            jdbc.getJdbcTemplate().update("INSERT INTO telemetry_events VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),device,0d,0d,0d,true,Timestamp.from(from.plusSeconds(second*10L)),Timestamp.from(from.plusSeconds(second++*10L)));
             String sql=TelemetryEventRepository.class.getMethod("aggregateTripGpsDistance",List.class,Instant.class).getAnnotation(Query.class).value();
             var rows=jdbc.queryForList(sql,Map.of("tripIds",List.of(trip),"to",Timestamp.from(from.plusSeconds(3600))));
             assertEquals(1,rows.size());
