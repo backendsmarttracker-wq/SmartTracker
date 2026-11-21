@@ -1,8 +1,10 @@
 FROM maven:3.9.6-eclipse-temurin-17 AS build
 WORKDIR /workspace
 COPY pom.xml .
+# Dependencies in their own layer: unchanged pom.xml reuses the cached layer instead of downloading everything again.
+RUN mvn -q -B dependency:go-offline -DskipTests
 COPY src ./src
-RUN mvn -q -DskipTests package
+RUN mvn -q -B -DskipTests package
 
 # Select the maintained distro explicitly so a moving default cannot change the runtime OS.
 FROM eclipse-temurin:17-jre-noble

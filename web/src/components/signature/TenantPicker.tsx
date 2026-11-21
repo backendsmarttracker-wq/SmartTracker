@@ -3,6 +3,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FiCheck, FiChevronDown, FiHome, FiSearch, FiX } from "react-icons/fi";
 import { useWorkspace } from "./WorkspaceContext";
 type Tenant = { id: string; name: string };
+type AccountPage = { content: Tenant[]; totalElements: number; totalPages?: number; last?: boolean };
+/** Account pages shared by every picker for the session: shown instantly, refreshed in the background after 60 s. */
+const accountPages = new Map<string, { at: number; data: AccountPage }>();
+const inflight = new Map<string, Promise<AccountPage>>();
+function accountUrl(endpoint: string, page: number, query: string) { return `${endpoint}?size=20&page=${page}&search=${encodeURIComponent(query)}&sort=name,asc`; }
+function loadAccounts(url: string, signal?: AbortSignal): Promise<AccountPage> {
+  const running = inflight.get(url);
+  if (running) return running;
+  const request = fetch(url, { signal, cache: "no-store" }).then(async (response) => {
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.content) || !Number.isFinite(data.totalElements)) throw Error(data?.message ?? "Accounts could not be loaded.");
+    accountPages.set(url, { at: Date.now(), data });
+    return data as AccountPage;
+  }).finally(() => inflight.delete(url));
+  inflight.set(url, request);
+  return request;
+}
 export default function TenantPicker() {
   const { account, admin } = useWorkspace();
   return <Picker key={JSON.stringify([account.id,account.roles,account.moduleAccess,admin])} />;
@@ -14,6 +31,7 @@ function Picker() {
   const endpoint=admin ? "/api/admin/accounts" : "/api/accounts",key=JSON.stringify([endpoint,query,revision]);
   const [result,setResult]=useState<{key:string;rows:Tenant[];total:number;page:number;hasMore:boolean;error?:string}>({key:"",rows:[],total:0,page:-1,hasMore:false});
   const [resolved,setResolved]=useState<Tenant | null>(null);
+  useEffect(()=>{const url=accountUrl(endpoint,0,"");if(!accountPages.has(url))void loadAccounts(url).catch(()=>undefined);},[endpoint]);
   const selectedId=scope?.length===1?scope[0]:null;
   useLayoutEffect(()=>{
     if(!open||!panel.current)return;
@@ -32,10 +50,11 @@ function Picker() {
   },[selectedId,tenants,endpoint]);
   useEffect(()=>{
     if(!open)return;
+    const url=accountUrl(endpoint,page,query),cached=accountPages.get(url);
     const controller=new AbortController(),timer=setTimeout(async()=>{
-      try{const response=await fetch(`${endpoint}?size=20&page=${page}&search=${encodeURIComponent(query)}&sort=name,asc`,{signal:controller.signal,cache:"no-store"});const data=await response.json();if(!response.ok||!Array.isArray(data.content)||!Number.isFinite(data.totalElements))throw Error(data?.message ?? "Accounts could not be loaded.");if(!controller.signal.aborted)setResult(previous=>({key,rows:page===0||previous.key!==key?data.content:[...new Map([...previous.rows,...data.content].map((row:Tenant)=>[row.id,row])).values()],total:data.totalElements,page,hasMore:data.content.length>0&&(page+1)*20<data.totalElements}));}
+      try{const data=cached&&Date.now()-cached.at<60000?cached.data:await loadAccounts(url,controller.signal);if(!controller.signal.aborted)setResult(previous=>({key,rows:page===0||previous.key!==key?data.content:[...new Map([...previous.rows,...data.content].map((row:Tenant)=>[row.id,row])).values()],total:data.totalElements,page,hasMore:data.content.length>0&&(page+1)*20<data.totalElements}));}
       catch(error){if(!controller.signal.aborted)setResult(previous=>({key,rows:previous.key===key?previous.rows:[],total:previous.key===key?previous.total:0,page,hasMore:false,error:error instanceof Error?error.message:"Accounts could not be loaded."}));}
-    },180);
+    },cached||!query?0:180);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[open,endpoint,page,query,key]);
   useEffect(()=>{
