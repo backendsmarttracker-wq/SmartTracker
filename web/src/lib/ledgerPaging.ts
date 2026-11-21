@@ -6,7 +6,7 @@ export const LEDGER_SORTS: Record<string, string[]> = {
   consigners: ["name", "contactPhone", "contactEmail", "address", "createdAt"],
   elock: ["lockSerial", "lastEventAt", "notes", "createdAt"],
   tyres: ["vehiclePlate", "position", "brand", "serialNo", "pressurePsi", "nextCheckDate", "createdAt"],
-  drivers: [],
+  drivers: ["displayName", "email", "scoreTotal", "scoreBand", "totalTripsScored", "lastScoredAt", "createdAt", "enabled"],
   devices: ["name", "imei", "vehiclePlate", "deviceType", "organisationName", "status", "createdAt"],
 };
 

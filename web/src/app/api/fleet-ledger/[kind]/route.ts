@@ -11,7 +11,7 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   const query = ledgerPageQuery(input, kind, kind === "devices" ? null : "id,asc");
   if (!query) return Response.json({ message: "Choose a valid page and a page size of at most 200" }, { status: 400 });
   const page = Number(query.get("page")), size = Number(query.get("size"));
-  if (kind === "devices") {
+  if (kind === "devices" || kind === "drivers") {
     const search = (input.get("search") ?? "").trim().slice(0, 120);
     if (search) query.set("search", search);
     const accounts = input.getAll("organisationId");

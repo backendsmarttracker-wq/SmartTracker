@@ -17,23 +17,22 @@ import org.springframework.web.bind.annotation.*;
 public class DriverController {
 
     private final UserRepository userRepository;
+    private final com.trackpro.security.DeviceScope scopes;
 
-    public DriverController(UserRepository userRepository) {
+    public DriverController(UserRepository userRepository, com.trackpro.security.DeviceScope scopes) {
         this.userRepository = userRepository;
+        this.scopes = scopes;
     }
 
     @GetMapping
-    public Page<DriverDto> list(@PageableDefault(size = 50) Pageable pageable) {
-        var principal = CurrentUser.principal();
-        UUID orgId = userRepository.findById(principal.userId())
-                .map(u -> u.getOrganisation() != null ? u.getOrganisation().getId() : null)
-                .orElse(null);
-
-        Page<UserEntity> page = CurrentUser.isRoot() ? userRepository.findByRoleName(RoleName.DRIVER,pageable) : orgId != null
-                ? userRepository.findByOrganisationIdAndRoleName(orgId, RoleName.DRIVER, pageable)
-                : Page.empty(pageable);
-
-        return page.map(DriverController::toDto);
+    public Page<DriverDto> list(@PageableDefault(size = 50) Pageable pageable,
+            @RequestParam(required=false) java.util.List<UUID> organisationId,@RequestParam(defaultValue="")String search) {
+        if(pageable.isPaged()&&(pageable.getPageSize()>200||pageable.getOffset()>1000000))throw new com.trackpro.exception.BadRequestException("Choose at most 200 drivers per page");
+        if(search.length()>200)throw new com.trackpro.exception.BadRequestException("Search at most 200 characters");
+        var scope=scopes.resolve(organisationId);
+        if(!scope.global()&&scope.accounts().isEmpty())return Page.empty(pageable);
+        String needle=search.trim().toLowerCase(java.util.Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_");
+        return userRepository.driverDirectory(RoleName.DRIVER,scope.global(),scope.accounts().isEmpty()?java.util.Set.of(new UUID(0,0)):scope.accounts(),"%"+needle+"%",pageable).map(DriverController::toDto);
     }
 
     private static DriverDto toDto(UserEntity u) {
@@ -47,7 +46,7 @@ public class DriverController {
                 u.getLastScoredAt(),
                 u.getCreatedAt(),
                 u.getOrganisation()==null?null:u.getOrganisation().getId(),
-                u.getOrganisation()==null?null:u.getOrganisation().getName()
+                u.getOrganisation()==null?null:u.getOrganisation().getName(),u.isEnabled()
         );
     }
 
@@ -59,5 +58,5 @@ public class DriverController {
             String scoreBand,
             Integer totalTripsScored,
             Instant lastScoredAt,
-            Instant createdAt,UUID organisationId,String organisationName) {}
+            Instant createdAt,UUID organisationId,String organisationName,boolean enabled) {}
 }
