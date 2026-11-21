@@ -530,7 +530,6 @@ export const hubs: HubDefinition[] = [
     title: "Control Center",
     icon: "shield",
     items: [
-      { title: "Overview", page: "control-overview", icon: "dashboard" },
       { title: "Vehicles", page: "vehicles", icon: "truck" },
       { title: "Devices", page: "devices", icon: "cpu" },
       { title: "SIM cards", page: "sims", icon: "cpu" },

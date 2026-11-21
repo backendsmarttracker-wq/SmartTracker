@@ -1,0 +1,92 @@
+"use client";
+import { useEffect, useState } from "react";
+import Icon from "./Icon";
+import { useWorkspace } from "./WorkspaceContext";
+import { rowsFrom, type DataRow } from "./data";
+import type { Accent } from "./accent";
+
+type Card = { label: string; value: number | null; accent: Accent; icon: string; hint?: string };
+type Fleet = {
+  total?: number; online?: number; offline?: number; neverReported?: number;
+  motion?: { moving?: number; idle?: number; stopped?: number; inactive?: number };
+};
+
+const n = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+
+/**
+ * Coloured summary cards across the full width of a management page: vehicles by motion, devices by
+ * connection, SIM cards by plan status. Counts follow the selected account scope.
+ */
+export default function FleetKpis({ mode }: { mode: "vehicles" | "devices" | "sims" }) {
+  const { scope } = useWorkspace();
+  const scopeKey = JSON.stringify(scope ?? null);
+  const [cards, setCards] = useState<Card[] | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const ids = JSON.parse(scopeKey) as string[] | null;
+    const query = new URLSearchParams();
+    ids?.forEach((id) => query.append("organisationId", id));
+    async function load() {
+      try {
+        if (mode === "sims") {
+          const response = await fetch(`/api/operations/sims?size=1000&${query}`, { cache: "no-store", signal: controller.signal });
+          if (!response.ok) return;
+          const rows = rowsFrom(await response.json());
+          const status = (row: DataRow) => String((row.payload as DataRow | undefined)?.status ?? "").toUpperCase();
+          setCards([
+            { label: "Total SIM cards", value: rows.length, accent: "blue", icon: "sim" },
+            { label: "Active", value: rows.filter((row) => status(row) === "ACTIVE").length, accent: "green", icon: "activity" },
+            { label: "Inactive", value: rows.filter((row) => status(row) === "INACTIVE").length, accent: "slate", icon: "history" },
+            { label: "Expired", value: rows.filter((row) => status(row) === "EXPIRED").length, accent: "red", icon: "alert" },
+          ]);
+          return;
+        }
+        const response = await fetch(`/api/dashboard/snapshot?${query}`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const fleet = ((await response.json().catch(() => null)) as { fleet?: Fleet } | null)?.fleet;
+        if (!fleet) return;
+        if (mode === "vehicles") {
+          setCards([
+            { label: "Total vehicles", value: n(fleet.total), accent: "blue", icon: "truck" },
+            { label: "Moving", value: n(fleet.motion?.moving), accent: "green", icon: "activity" },
+            { label: "Idle", value: n(fleet.motion?.idle), accent: "amber", icon: "history" },
+            { label: "Stopped", value: n(fleet.motion?.stopped), accent: "red", icon: "map-pin" },
+            { label: "Inactive", value: n(fleet.motion?.inactive), accent: "slate", icon: "chart", hint: "No report for 15 minutes" },
+          ]);
+        } else {
+          setCards([
+            { label: "Total devices", value: n(fleet.total), accent: "blue", icon: "cpu" },
+            { label: "Online", value: n(fleet.online), accent: "green", icon: "activity", hint: "Reported in the last 15 minutes" },
+            { label: "Offline", value: n(fleet.offline), accent: "red", icon: "alert" },
+            { label: "Never connected", value: n(fleet.neverReported), accent: "slate", icon: "history" },
+          ]);
+        }
+      } catch {
+        /* Summary cards are optional; the table below still works. */
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [mode, scopeKey]);
+
+  const shown = cards ?? (mode === "vehicles" ? 5 : 4);
+  const list = Array.isArray(shown) ? shown : Array.from({ length: shown }, () => null);
+  return (
+    <section className="st-kpi-strip" aria-label="Summary" style={{ "--kpi-count": list.length } as React.CSSProperties}>
+      {list.map((card, index) =>
+        card ? (
+          <div key={card.label} className="st-kpi-card" data-accent={card.accent} title={card.hint}>
+            <span className="st-kpi-card-icon" aria-hidden="true"><Icon name={card.icon} size={18} /></span>
+            <span className="st-kpi-card-text">
+              <small>{card.label}</small>
+              <strong>{card.value == null ? "—" : card.value.toLocaleString()}</strong>
+            </span>
+          </div>
+        ) : (
+          <div key={index} className="st-kpi-card is-loading" aria-hidden="true" />
+        ),
+      )}
+    </section>
+  );
+}

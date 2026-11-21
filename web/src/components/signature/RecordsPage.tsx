@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import FleetKpis from "./FleetKpis";
 import { cleanSim } from "@/lib/simText";
 import Link from "next/link";
 import { useState } from "react";
@@ -198,6 +199,7 @@ export default function RecordsPage({ id }: { id: string }) {
         onRefresh={config ? () => setRevision((value) => value + 1) : undefined}
         tenant={Boolean(config?.serverPaged || config?.scoped) && !page.admin}
       />
+      {(id === "vehicles" || id === "devices") && !page.admin && <FleetKpis mode={id} />}
       {config ? (
         <DataTable
           key={id + revision}

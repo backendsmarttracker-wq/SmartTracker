@@ -1,5 +1,6 @@
 "use client";
 import Modal from "./Modal";
+import FleetKpis from "./FleetKpis";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { FiPlus, FiUpload, FiX, FiDownload } from "react-icons/fi";
 import PageHeader from "./PageHeader";
@@ -469,6 +470,7 @@ export default function OperationsPage({ id }: { id: string }) {
           )
         }
       />
+      {id === "sims" && <FleetKpis mode="sims" />}
       {["fuel-rules", "video-rules"].includes(id) && (
         <p className="st-report-note">
           One policy per device. Changes apply within 15 seconds; deleting a

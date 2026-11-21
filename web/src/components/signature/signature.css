@@ -3236,3 +3236,88 @@ dialog.st-dialog:not([open]) { display: none; }
   .st-band > [data-accent]:has(> .st-accent-chip) { padding-right: 46px; }
   .st-band > [data-accent] > .st-accent-chip { top: 10px; right: 10px; width: 28px; height: 28px; }
 }
+
+/* Management-page summary cards (Vehicles, Devices, SIM cards): equal cards across the full width, each with a
+   coloured icon chip, label, large count and a soft hue wash. Hues come from [data-accent] (theme tokens). */
+.st-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(var(--kpi-count, 4), minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.st-kpi-card {
+  --st-hue: var(--st-blue);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--st-hue) 24%, var(--st-line));
+  border-radius: 12px;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--st-hue) 16%, transparent), transparent 70%),
+    var(--st-surface);
+  box-shadow: var(--st-shadow);
+}
+.st-kpi-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--st-hue) 18%, var(--st-surface));
+  color: var(--st-hue);
+}
+.st-kpi-card-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.st-kpi-card-text small {
+  overflow: hidden;
+  color: var(--st-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-kpi-card-text strong {
+  color: color-mix(in srgb, var(--st-hue) 55%, var(--st-ink));
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.st-kpi-card.is-loading {
+  background: var(--st-soft);
+  animation: st-kpi-pulse 1.2s ease-in-out infinite;
+}
+@keyframes st-kpi-pulse {
+  50% { opacity: 0.55; }
+}
+@media (max-width: 900px) {
+  .st-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .st-kpi-strip { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-kpi-card.is-loading { animation: none; }
+}
+
+/* Stronger table headers: a brand-tinted band with a coloured underline and brand-ink labels. */
+.st-table th {
+  background: color-mix(in srgb, var(--st-blue) 13%, var(--st-surface));
+  color: color-mix(in srgb, var(--st-blue) 45%, var(--st-ink));
+  border-bottom: 2px solid color-mix(in srgb, var(--st-blue) 45%, var(--st-line));
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 11.5px;
+}
+.st-table th button {
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
