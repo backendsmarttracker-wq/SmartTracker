@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 public class RealtimeAuthorization {
     private record Session(UUID userId,long version) {}
     private static final Pattern DEVICE=Pattern.compile("^/topic/devices/([a-fA-F0-9-]{36})/(telemetry|fuel|alerts|location)$");
+    private static final Pattern ACCOUNT=Pattern.compile("^/topic/accounts/([a-fA-F0-9-]{36})/(telemetry|alerts|locations)$");
+    private static final List<String> FLEET_WIDE=List.of("/topic/telemetry","/topic/alerts","/topic/locations");
     private static final Pattern ORGANISATION=Pattern.compile("^/topic/org/([a-fA-F0-9-]{36})/driver-scores$");
     private final Map<String,Session> sessions=new ConcurrentHashMap<>();
     private final JwtService jwt;private final WorkspaceAccessService access;private final ObjectMapper mapper;
@@ -89,12 +91,17 @@ public class RealtimeAuthorization {
             if(!snapshot.permits("/api/v1/live-tracking/objects","GET"))return false;
             var match=DEVICE.matcher(destination);UUID deviceId;String module="control";
             if(match.matches()){if(match.group(2).equals("fuel")){if(!snapshot.permits("/api/v1/telemetry/fuel/latest","GET"))return false;module="fuel";}deviceId=UUID.fromString(match.group(1));}
-            else if(List.of("/topic/telemetry","/topic/alerts","/topic/locations").contains(destination)){
-                if(!delivery)return true;
-                var body=body(payload);
-                deviceId=UUID.fromString(body.path("deviceId").asText());
-                if(destination.equals("/topic/alerts")&&body.path("alertType").asText().contains("FUEL")){if(!snapshot.permits("/api/v1/telemetry/fuel/latest","GET"))return false;module="fuel";}
-            }else return false;
+            else{
+                var account=ACCOUNT.matcher(destination);
+                if(account.matches()){
+                    // An account topic carries every device of that account: only viewers who may read the account subscribe.
+                    if(!delivery)return fleet.organisation(session.userId(),UUID.fromString(account.group(1)));
+                }else if(FLEET_WIDE.contains(destination)){
+                    // Fleet-wide topics carry every tenant's data, so only whole-platform readers may subscribe.
+                    if(!delivery)return fleet.global(session.userId());
+                }else return false;
+                deviceId=UUID.fromString(body(payload).path("deviceId").asText());
+            }
             if(delivery){
                 var body=body(payload);
                 if(match.matches()&&(!body.hasNonNull("deviceId")||!deviceId.toString().equalsIgnoreCase(body.path("deviceId").asText())))return false;

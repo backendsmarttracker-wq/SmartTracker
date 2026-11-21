@@ -196,6 +196,8 @@ public class TelemetryService {
 
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/devices/" + device.getId() + "/telemetry", dto));
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/telemetry", dto));
+        java.util.UUID account=device.getOrganisation()==null?null:device.getOrganisation().getId();
+        if(account!=null)com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + account + "/telemetry", dto));
 
         tripDetectionService.processTelemetry(frame, device);
 

@@ -56,6 +56,8 @@ public class LocationService {
         if(device.getDataVisibleFrom()==null||!req.recordedAt().isBefore(device.getDataVisibleFrom())){
             CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/locations", dto));
             CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/devices/" + deviceId + "/location", dto));
+            UUID account=device.getOrganisation()==null?null:device.getOrganisation().getId();
+            if(account!=null)CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/accounts/" + account + "/locations", dto));
         }
         return dto;
     }

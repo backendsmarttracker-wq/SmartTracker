@@ -44,7 +44,7 @@ import ConfirmDialog from "@/components/signature/ConfirmDialog";
 import LiveStreamModal from "@/components/LiveStreamModal";
 import type { MarkerData } from "@/components/MapboxMap";
 import { redirectIfUnauthorized } from "@/lib/clientSession";
-import { realtimeTicket } from "@/lib/realtimeTicket";
+import { realtimeSession, subscribeFrames } from "@/lib/realtimeTicket";
 import { objectIconImage } from "@/lib/objectIcons";
 import { geocodeKey, reverseGeocode } from "@/lib/reverseGeocode";
 import { useLiveMapTools } from "@/components/signature/LiveMapTools";
@@ -1588,6 +1588,7 @@ function FleetPage() {
       if (closed) return;
       let stompBuffer = "";
       let subscribed = false;
+      let telemetryTopics: string[] = [];
       try {
         socket = new WebSocket(telemetrySocketUrl());
       } catch {
@@ -1597,7 +1598,8 @@ function FleetPage() {
 
       socket.onopen = async () => {
         try {
-          const ticket = await realtimeTicket();
+          const { ticket, topics } = await realtimeSession();
+          telemetryTopics = topics.telemetry;
           if (!closed && socket?.readyState === WebSocket.OPEN)
             socket.send(`CONNECT\naccept-version:1.2\nheart-beat:0,0\nauthorization:Bearer ${ticket}\n\n\0`);
         } catch { socket?.close(); }
@@ -1607,9 +1609,8 @@ function FleetPage() {
         if (!subscribed && stompBuffer.includes("CONNECTED")) {
           subscribed = true;
           socketLive.current = true;
-          socket?.send(
-            "SUBSCRIBE\nid:sub-live-telemetry\ndestination:/topic/telemetry\n\n\0",
-          );
+          // Root receives the fleet-wide topic; everyone else only their readable account topics.
+          subscribeFrames("sub-live-telemetry", telemetryTopics).forEach((frame) => socket?.send(frame));
         }
         parseStompBodies(stompBuffer).forEach((payload) => {
           const deviceId = String(payload.deviceId ?? "");

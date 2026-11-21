@@ -46,4 +46,25 @@ class RealtimeFleetAccessTest {
         assertFalse(service.driverScore(actor,account,driver.getId(),trip.getId()));when(gate.permits(deviceId,"video")).thenReturn(true);
         assertTrue(service.driverScore(actor,account,driver.getId(),trip.getId()));assertFalse(service.driverScore(actor,account,UUID.randomUUID(),trip.getId()));assertFalse(service.driverScore(actor,UUID.randomUUID(),driver.getId(),trip.getId()));
     }
+    @Test void topicsOfferFleetWideStreamsOnlyToRootAndAccountStreamsToTenants(){
+        when(scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ)).thenReturn(new AccountScopeResolver.Scope(actor,null,true,false,Set.of()));
+        assertEquals(List.of("/topic/telemetry"),service.topics(actor).telemetry());
+        UUID child=UUID.randomUUID();
+        when(scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ)).thenReturn(new AccountScopeResolver.Scope(actor,account,false,false,Set.of(account,child)));
+        var topics=service.topics(actor);
+        assertEquals(Set.of("/topic/accounts/"+account+"/telemetry","/topic/accounts/"+child+"/telemetry"),Set.copyOf(topics.telemetry()));
+        assertEquals(Set.of("/topic/accounts/"+account+"/alerts","/topic/accounts/"+child+"/alerts"),Set.copyOf(topics.alerts()));
+        assertFalse(topics.telemetry().contains("/topic/telemetry"));
+    }
+    @Test void accountlessUsersGetTopicsOnlyForVisibleLicensedAssignedDevices(){
+        UUID unlicensed=UUID.randomUUID();
+        when(scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_READ)).thenReturn(new AccountScopeResolver.Scope(actor,null,false,true,Set.of()));
+        var a=new DeviceEntity();a.setId(deviceId);var b=new DeviceEntity();b.setId(unlicensed);
+        when(devices.findByOwnerId(eq(actor),any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(a,b)));
+        when(devices.findScopedDirectoryRows(anyCollection(),eq(false),eq(true),eq(actor),anyCollection())).thenReturn(List.of(a,b));
+        when(gate.permitted(anyCollection(),eq("control"))).thenReturn(Set.of(deviceId));
+        var topics=service.topics(actor);
+        assertEquals(List.of("/topic/devices/"+deviceId+"/telemetry"),topics.telemetry());
+        assertEquals(List.of("/topic/devices/"+deviceId+"/alerts"),topics.alerts());
+    }
 }
