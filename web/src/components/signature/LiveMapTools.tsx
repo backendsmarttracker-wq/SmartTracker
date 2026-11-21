@@ -14,8 +14,9 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
   useEffect(() => {
     const controller = new AbortController();
     void Promise.all([fetch("/api/geofences", { signal: controller.signal }), fetch("/api/places", { signal: controller.signal })]).then(async ([geofences, pois]) => {
-      if (geofences.ok) setZones(await geofences.json());
-      if (pois.ok) setPlaces(await pois.json());
+      // A malformed layer response must never take the map down.
+      if (geofences.ok) { const body = await geofences.json().catch(() => []); setZones(Array.isArray(body) ? body : Array.isArray(body?.content) ? body.content : []); }
+      if (pois.ok) { const body = await pois.json().catch(() => []); setPlaces(Array.isArray(body) ? body : Array.isArray(body?.content) ? body.content : []); }
       const failed = [!geofences.ok && geofences.status !== 400 && "geofences", !pois.ok && pois.status !== 400 && "places"].filter(Boolean);
       if (failed.length) setError(`Could not load ${failed.join(" and ")}.`);
     }).catch(() => { if (!controller.signal.aborted) setError("Map layers could not be loaded."); });

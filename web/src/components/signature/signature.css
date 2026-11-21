@@ -3406,3 +3406,11 @@ dialog.st-dialog:not([open]) { display: none; }
 .st-notification-list li .st-icon-button { width: 28px; height: 28px; color: var(--st-muted); }
 .st-notification-list li .st-icon-button:hover { color: var(--st-green); }
 .st-notification-empty { margin: 0; padding: 28px 16px; color: var(--st-muted); text-align: center; font-size: 13px; }
+
+/* Empty/loading table messages stay in view when the table scrolls sideways (narrow screens). */
+.st-table-scroll td > .st-empty, td[colspan] > .st-empty { position: sticky; left: 0; max-width: calc(100vw - 48px); }
+@media (max-width: 860px) {
+  .st-settings-nav { scrollbar-width: none; scroll-snap-type: x proximity; padding-bottom: 2px; }
+  .st-settings-nav::-webkit-scrollbar { display: none; }
+  .st-settings-nav a { scroll-snap-align: start; padding: 10px 12px; }
+}

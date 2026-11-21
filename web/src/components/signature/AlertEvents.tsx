@@ -10,6 +10,12 @@ import DevicePicker from "./DevicePicker";
 import styles from "./AlertEvents.module.css";
 import { alertLabel, severityLabel } from "@/lib/alertLabel";
 const ALERT_TYPES = ["OVERSPEED", "HARSH_BRAKE", "HARSH_ACCEL", "HARSH_CORNERING", "CRASH", "IMPACT", "GEOFENCE_ENTER", "GEOFENCE_EXIT", "IDLE_EXCEEDED", "IGNITION_ON", "IGNITION_OFF", "IGNITION_ANOMALY", "UNEXPECTED_MOVEMENT", "VIBRATION_SHOCK", "SOS", "DOOR_OPEN", "POWER_CUT", "LOW_EXTERNAL_BATTERY", "LOW_INTERNAL_BATTERY", "GPS_SIGNAL_LOSS", "LOW_GPS_SIGNAL", "DASHCAM_ALERT", "ANTENNA_CUT", "SERVICE_DUE", "TEMPERATURE_ALERT", "WEIGHT_LOAD_CHANGE", "DEVICE_OFFLINE", "LOW_FUEL"];
+/** ISO instants (e.g. the Today card's local midnight) shown in the browser's own time in datetime-local inputs. */
+function localInput(value: string) {
+  if (!value || !/[zZ]|[+-]\d\d:?\d\d$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 type Summary = { total: number; today: number; unacknowledged: number; critical: number; types: Record<string, number> };
 const columns: Column[] = [{ key: "vehicle", label: "Vehicle" }, { key: "alertTime", label: "Time", render: (row) => new Date(String(row.alertTime)).toLocaleString() }, { key: "alertType", label: "Type", render: (row) => alertLabel(row.alertType) }, { key: "severity", label: "Severity", render: (row) => <span className={styles.severity} data-level={row.severity}>{severityLabel(row.severity)}</span> }, { key: "message", label: "Message", sortable: false }, { key: "acknowledged", label: "Status", render: (row) => row.acknowledged ? "Acknowledged" : "Unacknowledged" }];
 export default function AlertEvents({ onSettings, admin = false }: { onSettings?: () => void; admin?: boolean }) {
@@ -21,7 +27,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
   useEffect(() => {
     const controller = new AbortController(), timer = setTimeout(() => {
       if (scope?.length === 0) { setSummary({ total: 0, today: 0, unacknowledged: 0, critical: 0, types: {} }); return; }
-      void fetch(`${endpoint}/summary?${query}&search=${encodeURIComponent(search)}`, { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Alert summary unavailable."); setSummary(await response.json()); }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
+      void fetch(`${endpoint}/summary?${query}&search=${encodeURIComponent(search)}&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, { signal: controller.signal }).then(async (response) => { if (!response.ok) throw new Error("Alert summary unavailable."); setSummary(await response.json()); }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
     }, 200); return () => { controller.abort(); clearTimeout(timer); };
   }, [query, search, revision, scope, endpoint]);
   async function acknowledge(rows: DataRow[], clear?: () => void) {
@@ -39,7 +45,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
   }
   const alertTypes = useMemo(() => Array.from(new Set([...ALERT_TYPES, ...Object.keys(summary?.types ?? {})])).sort((a, b) => alertLabel(a).localeCompare(alertLabel(b))), [summary]);
   const cards = [{ key: "total", label: "All alerts", value: summary?.total, accent: "blue", active: !Object.values(filters).some(Boolean), click: () => setFilters({ from: "", to: "", type: "", severity: "", deviceId: "", acknowledged: "" }) },
-    { key: "today", label: "Today (UTC)", value: summary?.today, accent: "green", active: !!filters.from, click: () => { const day = new Date().toISOString().slice(0, 10); setFilters((old) => ({ ...old, from: old.from ? "" : `${day}T00:00:00Z`, to: "" })); } },
+    { key: "today", label: "Today", value: summary?.today, accent: "green", active: !!filters.from, click: () => { const midnight = new Date(); midnight.setHours(0, 0, 0, 0); setFilters((old) => ({ ...old, from: old.from ? "" : midnight.toISOString(), to: "" })); } },
     { key: "unacknowledged", label: "Unacknowledged", value: summary?.unacknowledged, accent: "amber", active: filters.acknowledged === "false", click: () => setFilters((old) => ({ ...old, acknowledged: old.acknowledged === "false" ? "" : "false" })) },
     { key: "critical", label: "Critical", value: summary?.critical, accent: "red", active: filters.severity === "HIGH,CRITICAL", click: () => setFilters((old) => ({ ...old, severity: old.severity === "HIGH,CRITICAL" ? "" : "HIGH,CRITICAL" })) },
     // The two most frequent types keep the strip on one row; every type stays available in the Type filter.
@@ -48,7 +54,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
     {error && <p className="st-error" role="alert">{error}</p>}
     <section className="st-kpi-strip" style={{ "--kpi-count": cards.length } as React.CSSProperties}>{cards.map((card) => <button className="st-kpi-card" key={card.key} data-accent={card.accent} aria-pressed={card.active} onClick={card.click}><span className="st-kpi-card-text"><small>{card.label}</small><strong>{card.value?.toLocaleString() ?? "—"}</strong></span></button>)}</section>
     <section className={styles.filters} aria-label="Alert filters">
-      {(["from", "to"] as const).map((key) => <label key={key}>{key === "from" ? "From" : "To"}<input type="datetime-local" value={filters[key].endsWith("Z") ? filters[key].slice(0, 16) : filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} /></label>)}
+      {(["from", "to"] as const).map((key) => <label key={key}>{key === "from" ? "From" : "To"}<input type="datetime-local" value={localInput(filters[key])} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} /></label>)}
       <label>Type<select value={filters.type} onChange={(event) => setFilters({ ...filters, type: event.target.value })}><option value="">All types</option>{alertTypes.map((type) => <option key={type} value={type}>{alertLabel(type)}</option>)}</select></label>
       <label>Severity<select value={filters.severity} onChange={(event) => setFilters({ ...filters, severity: event.target.value })}><option value="">All severities</option><option value="HIGH,CRITICAL">Critical &amp; high</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></label>
       <div><label>Vehicle</label><DevicePicker value={filters.deviceId} onChange={(deviceId) => setFilters({ ...filters, deviceId })} kind="vehicles" /></div>

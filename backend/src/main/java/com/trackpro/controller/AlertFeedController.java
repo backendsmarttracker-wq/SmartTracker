@@ -55,8 +55,11 @@ public class AlertFeedController {
     }
     public record Summary(long total,long today,long unacknowledged,long critical,Map<String,Long> types) {}
     @GetMapping("/summary")
-    public Summary summary(@ModelAttribute Filters filters) {
-        var q=query(filters);q.params().addValue("today",Timestamp.from(LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC)));
+    public Summary summary(@ModelAttribute Filters filters,@RequestParam(required=false) String timeZone) {
+        // "Today" is the viewer's calendar day (their browser time zone); UTC when none or an unknown zone is sent.
+        java.time.ZoneId zone=ZoneOffset.UTC;
+        if(timeZone!=null&&!timeZone.isBlank()&&timeZone.length()<=64){try{zone=java.time.ZoneId.of(timeZone.trim());}catch(java.time.DateTimeException ignored){zone=ZoneOffset.UTC;}}
+        var q=query(filters);q.params().addValue("today",Timestamp.from(LocalDate.now(zone).atStartOfDay(zone).toInstant()));
         var counts=jdbc.queryForMap("SELECT count(*) AS total,coalesce(sum(CASE WHEN a.alert_time>=:today THEN 1 ELSE 0 END),0) AS today,coalesce(sum(CASE WHEN a.acknowledged=false THEN 1 ELSE 0 END),0) AS unacknowledged,coalesce(sum(CASE WHEN a.severity IN ('HIGH','CRITICAL') THEN 1 ELSE 0 END),0) AS critical"+q.where(),q.params());
         var types=new LinkedHashMap<String,Long>();jdbc.query("SELECT a.alert_type,count(*) AS count"+q.where()+" GROUP BY a.alert_type ORDER BY count(*) DESC,a.alert_type LIMIT 3",q.params(),(org.springframework.jdbc.core.RowCallbackHandler)rs->types.put(rs.getString("alert_type"),rs.getLong("count")));
         return new Summary(((Number)counts.get("total")).longValue(),((Number)counts.get("today")).longValue(),((Number)counts.get("unacknowledged")).longValue(),((Number)counts.get("critical")).longValue(),types);
