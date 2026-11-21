@@ -3379,3 +3379,30 @@ dialog.st-dialog:not([open]) { display: none; }
 
 /* Recent activity: each card keeps its own height, so an empty insights card no longer stretches to the feed's. */
 .st-activity-grid { align-items: start; }
+
+/* Notification inbox: unread alerts with vehicle, time, map link and per-item mark-read; sound preference. */
+.st-notification-feed { width: 380px; }
+.st-notification-feed > header { align-items: center; gap: 8px; padding: 10px 10px 10px 16px; }
+.st-notification-feed > header > strong { font-size: 14px; }
+.st-notification-feed > header > span { margin-right: auto; }
+.st-notification-tools { display: flex; gap: 2px; }
+.st-notification-tools .st-icon-button { width: 30px; height: 30px; }
+.st-notification-tools .st-icon-button[aria-pressed="true"] { color: var(--st-blue); background: var(--st-blue-soft); }
+.st-notification-tools .st-check-second { margin-left: -9px; }
+.st-notification-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--st-line); background: var(--st-soft); font-size: 12px; color: var(--st-muted); }
+.st-notification-sound .st-input { width: 140px; height: 32px; }
+.st-notification-list { max-height: min(420px, 60vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.st-notification-list li { display: grid; grid-template-columns: 8px minmax(0, 1fr) 30px; gap: 10px; align-items: start; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--st-line); }
+.st-notification-list li:hover { background: var(--st-soft); }
+.st-notification-list li > i { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--st-blue); }
+.st-notification-list li > i.is-severe { background: var(--st-red); }
+.st-notification-list p { margin: 0; }
+.st-notification-top { display: flex; justify-content: space-between; gap: 8px; }
+.st-notification-top strong { overflow: hidden; color: var(--st-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.st-notification-top time { flex: none; color: var(--st-muted); font-size: 11.5px; }
+.st-notification-vehicle { color: var(--st-ink); font-size: 12.5px; font-weight: 500; }
+.st-notification-message { color: var(--st-muted); font-size: 12px; line-height: 1.4; }
+.st-notification-map { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--st-blue); font-size: 12px; font-weight: 500; }
+.st-notification-list li .st-icon-button { width: 28px; height: 28px; color: var(--st-muted); }
+.st-notification-list li .st-icon-button:hover { color: var(--st-green); }
+.st-notification-empty { margin: 0; padding: 28px 16px; color: var(--st-muted); text-align: center; font-size: 13px; }

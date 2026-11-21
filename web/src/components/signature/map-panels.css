@@ -845,3 +845,30 @@
     margin-right: auto;
   }
 }
+
+/* Map drawer header: icon tile, title and context line. */
+.st-live-drawer > header.st-drawer-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; border-bottom: 1px solid var(--st-line); }
+.st-drawer-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--st-blue-soft); color: var(--st-blue); font-size: 17px; }
+.st-drawer-titles { display: grid; flex: 1; min-width: 0; }
+.st-drawer-titles strong { font-size: 15px; font-weight: 600; }
+.st-drawer-titles small { overflow: hidden; color: var(--st-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Geofence / POI lists in the map drawer. */
+.st-zone-list { display: grid; gap: 6px; }
+.st-zone-count { margin: 0 0 2px; color: var(--st-muted); font-size: 12px; }
+.st-zone-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--st-line); border-radius: 12px; background: var(--st-surface); }
+.st-zone-row:hover { border-color: color-mix(in srgb, var(--st-blue) 35%, var(--st-line)); }
+.st-zone-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--st-blue) 10%, transparent); color: var(--st-blue); }
+.st-zone-row > div { display: grid; min-width: 0; }
+.st-zone-row strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.st-zone-row small { overflow: hidden; color: var(--st-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.st-zone-state { padding: 2px 8px; border-radius: 999px; background: var(--st-soft); color: var(--st-muted); font-size: 11px; font-weight: 600; }
+.st-zone-state.is-on { background: color-mix(in srgb, var(--st-green) 14%, transparent); color: var(--st-green); }
+.st-zone-manage { justify-self: center; margin-top: 4px; color: var(--st-blue); font-size: 12.5px; font-weight: 600; }
+.st-zone-skeleton { height: 54px; border-radius: 12px; background: linear-gradient(90deg, var(--st-soft), color-mix(in srgb, var(--st-soft) 40%, var(--st-surface)), var(--st-soft)); background-size: 200% 100%; animation: st-zone-shimmer 1.2s linear infinite; }
+@keyframes st-zone-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .st-zone-skeleton { animation: none; } }
+.st-zone-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; border: 1px dashed var(--st-line); border-radius: 14px; text-align: center; }
+.st-zone-empty > svg { width: 22px; height: 22px; padding: 10px; border-radius: 50%; background: var(--st-blue-soft); color: var(--st-blue); box-sizing: content-box; }
+.st-zone-empty strong { font-size: 14px; font-weight: 600; }
+.st-zone-empty p { max-width: 260px; margin: 0; color: var(--st-muted); font-size: 12.5px; line-height: 1.45; }

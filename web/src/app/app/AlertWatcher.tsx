@@ -1,9 +1,10 @@
 "use client";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FiBell } from "react-icons/fi";
+import { FiBell, FiCheck, FiMapPin, FiSettings, FiVolume2, FiVolumeX } from "react-icons/fi";
+import { alertLabel } from "@/lib/alertLabel";
 import { redirectIfUnauthorized } from "@/lib/clientSession";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -102,25 +103,47 @@ function shouldNotify(alert: AlertRow, settings: Map<string, SettingRow>) {
   );
 }
 
-function playAlertSound() {
+export const ALERT_SOUNDS = [
+  { id: "default", label: "Default" },
+  { id: "siren", label: "Siren" },
+  { id: "ring", label: "Ring" },
+  { id: "warn", label: "Warn" },
+  { id: "chime", label: "Chime" },
+  { id: "silent", label: "Mute" },
+] as const;
+const SOUND_KEY = "st_alert_sound";
+function soundPreference(): string {
+  try { return localStorage.getItem(SOUND_KEY) || "default"; } catch { return "default"; }
+}
+
+/** Short synthesised tones (no audio files): one per preference. */
+function playAlertSound(preference = soundPreference()) {
+  if (preference === "silent") return;
   const AudioContextClass =
     window.AudioContext ||
     (window as typeof window & { webkitAudioContext?: typeof AudioContext })
       .webkitAudioContext;
   if (!AudioContextClass) return;
   const ctx = new AudioContextClass();
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(880, ctx.currentTime);
-  oscillator.frequency.setValueAtTime(660, ctx.currentTime + 0.12);
-  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.32);
-  oscillator.connect(gain);
-  gain.connect(ctx.destination);
-  oscillator.start();
-  oscillator.stop(ctx.currentTime + 0.34);
+  const tone = (frequency: number, start: number, length: number, type: OscillatorType = "sine", volume = 0.18) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, ctx.currentTime + start);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime + start);
+    gain.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + start + length);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(ctx.currentTime + start);
+    oscillator.stop(ctx.currentTime + start + length + 0.02);
+  };
+  if (preference === "siren") { [0, 0.3, 0.6].forEach((t, i) => tone(i % 2 ? 620 : 960, t, 0.28, "sawtooth", 0.12)); }
+  else if (preference === "ring") { [0, 0.12, 0.55, 0.67].forEach((t) => tone(1180, t, 0.1, "square", 0.08)); }
+  else if (preference === "warn") { tone(440, 0, 0.22, "triangle"); tone(440, 0.3, 0.22, "triangle"); }
+  else if (preference === "chime") { tone(784, 0, 0.25); tone(1047, 0.18, 0.4); }
+  else { tone(880, 0, 0.12); tone(660, 0.12, 0.22); }
+  window.setTimeout(() => void ctx.close().catch(() => undefined), 1500);
 }
 
 function alertSocketUrl() {
@@ -154,6 +177,41 @@ export default function AlertWatcher({
   tracking?: boolean;
 }) {
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [sound, setSound] = useState("default");
+  const [soundMenu, setSoundMenu] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const loadAlertsRef = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(() => { const timer = window.setTimeout(() => setSound(soundPreference()), 0); return () => window.clearTimeout(timer); }, []);
+  function chooseSound(value: string) {
+    setSound(value);
+    try { localStorage.setItem(SOUND_KEY, value); } catch { /* per-browser preference only */ }
+    if (value !== "silent") playAlertSound(value);
+  }
+  async function acknowledge(ids: string[]) {
+    if (!ids.length) return;
+    const response = await fetch("/api/alert-feed/acknowledge-bulk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, organisationId: null }) });
+    if (!response.ok) throw Error("Could not mark as read.");
+  }
+  async function markRead(id: string) {
+    setAlerts((current) => current.filter((item) => alertId(item) !== id));
+    setUnread((count) => Math.max(0, count - 1));
+    try { await acknowledge([id]); } finally { void loadAlertsRef.current(); }
+  }
+  async function markAllRead() {
+    if (busy) return; setBusy(true);
+    try {
+      for (let round = 0; round < 50; round++) {
+        const response = await fetch("/api/alert-feed/page?acknowledged=false&page=0&size=100&sort=alertTime,desc", { cache: "no-store" });
+        if (!response.ok) break;
+        const body = await response.json();
+        const ids: string[] = (body?.content ?? []).map((row: AlertRow) => String(row.id));
+        if (!ids.length) break;
+        await acknowledge(ids);
+      }
+    } catch { /* the list reload below shows what is still unread */ }
+    finally { setBusy(false); void loadAlertsRef.current(); }
+  }
   const [settings, setSettings] = useState<Map<string, SettingRow>>(new Map());
   const [authenticated, setAuthenticated] = useState(true);
   const seenRef = useRef<Set<string>>(new Set());
@@ -199,11 +257,12 @@ export default function AlertWatcher({
     const key = alertSettingKey(alert);
     const setting = key ? activeSettings.get(key) : null;
     const webEnabled = setting?.webNotifications !== false;
-    const soundEnabled = setting?.sound === true;
+    // Sound follows the bell's preference (on by default); an alert type set to silent in its settings stays silent.
+    const soundEnabled = setting?.sound !== false || setting?.webNotifications === undefined;
 
     if (webEnabled && "Notification" in window) {
       if (Notification.permission === "granted") {
-        new Notification(String(alert.alertType ?? "Fleet alert"), {
+        new Notification(`${alertLabel(alert.alertType, "Fleet alert")}${alert.vehicle ? ` · ${alert.vehicle}` : ""}`, {
           body: String(alert.message ?? "A new fleet alert was triggered."),
         });
       } else if (Notification.permission === "default") {
@@ -252,7 +311,7 @@ export default function AlertWatcher({
     async function loadAlerts() {
       if (authBlockedRef.current) return;
       const res = await fetch(
-        "/api/telemetry?type=alerts&unacknowledgedOnly=false",
+        "/api/alert-feed/page?acknowledged=false&page=0&size=20&sort=alertTime,desc",
         { cache: "no-store" },
       ).catch(() => null);
       if (res?.status === 401) {
@@ -267,6 +326,7 @@ export default function AlertWatcher({
         ? data
         : (data?.content ?? []);
       setAlerts(list);
+      setUnread(typeof data?.totalElements === "number" ? data.totalElements : list.length);
 
       const currentIds = new Set(list.map(alertId));
       if (!readyRef.current) {
@@ -282,8 +342,9 @@ export default function AlertWatcher({
       fresh.slice(0, 3).forEach(notifyAlert);
     }
 
+    loadAlertsRef.current = loadAlerts;
     void loadAlerts();
-    const id = window.setInterval(loadAlerts, 15000);
+    const id = window.setInterval(() => { if (!document.hidden) void loadAlerts(); }, 15000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
@@ -350,10 +411,7 @@ export default function AlertWatcher({
     };
   }, [notifyAlert]);
 
-  const activeCount = useMemo(
-    () => alerts.filter((alert) => !alert.acknowledged).length,
-    [alerts],
-  );
+  const activeCount = unread;
 
   return (
     <details
@@ -378,29 +436,49 @@ export default function AlertWatcher({
       <section className="st-notification-feed" aria-label="Notifications">
         <header>
           <strong>Notifications</strong>
-          <span>{activeCount} open</span>
+          <span>{activeCount ? `${activeCount.toLocaleString()} unread` : "All read"}</span>
+          <div className="st-notification-tools">
+            <button type="button" className="st-icon-button" aria-label="Mark all as read" title="Mark all as read" disabled={busy || !activeCount} onClick={() => void markAllRead()}><FiCheck /><FiCheck className="st-check-second" /></button>
+            <button type="button" className="st-icon-button" aria-label={sound === "silent" ? "Turn alert sound on" : "Mute alert sound"} title={sound === "silent" ? "Turn alert sound on" : "Mute alert sound"} onClick={() => chooseSound(sound === "silent" ? "default" : "silent")}>{sound === "silent" ? <FiVolumeX /> : <FiVolume2 />}</button>
+            <button type="button" className="st-icon-button" aria-label="Alert sound" title="Alert sound" aria-pressed={soundMenu} onClick={() => setSoundMenu((open) => !open)}><FiSettings /></button>
+          </div>
         </header>
+        {soundMenu && (
+          <label className="st-notification-sound">
+            <span>Sound for new alerts</span>
+            <select className="st-input" value={sound} onChange={(event) => chooseSound(event.target.value)}>
+              {ALERT_SOUNDS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+        )}
         {alerts.length ? (
-          alerts.slice(0, 5).map((alert) => (
-            <Link
-              key={alertId(alert)}
-              href="/app/alerts"
-              onClick={() => {
-                if (menuRef.current) menuRef.current.open = false;
-              }}
-            >
-              <strong>
-                {String(
-                  alert.message ?? alert.alertType ?? "Fleet alert",
-                ).replaceAll("_", " ")}
-              </strong>
-              <span>
-                {String(alert.deviceName ?? alert.vehiclePlate ?? "")}
-              </span>
-            </Link>
-          ))
+          <ul className="st-notification-list">
+            {alerts.slice(0, 8).map((alert) => {
+              const id = alertId(alert);
+              const severe = ["HIGH", "CRITICAL"].includes(String(alert.severity ?? "").toUpperCase());
+              return (
+                <li key={id}>
+                  <i className={severe ? "is-severe" : undefined} aria-hidden="true" />
+                  <div>
+                    <p className="st-notification-top">
+                      <strong>{alertLabel(alert.alertType, "Fleet alert")}</strong>
+                      <time dateTime={String(alert.alertTime ?? "")}>{relativeTime(alert.alertTime)}</time>
+                    </p>
+                    <p className="st-notification-vehicle">{String(alert.vehicle ?? alert.deviceName ?? "Vehicle")}</p>
+                    {alert.message && <p className="st-notification-message">{String(alert.message)}</p>}
+                    {alert.deviceId && (
+                      <Link className="st-notification-map" href={`/app/devices?vehicle=${encodeURIComponent(String(alert.deviceId))}`} onClick={() => { if (menuRef.current) menuRef.current.open = false; }}>
+                        <FiMapPin aria-hidden="true" />Show on map
+                      </Link>
+                    )}
+                  </div>
+                  <button type="button" className="st-icon-button" aria-label="Mark as read" title="Mark as read" onClick={() => void markRead(id)}><FiCheck /></button>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
-          <p>No recent notifications.</p>
+          <p className="st-notification-empty">No unread alerts.</p>
         )}
         <footer>
           <Link
@@ -416,4 +494,14 @@ export default function AlertWatcher({
       </section>
     </details>
   );
+}
+
+function relativeTime(value: unknown) {
+  const time = new Date(String(value ?? "")).getTime();
+  if (!Number.isFinite(time)) return "";
+  const minutes = Math.max(0, Math.round((Date.now() - time) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
 }

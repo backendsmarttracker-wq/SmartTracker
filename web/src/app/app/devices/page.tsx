@@ -657,7 +657,7 @@ function VehicleDetailsModal({
     ...(fuelText ? [{ label: "Fuel", value: fuelText, hue: "teal", icon: <FiDroplet /> }] : []),
   ];
   const tabLabel = (id: string) =>
-    id === "overview" ? "Overview" : id === "sensors" ? "Sensors" : id === "device" ? "Device" : `Alerts${alerts.length ? ` (${alerts.length > 99 ? "99+" : alerts.length})` : ""}`;
+    id === "overview" ? "Overview" : id === "sensors" ? "Sensors" : id === "device" ? "Device" : "Alerts";
   const kv = (rows: [string, string][]) =>
     rows.map(([label, value]) => (
       <div key={label} className="st-vdetails-kv"><small>{label}</small><b>{value}</b></div>
@@ -899,10 +899,10 @@ function LiveTabPanel({
     );
   }
 
-  if (loading) {
+  if (loading && tab !== "Notifications") {
     return (
-      <div className="rounded-xl bg-white p-3.5 text-[11px] text-[#536987] shadow-[0_14px_32px_rgba(15,23,42,0.07)]">
-        Loading {tab.toLowerCase()}...
+      <div className="st-zone-list" aria-busy="true" aria-label={`Loading ${tab.toLowerCase()}`}>
+        {[0, 1, 2].map((item) => <div key={item} className="st-zone-skeleton" />)}
       </div>
     );
   }
@@ -918,47 +918,36 @@ function LiveTabPanel({
     );
   }
 
+  const isPlaces = tab === "Landmark";
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl bg-white p-3.5 text-[11px] text-[#536987] shadow-[0_14px_32px_rgba(15,23,42,0.07)]">
-        No live {tab.toLowerCase()} records yet.
+      <div className="st-zone-empty">
+        <FiMapPin aria-hidden="true" />
+        <strong>{isPlaces ? "No points of interest yet" : "No geofences yet"}</strong>
+        <p>{isPlaces ? "Save depots, customers and fuel stations to see visits and arrivals." : "Draw zones around depots, sites or routes to get entry and exit alerts."}</p>
+        <Link className="st-button st-primary st-small" href={isPlaces ? "/app/control/pois" : "/app/geofences"}>{isPlaces ? "Add a place" : "Create a geofence"}</Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
-      {rows.map((row) => (
-        <article
-          key={row.id}
-          className="rounded-xl bg-white p-3 shadow-[0_12px_28px_rgba(15,23,42,0.07)]"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-extrabold text-[#061337]">
-                {fieldText(row.name, tab)}
-              </div>
-              <div className="mt-1 text-[11px] leading-snug text-[#536987]">
-                {fieldText(row.location, row.category, row.geofenceType)}
-              </div>
+    <div className="st-zone-list">
+      <p className="st-zone-count">{rows.length} {isPlaces ? (rows.length === 1 ? "place" : "places") : (rows.length === 1 ? "geofence" : "geofences")}</p>
+      {rows.map((row) => {
+        const shape = String(fieldText(row.geofenceType, isPlaces ? "Place" : "Zone")).toLowerCase();
+        const radius = row.radiusM != null ? Number(row.radiusM) : null;
+        return (
+          <article key={row.id} className="st-zone-row">
+            <span className="st-zone-icon" aria-hidden="true">{isPlaces ? <FiMapPin /> : <FiNavigation />}</span>
+            <div>
+              <strong>{fieldText(row.name, tab)}</strong>
+              <small>{[shape.charAt(0).toUpperCase() + shape.slice(1), radius != null ? (radius >= 1000 ? `${(radius / 1000).toFixed(1)} km radius` : `${Math.round(radius)} m radius`) : null, row.category ? String(row.category) : null].filter(Boolean).join(" · ")}</small>
             </div>
-            <span className="rounded-full bg-[#eef7ff] px-2 py-1 text-[10px] font-bold text-[#2563eb]">
-              {fieldText(row.geofenceType, "Zone")}
-            </span>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] font-semibold text-[#536987]">
-            <span>Lat: {row.centerLat ?? "--"}</span>
-            <span>Lng: {row.centerLng ?? "--"}</span>
-            <span>
-              Radius:{" "}
-              {row.radiusM != null
-                ? `${Math.round(Number(row.radiusM))} m`
-                : "--"}
-            </span>
-            <span>{row.active ? "Active" : "Inactive"}</span>
-          </div>
-        </article>
-      ))}
+            <span className={`st-zone-state${row.active ? " is-on" : ""}`}>{row.active ? "Active" : "Off"}</span>
+          </article>
+        );
+      })}
+      <Link className="st-zone-manage" href={isPlaces ? "/app/control/pois" : "/app/geofences"}>Manage {isPlaces ? "places" : "geofences"} ↗</Link>
     </div>
   );
 }
@@ -1765,6 +1754,9 @@ function FleetPage() {
     return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(interval); };
   }, [scopeKey]);
 
+  // While the pointer is over the list its order is frozen, so a row never moves under the cursor as live updates
+  // arrive; the order catches up when the pointer leaves.
+  const [frozenOrder, setFrozenOrder] = useState<Map<string, number> | null>(null);
   const visibleDevices = useMemo(() => {
     const query = vehicleSearch.trim().toLowerCase();
     return devices
@@ -1788,13 +1780,14 @@ function FleetPage() {
           .toLowerCase();
         return haystack.includes(query);
       })
-      .sort(
-        (a, b) =>
-          Number(pins.includes(String(b.id))) -
-            Number(pins.includes(String(a.id))) ||
-          compareFleet(a, b, fleetSort, telemetry),
-      );
-  }, [activeStatus, devices, telemetry, vehicleSearch, pins, fleetSort]);
+      .sort((a, b) => {
+        if (frozenOrder) {
+          const left = frozenOrder.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER, right = frozenOrder.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER;
+          if (left !== right) return left - right;
+        }
+        return Number(pins.includes(String(b.id))) - Number(pins.includes(String(a.id))) || compareFleet(a, b, fleetSort, telemetry);
+      });
+  }, [activeStatus, devices, telemetry, vehicleSearch, pins, fleetSort, frozenOrder]);
   const focusedMarkerId =
     selected ??
     (vehicleSearch.trim() && visibleDevices.length === 1
@@ -1953,7 +1946,7 @@ function FleetPage() {
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
-        <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length ? "" : " is-empty"}`} aria-label="Fleet">
+        <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
           <div className="st-live-list-head">
             <div className="st-live-list-title">
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
@@ -2365,18 +2358,24 @@ function FleetPage() {
                 : activePanelTab
           }
         >
-          <header>
-            <strong>
-              {fuelOpen
-                ? "Fuel"
-                : activePanelTab === "History"
-                  ? "History & replay"
-                  : activePanelTab === "Geofence"
-                    ? "Geofences"
-                    : activePanelTab === "Landmark"
-                      ? "POIs"
-                      : activePanelTab === "Trips" ? "Trips" : "Alerts"}
-            </strong>
+          <header className="st-drawer-head">
+            <span className="st-drawer-icon" aria-hidden="true">
+              {fuelOpen ? <FiDroplet /> : activePanelTab === "Geofence" ? <FiNavigation /> : activePanelTab === "Landmark" ? <FiMapPin /> : activePanelTab === "Trips" ? <FiActivity /> : <FiAlertTriangle />}
+            </span>
+            <span className="st-drawer-titles">
+              <strong>
+                {fuelOpen
+                  ? "Fuel"
+                  : activePanelTab === "History"
+                    ? "History & replay"
+                    : activePanelTab === "Geofence"
+                      ? "Geofences"
+                      : activePanelTab === "Landmark"
+                        ? "Points of interest"
+                        : activePanelTab === "Trips" ? "Trips" : "Alerts"}
+              </strong>
+              <small>{fuelOpen && selectedDevice ? shortName(selectedDevice) : activePanelTab === "Geofence" || activePanelTab === "Landmark" ? "Saved for your accounts" : selectedDevice ? shortName(selectedDevice) : "Whole fleet"}</small>
+            </span>
             <button
               className="st-icon-button"
               aria-label="Close map drawer"

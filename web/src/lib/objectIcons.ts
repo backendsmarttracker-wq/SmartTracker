@@ -15,7 +15,7 @@ export const OBJECT_ICON_OPTIONS = [
 
 export type ObjectIconKey = (typeof OBJECT_ICON_OPTIONS)[number]["key"];
 
-const TRACKER_ICON = "/toyota-top-down-tracker-icon.svg";
+const TRACKER_ICON = "/map-icons/car.webp";
 
 const OBJECT_ICON_IMAGES: Record<ObjectIconKey, string> = {
   car: TRACKER_ICON,
