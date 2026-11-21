@@ -10,17 +10,17 @@ import { OBJECT_ICON_OPTIONS, objectIconLabel, objectIconSvg, normaliseObjectIco
 import { useConfirm } from "@/components/signature/ConfirmDialog";
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
-  Online:     { bg: "#22C55E1a", color: "#22C55E" },
-  Offline:    { bg: "rgba(255,255,255,0.06)", color: "#9CA3AF" },
-  Unassigned: { bg: "#F59E0B1a", color: "#F59E0B" },
+  Online:     { bg: "color-mix(in srgb, var(--st-green) 10%, transparent)", color: "var(--st-green)" },
+  Offline:    { bg: "var(--st-soft)", color: "var(--st-muted)" },
+  Unassigned: { bg: "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: "var(--st-amber)" },
 };
 
 const ACTIVATION_COLORS: Record<string, { bg: string; color: string; label: string; pulse?: boolean }> = {
-  UNACTIVATED:   { bg: "rgba(156,163,175,0.12)", color: "#9CA3AF",  label: "Not Checked" },
-  PENDING:       { bg: "rgba(245,158,11,0.12)",  color: "#F59E0B",  label: "Checking…",    pulse: true },
-  ACTIVE:        { bg: "rgba(34,197,94,0.12)",   color: "#22C55E",  label: "Live" },
-  MISCONFIGURED: { bg: "rgba(249,115,22,0.12)",  color: "#F97316",  label: "Check Config" },
-  UNREACHABLE:   { bg: "rgba(239,68,68,0.12)",   color: "#EF4444",  label: "No Response" },
+  UNACTIVATED:   { bg: "color-mix(in srgb, var(--st-amber) 12%, transparent)", color: "var(--st-muted)",  label: "Not Checked" },
+  PENDING:       { bg: "color-mix(in srgb, var(--st-amber) 12%, transparent)",  color: "var(--st-amber)",  label: "Checking…",    pulse: true },
+  ACTIVE:        { bg: "color-mix(in srgb, var(--st-green) 12%, transparent)",   color: "var(--st-green)",  label: "Live" },
+  MISCONFIGURED: { bg: "color-mix(in srgb, var(--st-amber) 12%, transparent)",  color: "var(--st-amber)",  label: "Check Config" },
+  UNREACHABLE:   { bg: "color-mix(in srgb, var(--st-red) 12%, transparent)",   color: "var(--st-red)",  label: "No Response" },
 };
 
 const DEVICE_TYPES = ["GPS Tracker", "Asset Tracker", "Dashcam", "Fuel Sensor"] as const;
@@ -61,7 +61,7 @@ interface AddDeviceModalProps {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-semibold mb-1.5" style={{ color: "#7BBBB8" }}>{label}</label>
+      <label className="block text-xs font-semibold mb-1.5" style={{ color: "var(--st-muted)" }}>{label}</label>
       {children}
     </div>
   );
@@ -71,8 +71,8 @@ function Input({ ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className="w-full h-10 px-3 rounded-xl text-sm text-white outline-none"
-      style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)" }}
+      className="w-full h-10 px-3 rounded-xl text-sm text-[var(--st-ink)] outline-none"
+      style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}
     />
   );
 }
@@ -81,15 +81,15 @@ function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectEle
   return (
     <select
       {...props}
-      className="w-full h-10 px-3 rounded-xl text-sm text-white outline-none"
-      style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)" }}
+      className="w-full h-10 px-3 rounded-xl text-sm text-[var(--st-ink)] outline-none"
+      style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}
     >
       {children}
     </select>
   );
 }
 
-function ObjectIconPreview({ icon, color = "#F97316" }: { icon?: string | null; color?: string }) {
+function ObjectIconPreview({ icon, color = "var(--st-amber)" }: { icon?: string | null; color?: string }) {
   return (
     <span
       className="block h-[48px] w-[72px]"
@@ -283,41 +283,41 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
 
   return (
     <Modal title="Add devices" onClose={onClose} busy={loading} className="st-legacy-device-modal">
-      <div className="w-full max-w-lg rounded-3xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "90vh", overflowY: "auto" }}>
+      <div className="w-full max-w-lg rounded-3xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)", maxHeight: "90vh", overflowY: "auto" }}>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+        <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-base font-bold text-white">Add Device(s)</h2>
-            <p className="text-xs mt-0.5" style={{ color: "#4A8A87" }}>Register new hardware to the platform inventory</p>
+            <h2 className="text-base font-bold text-[var(--st-ink)]">Add Device(s)</h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--st-muted)" }}>Register new hardware to the platform inventory</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10" style={{ color: "#7BBBB8" }}>
+          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}>
             <FiX size={15} />
           </button>
         </div>
 
         {success ? (
           <div className="p-8 flex flex-col items-center gap-4 text-center">
-            <FiCheckCircle size={40} style={{ color: "#22C55E" }} />
-            <div className="text-white font-bold text-base">Device(s) added successfully!</div>
-            <p className="text-xs" style={{ color: "#4A8A87" }}>They appear as <strong style={{ color: "#F59E0B" }}>Unassigned</strong> in the table until linked to a vehicle.</p>
-            <button onClick={onClose} className="h-9 px-6 rounded-xl text-sm font-bold text-white" style={{ background: "#F97316" }}>Done</button>
+            <FiCheckCircle size={40} style={{ color: "var(--st-green)" }} />
+            <div className="text-[var(--st-ink)] font-bold text-base">Device(s) added successfully!</div>
+            <p className="text-xs" style={{ color: "var(--st-muted)" }}>They appear as <strong style={{ color: "var(--st-amber)" }}>Unassigned</strong> in the table until linked to a vehicle.</p>
+            <button onClick={onClose} className="h-9 px-6 rounded-xl text-sm font-bold text-[var(--st-ink)]" style={{ background: "var(--st-amber)" }}>Done</button>
           </div>
         ) : (
           <>
             {/* Mode tabs */}
-            <div className="flex gap-1 mx-6 mt-5 rounded-xl p-1" style={{ background: "rgba(255,255,255,0.04)", width: "fit-content" }}>
+            <div className="flex gap-1 mx-6 mt-5 rounded-xl p-1" style={{ background: "var(--st-soft)", width: "fit-content" }}>
               {(["single", "bulk"] as FormMode[]).map(m => (
                 <button key={m} onClick={() => { setMode(m); setError(""); }}
                   className="h-8 px-5 rounded-lg text-xs font-semibold capitalize transition-colors"
-                  style={{ background: mode === m ? "var(--st-button)" : "transparent", color: mode === m ? "#fff" : "#7BBBB8" }}>
+                  style={{ background: mode === m ? "var(--st-button)" : "transparent", color: mode === m ? "var(--st-surface)" : "var(--st-muted)" }}>
                   {m === "single" ? "Single Device" : "Bulk Import"}
                 </button>
               ))}
             </div>
 
             {error && (
-              <div className="mx-6 mt-4 rounded-xl px-4 py-3 text-xs font-semibold" style={{ background: "#EF44441a", color: "#EF4444", border: "1px solid #EF444433" }}>
+              <div className="mx-6 mt-4 rounded-xl px-4 py-3 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)", border: "1px solid color-mix(in srgb, var(--st-red) 20%, transparent)" }}>
                 {error}
               </div>
             )}
@@ -361,7 +361,7 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                     <Field label="Measurement Range"><Select value={fuelMeasurementRange} onChange={e => setFuelMeasurementRange(e.target.value)}><option value="4095">1-4095 (recommended)</option><option value="1023">1-1023 (sensor under 500 mm)</option></Select></Field>
                     <Field label="Tank Capacity (litres) *"><Input required type="number" min="1" step="0.1" placeholder="e.g. 300" value={tankCapacityLiters} onChange={e => setTankCapacityLiters(e.target.value)} /></Field>
                     <Field label="Low Sensor Battery (mV)"><Input type="number" min="2500" max="4000" value={sensorBatteryLowMv} onChange={e => setSensorBatteryLowMv(e.target.value)} /></Field>
-                    <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} placeholder={"1, 0\n850, 75\n1900, 150\n4095, 300"} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", resize: "vertical" }} /><p className="mt-1 text-[10px] text-[#4A8A87]">Enter the Escort Configurator table in ascending order. When blank, Smart Tracker uses linear conversion.</p></Field></div>
+                    <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} placeholder={"1, 0\n850, 75\n1900, 150\n4095, 300"} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "vertical" }} /><p className="mt-1 text-[10px] text-[var(--st-muted)]">Enter the Escort Configurator table in ascending order. When blank, Smart Tracker uses linear conversion.</p></Field></div>
                   </>}
                   <Field label="Firmware Version">
                     <Select value={firmware} onChange={e => setFirmware(e.target.value)}>
@@ -413,15 +413,15 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                   </Field>}
                 </div>
 
-                <div style={{ borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: "1rem" }}>
+                <div style={{ borderTop: "1px solid var(--st-line)", paddingTop: "1rem" }}>
                   <div className="flex items-center justify-between mb-3">
-                    <div className="text-xs font-bold" style={{ color: "#4A8A87" }}>ASSIGNMENT *</div>
-                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
+                    <div className="text-xs font-bold" style={{ color: "var(--st-muted)" }}>ASSIGNMENT *</div>
+                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid var(--st-line)" }}>
                       {(["org", "user"] as const).map(m => (
                         <button key={m} type="button"
                           onClick={() => setAssignMode(m)}
                           className="h-7 px-3 transition-colors"
-                          style={{ background: assignMode === m ? "var(--st-button)" : "transparent", color: assignMode === m ? "#fff" : "#7BBBB8" }}>
+                          style={{ background: assignMode === m ? "var(--st-button)" : "transparent", color: assignMode === m ? "var(--st-surface)" : "var(--st-muted)" }}>
                           {m === "org" ? "Organisation" : "User"}
                         </button>
                       ))}
@@ -455,18 +455,18 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                     placeholder="Any additional notes about this device…"
                     value={notes}
                     onChange={e => setNotes(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-sm text-white outline-none"
-                    style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", resize: "none" }}
+                    className="w-full px-3 py-2 rounded-xl text-sm text-[var(--st-ink)] outline-none"
+                    style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "none" }}
                   />
                 </Field>
 
                 <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: "#9CA3AF" }}>
+                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>
                     Cancel
                   </button>
                   <button type="submit" disabled={loading}
-                    className="flex-1 h-10 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-                    style={{ background: "#F97316" }}>
+                    className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50"
+                    style={{ background: "var(--st-amber)" }}>
                     {loading ? "Adding…" : "Add Device"}
                   </button>
                 </div>
@@ -483,10 +483,10 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                     value={bulkImeis}
                     onChange={e => setBulkImeis(e.target.value)}
                     placeholder={"352749081299010\n352749081299011\n352749081299012"}
-                    className="w-full px-3 py-2 rounded-xl text-sm text-white outline-none font-mono"
-                    style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", resize: "vertical" }}
+                    className="w-full px-3 py-2 rounded-xl text-sm text-[var(--st-ink)] outline-none font-mono"
+                    style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "vertical" }}
                   />
-                  <div className="mt-1 text-[10px]" style={{ color: "#4A8A87" }}>
+                  <div className="mt-1 text-[10px]" style={{ color: "var(--st-muted)" }}>
                     {bulkImeis.split("\n").filter(l => l.trim()).length} IMEI(s) entered
                   </div>
                 </Field>
@@ -523,13 +523,13 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <div className="text-xs font-bold" style={{ color: "#4A8A87" }}>ASSIGN ALL TO (optional)</div>
-                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
+                    <div className="text-xs font-bold" style={{ color: "var(--st-muted)" }}>ASSIGN ALL TO (optional)</div>
+                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid var(--st-line)" }}>
                       {(["org", "user"] as const).map(m => (
                         <button key={m} type="button"
                           onClick={() => setBulkAssignMode(m)}
                           className="h-7 px-3 transition-colors"
-                          style={{ background: bulkAssignMode === m ? "var(--st-button)" : "transparent", color: bulkAssignMode === m ? "#fff" : "#7BBBB8" }}>
+                          style={{ background: bulkAssignMode === m ? "var(--st-button)" : "transparent", color: bulkAssignMode === m ? "var(--st-surface)" : "var(--st-muted)" }}>
                           {m === "org" ? "Organisation" : "User"}
                         </button>
                       ))}
@@ -548,17 +548,17 @@ function AddDeviceModal({ onClose, onSuccess, orgs, users, devices }: AddDeviceM
                   )}
                 </div>
 
-                <div className="rounded-xl px-4 py-3 text-xs" style={{ background: "rgba(249,115,22,0.08)", border: "1px solid rgba(249,115,22,0.2)", color: "#F97316" }}>
+                <div className="rounded-xl px-4 py-3 text-xs" style={{ background: "color-mix(in srgb, var(--st-amber) 8%, transparent)", border: "1px solid color-mix(in srgb, var(--st-amber) 20%, transparent)", color: "var(--st-amber)" }}>
                   All devices will be added as <strong>Unassigned</strong> unless an org or user is selected. Vehicle assignment must be done individually after import.
                 </div>
 
                 <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: "#9CA3AF" }}>
+                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>
                     Cancel
                   </button>
                   <button type="submit" disabled={loading}
-                    className="flex-1 h-10 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-                    style={{ background: "#F97316" }}>
+                    className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50"
+                    style={{ background: "var(--st-amber)" }}>
                     {loading ? "Importing…" : `Import ${bulkImeis.split("\n").filter(l => l.trim()).length || 0} Device(s)`}
                   </button>
                 </div>
@@ -638,16 +638,16 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
 
   return (
     <Modal title="Edit device" onClose={onClose} busy={loading} className="st-legacy-device-modal">
-      <form onSubmit={submit} className="w-full max-w-lg rounded-3xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "90vh", overflowY: "auto" }}>
-        <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+      <form onSubmit={submit} className="w-full max-w-lg rounded-3xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)", maxHeight: "90vh", overflowY: "auto" }}>
+        <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-base font-bold text-white">Edit Device</h2>
-            <p className="text-xs mt-0.5 font-mono" style={{ color: "#4A8A87" }}>{device.imei}</p>
+            <h2 className="text-base font-bold text-[var(--st-ink)]">Edit Device</h2>
+            <p className="text-xs mt-0.5 font-mono" style={{ color: "var(--st-muted)" }}>{device.imei}</p>
           </div>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10" style={{ color: "#7BBBB8" }}><FiX size={15} /></button>
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}><FiX size={15} /></button>
         </div>
         <div className="p-6 space-y-4">
-          {error && <div className="rounded-xl px-4 py-3 text-xs font-semibold" style={{ background: "#EF44441a", color: "#EF4444", border: "1px solid #EF444433" }}>{error}</div>}
+          {error && <div className="rounded-xl px-4 py-3 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)", border: "1px solid color-mix(in srgb, var(--st-red) 20%, transparent)" }}>{error}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><Field label="Device Name *"><Input required value={name} onChange={e => setName(e.target.value)} /></Field></div>
             <Field label="Device Type"><Select value={deviceType} onChange={e => {
@@ -673,7 +673,7 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
               <Field label="Measurement Range"><Select value={fuelMeasurementRange} onChange={e => setFuelMeasurementRange(e.target.value)}><option value="4095">1-4095 (recommended)</option><option value="1023">1-1023 (under 500 mm)</option></Select></Field>
               <Field label="Tank Capacity (litres) *"><Input required type="number" min="1" step="0.1" value={tankCapacityLiters} onChange={e => setTankCapacityLiters(e.target.value)} /></Field>
               <Field label="Low Sensor Battery (mV)"><Input type="number" min="2500" max="4000" value={sensorBatteryLowMv} onChange={e => setSensorBatteryLowMv(e.target.value)} /></Field>
-              <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)" }} /></Field></div>
+              <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }} /></Field></div>
             </>}
             <Field label="SIM ICCID"><Input value={simIccid} onChange={e => setSimIccid(e.target.value)} /></Field>
             {deviceType !== "Dashcam" && <Field label="Serial Number"><Input value={serialNo} onChange={e => setSerialNo(e.target.value)} /></Field>}
@@ -685,10 +685,10 @@ function EditDeviceModal({ device, devices, onClose, onSuccess }: EditDeviceModa
             <Field label={device.hasSmsCommandPassword ? "Replace Tracker SMS Password" : "Tracker SMS Password"}><Input type="password" placeholder={device.hasSmsCommandPassword ? "Leave blank to keep current password" : "Optional; encrypted"} value={smsCommandPassword} onChange={e => setSmsCommandPassword(e.target.value)} /></Field>
             <Field label="Vehicle Plate / Name"><Input value={vehiclePlate} onChange={e => setVehiclePlate(e.target.value)} /></Field>
           </div>
-          <Field label="Notes"><textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl text-sm text-white outline-none" style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", resize: "none" }} /></Field>
+          <Field label="Notes"><textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl text-sm text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "none" }} /></Field>
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: "#9CA3AF" }}>Cancel</button>
-            <button type="submit" disabled={loading} className="flex-1 h-10 rounded-xl text-sm font-bold text-white disabled:opacity-50" style={{ background: "#F97316" }}>{loading ? "Saving…" : "Save Changes"}</button>
+            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>Cancel</button>
+            <button type="submit" disabled={loading} className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50" style={{ background: "var(--st-amber)" }}>{loading ? "Saving…" : "Save Changes"}</button>
           </div>
         </div>
       </form>
@@ -792,37 +792,37 @@ function UserAssignmentModal({ device, users, saving, onClose, onSave }: {
 
   return (
     <Modal title="Assign users" onClose={onClose} busy={saving} className="st-legacy-device-modal">
-      <div className="w-full max-w-md rounded-2xl" style={{ background: "#071E1C", border: "1px solid rgba(255,255,255,0.1)" }}>
-        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+      <div className="w-full max-w-md rounded-2xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
+        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-sm font-bold text-white">Assign users</h2>
-            <p className="mt-1 text-xs" style={{ color: "#7BBBB8" }}>{device.name || device.imei} · {selected.length} selected</p>
+            <h2 className="text-sm font-bold text-[var(--st-ink)]">Assign users</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--st-muted)" }}>{device.name || device.imei} · {selected.length} selected</p>
           </div>
-          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10" aria-label="Close"><FiX size={15} /></button>
+          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--st-soft)]" aria-label="Close"><FiX size={15} /></button>
         </div>
         <div className="p-5">
           <div className="relative mb-3">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "#4A8A87" }} />
-            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search users" className="h-10 w-full rounded-xl pl-9 pr-3 text-sm text-white outline-none" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }} />
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "var(--st-muted)" }} />
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search users" className="h-10 w-full rounded-xl pl-9 pr-3 text-sm text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }} />
           </div>
           <div className="max-h-72 space-y-1 overflow-y-auto">
             {visibleUsers.map(user => {
               const checked = selected.includes(user.id);
               return (
-                <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/5">
+                <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-[var(--st-soft)]">
                   <input type="checkbox" checked={checked} onChange={() => toggle(user.id)} className="h-4 w-4 accent-orange-500" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-white">{user.displayName}</span>
-                    <span className="block truncate text-[10px]" style={{ color: "#4A8A87" }}>{user.email}</span>
+                    <span className="block truncate text-xs font-semibold text-[var(--st-ink)]">{user.displayName}</span>
+                    <span className="block truncate text-[10px]" style={{ color: "var(--st-muted)" }}>{user.email}</span>
                   </span>
                 </label>
               );
             })}
-            {visibleUsers.length === 0 && <p className="py-8 text-center text-xs" style={{ color: "#4A8A87" }}>No users found.</p>}
+            {visibleUsers.length === 0 && <p className="py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>No users found.</p>}
           </div>
           <div className="mt-5 flex gap-3">
-            <button type="button" onClick={onClose} className="h-10 flex-1 rounded-xl text-sm font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: "#9CA3AF" }}>Cancel</button>
-            <button type="button" disabled={saving} onClick={() => onSave(selected)} className="h-10 flex-1 rounded-xl text-sm font-bold text-white disabled:opacity-50" style={{ background: "#F97316" }}>{saving ? "Saving…" : "Save access"}</button>
+            <button type="button" onClick={onClose} className="h-10 flex-1 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>Cancel</button>
+            <button type="button" disabled={saving} onClick={() => onSave(selected)} className="h-10 flex-1 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50" style={{ background: "var(--st-amber)" }}>{saving ? "Saving…" : "Save access"}</button>
           </div>
         </div>
       </div>
@@ -1062,19 +1062,19 @@ export default function DeviceManagerPage() {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "#4A8A87" }} />
+          <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--st-muted)" }} />
           <input
             placeholder="Search by IMEI, vehicle, org…"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 h-9 rounded-xl text-sm text-white outline-none"
-            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}
+            className="w-full pl-9 pr-4 h-9 rounded-xl text-sm text-[var(--st-ink)] outline-none"
+            style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}
           />
         </div>
         {["All", "Online", "Offline", "Unassigned"].map(s => (
           <button key={s} onClick={() => setFilterStatus(s)}
             className="h-9 px-3 rounded-xl text-xs font-semibold transition-colors"
-            style={{ background: filterStatus === s ? "#0D4A47" : "rgba(255,255,255,0.06)", color: filterStatus === s ? "#fff" : "#7BBBB8" }}>
+            style={{ background: filterStatus === s ? "var(--st-surface)" : "var(--st-soft)", color: filterStatus === s ? "var(--st-surface)" : "var(--st-muted)" }}>
             {s}
           </button>
         ))}
@@ -1082,40 +1082,40 @@ export default function DeviceManagerPage() {
         {/* Stats pills + API indicator */}
         <div className="flex gap-2 ml-auto items-center">
           <span className="hidden sm:flex items-center gap-1 text-[10px] px-2 h-6 rounded-lg font-semibold"
-            style={{ background: apiAvailable ? "rgba(34,197,94,0.1)" : "rgba(245,158,11,0.1)", color: apiAvailable ? "#22C55E" : "#F59E0B" }}>
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: apiAvailable ? "#22C55E" : "#F59E0B" }} />
+            style={{ background: apiAvailable ? "color-mix(in srgb, var(--st-green) 10%, transparent)" : "color-mix(in srgb, var(--st-amber) 10%, transparent)", color: apiAvailable ? "var(--st-green)" : "var(--st-amber)" }}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: apiAvailable ? "var(--st-green)" : "var(--st-amber)" }} />
             {apiAvailable ? "Live" : "Demo"}
           </span>
           {[
-            { label: "Online", color: "#22C55E" },
-            { label: "Offline", color: "#9CA3AF" },
-            { label: "Unassigned", color: "#F59E0B" },
+            { label: "Online", color: "var(--st-green)" },
+            { label: "Offline", color: "var(--st-muted)" },
+            { label: "Unassigned", color: "var(--st-amber)" },
           ].map(({ label, color }) => (
-            <span key={label} className="hidden sm:flex items-center gap-1.5 text-[10px] font-semibold px-2 h-7 rounded-lg" style={{ background: "rgba(255,255,255,0.05)", color }}>
+            <span key={label} className="hidden sm:flex items-center gap-1.5 text-[10px] font-semibold px-2 h-7 rounded-lg" style={{ background: "var(--st-soft)", color }}>
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
               {devices.filter(d => d.status === label).length} {label}
             </span>
           ))}
           <button onClick={loadDevices} title="Refresh"
-            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/10"
-            style={{ color: "#7BBBB8" }}>
+            className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-[var(--st-soft)]"
+            style={{ color: "var(--st-muted)" }}>
             <FiRefreshCw size={13} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
 
         <button onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 h-9 px-4 rounded-xl text-xs font-bold text-white"
-          style={{ background: "#F97316" }}>
+          className="flex items-center gap-2 h-9 px-4 rounded-xl text-xs font-bold text-[var(--st-ink)]"
+          style={{ background: "var(--st-amber)" }}>
           <FiPlus size={13} /> Add Device(s)
         </button>
       </div>
 
       {/* Table */}
-      <div className="rounded-2xl overflow-hidden" style={{ background: "#0A2A28", border: "1px solid rgba(255,255,255,0.07)" }}>
+      <div className="rounded-2xl overflow-hidden" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
         <div className="st-table-scroll" role="region" aria-label="Records table" tabIndex={0}>
           <table className="st-table">
             <thead>
-              <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", color: "#4A8A87" }}>
+              <tr style={{ borderBottom: "1px solid var(--st-line)", color: "var(--st-muted)" }}>
                 {["IMEI", "Type", "Firmware", "Assigned Vehicle", "Organisation", "Users", "Activation", "Status", "Actions"].map(h => (
                   <th key={h} className={h === "Actions" ? "st-row-actions-heading" : "text-left px-4 py-3 font-semibold whitespace-nowrap"}>{h}</th>
                 ))}
@@ -1124,7 +1124,7 @@ export default function DeviceManagerPage() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-xs" style={{ color: "#4A8A87" }}>
+                  <td colSpan={9} className="px-4 py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>
                     No devices match your search.
                   </td>
                 </tr>
@@ -1134,13 +1134,13 @@ export default function DeviceManagerPage() {
                 const isExpanded = expandedId === d.id;
                 return (
                   <>
-                  <tr key={d.id} className="hover:bg-white/[0.03] transition-colors" style={{ borderBottom: isExpanded ? "none" : "1px solid rgba(255,255,255,0.04)" }}>
-                    <td className="px-4 py-3 font-mono text-white">{d.imei}</td>
-                    <td className="px-4 py-3" style={{ color: "#7BBBB8" }}>{d.type}</td>
-                    <td className="px-4 py-3" style={{ color: "#4A8A87" }}>{d.firmware}</td>
-                    <td className="px-4 py-3 text-white">{d.vehicle}</td>
-                    <td className="px-4 py-3" style={{ color: "#7BBBB8" }}>{d.orgName}</td>
-                    <td className="px-4 py-3" style={{ color: "#7BBBB8" }}>
+                  <tr key={d.id} className="hover:bg-white/[0.03] transition-colors" style={{ borderBottom: isExpanded ? "none" : "1px solid var(--st-line)" }}>
+                    <td className="px-4 py-3 font-mono text-[var(--st-ink)]">{d.imei}</td>
+                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.type}</td>
+                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.firmware}</td>
+                    <td className="px-4 py-3 text-[var(--st-ink)]">{d.vehicle}</td>
+                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>{d.orgName}</td>
+                    <td className="px-4 py-3" style={{ color: "var(--st-muted)" }}>
                       <span title={d.assignedUserNames.join(", ")}>{d.assignedUserNames.length ? `${d.assignedUserNames.slice(0, 2).join(", ")}${d.assignedUserNames.length > 2 ? ` +${d.assignedUserNames.length - 2}` : ""}` : "—"}</span>
                     </td>
                     <td className="px-4 py-3">
@@ -1168,46 +1168,46 @@ export default function DeviceManagerPage() {
                     </td>
                   </tr>
                   {isExpanded && (
-                    <tr key={`${d.id}-detail`} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                    <tr key={`${d.id}-detail`} style={{ borderBottom: "1px solid var(--st-line)" }}>
                       <td colSpan={9} className="px-6 pb-4 pt-1">
-                        <div className="rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px]" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                        <div className="rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px]" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }}>
                           <label className="st-field col-span-2 sm:col-span-4"><span>Assign account</span>
                             <select className="st-input" disabled={assigningId === d.id} value={d.orgId ?? ""} onChange={event => { if (event.target.value) void handleAssign(d.id, event.target.value); }}>
                               <option value="">Choose an account</option>{orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
                             </select>
                           </label>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">SIM Number</div>
-                            <div className="text-white font-mono">{d.simNumber ?? "—"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">SIM Number</div>
+                            <div className="text-[var(--st-ink)] font-mono">{d.simNumber ?? "—"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Manufacturer</div>
-                            <div className="text-white">{d.manufacturer ?? "—"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Manufacturer</div>
+                            <div className="text-[var(--st-ink)]">{d.manufacturer ?? "—"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Server Configured</div>
-                            <div style={{ color: d.serverConfigured ? "#22C55E" : "#EF4444" }} className="font-bold">{d.serverConfigured ? "Yes" : "No"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Server Configured</div>
+                            <div style={{ color: d.serverConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{d.serverConfigured ? "Yes" : "No"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">APN Configured</div>
-                            <div style={{ color: d.apnConfigured ? "#22C55E" : "#EF4444" }} className="font-bold">{d.apnConfigured ? "Yes" : "No"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">APN Configured</div>
+                            <div style={{ color: d.apnConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{d.apnConfigured ? "Yes" : "No"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Last Checked</div>
-                            <div className="text-white">{d.activationAttemptedAt ? new Date(d.activationAttemptedAt).toLocaleString() : "Never"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last Checked</div>
+                            <div className="text-[var(--st-ink)]">{d.activationAttemptedAt ? new Date(d.activationAttemptedAt).toLocaleString() : "Never"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Confirmed Live</div>
-                            <div className="text-white">{d.activationConfirmedAt ? new Date(d.activationConfirmedAt).toLocaleString() : "—"}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Confirmed Live</div>
+                            <div className="text-[var(--st-ink)]">{d.activationConfirmedAt ? new Date(d.activationConfirmedAt).toLocaleString() : "—"}</div>
                           </div>
                           <div>
-                            <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Retry Attempts</div>
-                            <div className="text-white">{d.activationAttempts}</div>
+                            <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Retry Attempts</div>
+                            <div className="text-[var(--st-ink)]">{d.activationAttempts}</div>
                           </div>
                           {d.lastSmsReply && (
                             <div className="col-span-2 sm:col-span-4">
-                              <div style={{ color: "#4A8A87" }} className="mb-0.5 font-semibold">Last SMS Reply</div>
-                              <div className="font-mono text-[10px] px-2 py-1.5 rounded-lg break-all" style={{ background: "rgba(255,255,255,0.05)", color: "#7BBBB8" }}>{d.lastSmsReply}</div>
+                              <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last SMS Reply</div>
+                              <div className="font-mono text-[10px] px-2 py-1.5 rounded-lg break-all" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>{d.lastSmsReply}</div>
                             </div>
                           )}
                         </div>
@@ -1220,13 +1220,13 @@ export default function DeviceManagerPage() {
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-3 text-xs flex items-center justify-between" style={{ color: "#4A8A87", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+        <div className="px-4 py-3 text-xs flex items-center justify-between" style={{ color: "var(--st-muted)", borderTop: "1px solid var(--st-line)" }}>
           <span>{filtered.length} of {devices.length} devices</span>
           <span className="flex gap-3">
             <span>{devices.filter(d => d.status === "Unassigned").length} unassigned</span>
-            <span style={{ color: "#22C55E" }}>{devices.filter(d => d.activationStatus === "ACTIVE").length} live</span>
-            <span style={{ color: "#F59E0B" }}>{devices.filter(d => d.activationStatus === "PENDING").length} checking</span>
-            <span style={{ color: "#EF4444" }}>{devices.filter(d => d.activationStatus === "UNREACHABLE").length} unreachable</span>
+            <span style={{ color: "var(--st-green)" }}>{devices.filter(d => d.activationStatus === "ACTIVE").length} live</span>
+            <span style={{ color: "var(--st-amber)" }}>{devices.filter(d => d.activationStatus === "PENDING").length} checking</span>
+            <span style={{ color: "var(--st-red)" }}>{devices.filter(d => d.activationStatus === "UNREACHABLE").length} unreachable</span>
           </span>
         </div>
       </div>
