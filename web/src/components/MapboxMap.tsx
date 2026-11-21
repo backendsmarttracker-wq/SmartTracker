@@ -5,6 +5,7 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { overlayRing, type MapOverlay } from "./mapGeometry";
 import type { Coordinate } from "./signature/geo";
 import LeafletMap from "./LeafletMap";
+import { popupHtmlOf } from "./markerPopup";
 import { objectIconSvg } from "@/lib/objectIcons";
 
 export type MarkerData = {
@@ -13,7 +14,8 @@ export type MarkerData = {
   lng: number;
   color: string;
   pulsing: boolean;
-  popupHtml: string;
+  /** Card markup, or a builder the map calls only when this vehicle's card is actually shown. */
+  popupHtml: string | (() => string);
   heading?: number;
   ignition?: boolean;
   moving?: boolean;
@@ -338,6 +340,9 @@ function MapboxEngine({
       if (!popup) return;
       window.clearTimeout(popupCloseTimersRef.current.get(id));
       popupCloseTimersRef.current.delete(id);
+      // Card markup is built only for the vehicle being looked at.
+      const data = markersDataRef.current.find((item) => item.id === id);
+      if (data) popup.setHTML(popupHtmlOf(data));
       popup.setLngLat(marker.getLngLat()).addTo(map);
       const popupEl = popup.getElement();
       if (!popupEl) return;
@@ -458,7 +463,7 @@ function MapboxEngine({
       maxWidth: "460px",
       closeButton: true,
       className: "tp-vehicle-popup",
-    }).setHTML(m.popupHtml);
+    });
     popupsRef.current.set(m.id, popup);
 
     const marker = new mgl.Marker({
@@ -498,7 +503,7 @@ function MapboxEngine({
             m.objectIcon,
           ).innerHTML;
           const popup = popupsRef.current.get(m.id);
-          popup?.setHTML(m.popupHtml);
+          if (popup?.isOpen()) popup.setHTML(popupHtmlOf(m));
           existing.delete(m.id);
         } else {
           addMarker(m, mapboxgl, map);

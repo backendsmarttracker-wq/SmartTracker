@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, memo } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import CommandsDialog from "@/components/signature/CommandsDialog";
 import { cleanCarrier, cleanSim } from "@/lib/simText";
 import dynamic from "next/dynamic";
@@ -1289,6 +1290,65 @@ function NotificationsTable({
   );
 }
 
+type FleetRowProps = {
+  id: string;
+  name: string;
+  status: string;
+  timeText: string;
+  location: string;
+  speedText: string;
+  trackerCount: number;
+  selected: boolean;
+  pinned: boolean;
+  onSelect: (id: string) => void;
+  onTogglePin: (id: string) => void;
+};
+/** Only primitives plus two stable callbacks, so a row re-renders only when what it shows changes. */
+const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
+  return (
+    <article
+      className={`st-vehicle-row${selected ? " is-selected" : ""}`}
+      tabIndex={0}
+      role="button"
+      aria-label={`Select ${name}`}
+      onClick={() => onSelect(id)}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          onSelect(id);
+        }
+      }}
+    >
+      <div className="st-vehicle-row-top">
+        <span className="st-vehicle-plate">
+          <strong title={name}>{name}</strong>
+          {trackerCount > 1 && (
+            <span className="st-tracker-count" title={`${trackerCount} trackers`}>
+              {trackerCount}
+            </span>
+          )}
+          <button
+            className={`st-pin${pinned ? " is-pinned" : ""}`}
+            aria-label={`${pinned ? "Unpin" : "Pin"} ${name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onTogglePin(id);
+            }}
+          >
+            <FiMapPin size={12} />
+          </button>
+        </span>
+        <span className={`st-status st-status-${status}`}>{status[0].toUpperCase() + status.slice(1)}</span>
+        <span className="st-vehicle-age">{timeText}</span>
+      </div>
+      <div className="st-vehicle-row-bottom">
+        <span title={location}>{location}</span>
+        <strong>{speedText}</strong>
+      </div>
+    </article>
+  );
+});
+
 export default function AllVehiclesPage() {
   const { scope, account } = useWorkspace();
   return <FleetPage key={JSON.stringify([account.id, account.roles, account.moduleAccess, scope])} />;
@@ -1788,6 +1848,29 @@ function FleetPage() {
         return Number(pins.includes(String(b.id))) - Number(pins.includes(String(a.id))) || compareFleet(a, b, fleetSort, telemetry);
       });
   }, [activeStatus, devices, telemetry, vehicleSearch, pins, fleetSort, frozenOrder]);
+  // The fleet list is virtualised: only the rows in view (plus a small overscan) are mounted.
+  const fleetRowsRef = useRef<HTMLDivElement | null>(null);
+  // eslint-disable-next-line react-hooks/incompatible-library -- the virtualizer is read during render by design.
+  const fleetRows = useVirtualizer({
+    count: visibleDevices.length,
+    getScrollElement: () => fleetRowsRef.current,
+    estimateSize: () => 58,
+    overscan: 8,
+    getItemKey: (index) => String(visibleDevices[index].id),
+  });
+  const plateCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of devices) if (row.vehiclePlate) counts.set(String(row.vehiclePlate), (counts.get(String(row.vehiclePlate)) ?? 0) + 1);
+    return counts;
+  }, [devices]);
+  const accountId = account.id;
+  const togglePin = useCallback((id: string) => {
+    setPins((current) => {
+      const next = current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
+      try { localStorage.setItem(`st-map-pins:${accountId}`, JSON.stringify(next)); } catch { /* Browser preferences are optional. */ }
+      return next;
+    });
+  }, [accountId]);
   const focusedMarkerId =
     selected ??
     (vehicleSearch.trim() && visibleDevices.length === 1
@@ -1806,13 +1889,7 @@ function FleetPage() {
           const key = statKey(t ?? null);
           const motionActive = isMotionActive(t ?? null);
           const ignitionOn = isIgnitionOn(t ?? null);
-          const location = locationLine(
-            d,
-            t ?? null,
-            addresses[addressKey(t ?? null) ?? ""],
-          );
-          const coordinateText = coords(t ?? null);
-          const voltage = batteryVoltage(t ?? null, d);
+          const address = addresses[addressKey(t ?? null) ?? ""];
           return {
             id: d.id,
             lat: t.latitude,
@@ -1829,7 +1906,9 @@ function FleetPage() {
             hoverLabel: hoverLabel(d),
             stale: !isRecentlyReporting(t ?? null),
             fixTime: latestTime(t ?? null) ?? undefined,
-            popupHtml: vehicleCardHtml(d, t, key, location, coordinateText, voltage),
+            // Built only when this vehicle's card is shown, not for every vehicle on every update.
+            popupHtml: () =>
+              vehicleCardHtml(d, t, key, locationLine(d, t ?? null, address), coords(t ?? null), batteryVoltage(t ?? null, d)),
           };
         }),
     [addresses, visibleDevices, telemetry],
@@ -2048,7 +2127,7 @@ function FleetPage() {
               mode={statusMode}
             />
           </div>
-          <div className="st-live-rows">
+          <div className="st-live-rows" ref={fleetRowsRef}>
             {loading ? (
               <div className="st-empty" role="status">
                 Loading vehicles…
@@ -2060,85 +2139,35 @@ function FleetPage() {
                   : "No licensed vehicles on this page."}
               </div>
             ) : (
-              visibleDevices.map((device) => {
-                const point = telemetry[device.id] ?? null,
-                  key = statKey(point),
-                  status = key === "offline" ? "inactive" : key,
-                  location = locationLine(
-                    device,
-                    point,
-                    addresses[addressKey(point) ?? ""],
-                  ),
-                  trackerCount = device.vehiclePlate
-                    ? devices.filter(
-                        (row) => row.vehiclePlate === device.vehiclePlate,
-                      ).length
-                    : 1,
-                  isPinned = pins.includes(String(device.id));
-                return (
-                  <article
-                    key={device.id}
-                    className={`st-vehicle-row${selected === device.id ? " is-selected" : ""}`}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Select ${shortName(device)}`}
-                    onClick={() => setSelected(device.id)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.target === event.currentTarget &&
-                        ["Enter", " "].includes(event.key)
-                      ) {
-                        event.preventDefault();
-                        setSelected(device.id);
-                      }
-                    }}
-                  >
-                    <div className="st-vehicle-row-top">
-                      <span className="st-vehicle-plate">
-                        <strong title={shortName(device)}>
-                          {shortName(device)}
-                        </strong>
-                        {trackerCount > 1 && (
-                          <span
-                            className="st-tracker-count"
-                            title={`${trackerCount} trackers`}
-                          >
-                            {trackerCount}
-                          </span>
-                        )}
-                        <button
-                          className={`st-pin${isPinned ? " is-pinned" : ""}`}
-                          aria-label={`${isPinned ? "Unpin" : "Pin"} ${shortName(device)}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setPins((current) => {
-                              const next = isPinned ? current.filter((id) => id !== String(device.id)) : [...current, String(device.id)];
-                              try { localStorage.setItem(`st-map-pins:${account.id}`, JSON.stringify(next)); } catch { /* Browser preferences are optional. */ }
-                              return next;
-                            });
-                          }}
-                        >
-                          <FiMapPin size={12} />
-                        </button>
-                      </span>
-                      <span className={`st-status st-status-${status}`}>
-                        {status[0].toUpperCase() + status.slice(1)}
-                      </span>
-                      <span className="st-vehicle-age">
-                        {timeAgo(point?.receivedAt ?? point?.eventTime)}
-                      </span>
+              <div className="st-live-virtual" style={{ height: fleetRows.getTotalSize(), position: "relative" }}>
+                {fleetRows.getVirtualItems().map((item) => {
+                  const device = visibleDevices[item.index],
+                    point = telemetry[device.id] ?? null,
+                    key = statKey(point);
+                  return (
+                    <div
+                      key={device.id}
+                      data-index={item.index}
+                      ref={fleetRows.measureElement}
+                      style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)` }}
+                    >
+                      <FleetRow
+                        id={device.id}
+                        name={shortName(device)}
+                        status={key === "offline" ? "inactive" : key}
+                        timeText={timeAgo(point?.receivedAt ?? point?.eventTime)}
+                        location={locationLine(device, point, addresses[addressKey(point) ?? ""])}
+                        speedText={isRecentlyReporting(point) && point?.speedKph != null ? Math.round(Number(point.speedKph)) + " km/h" : "—"}
+                        trackerCount={device.vehiclePlate ? plateCounts.get(String(device.vehiclePlate)) ?? 1 : 1}
+                        selected={selected === device.id}
+                        pinned={pins.includes(String(device.id))}
+                        onSelect={setSelected}
+                        onTogglePin={togglePin}
+                      />
                     </div>
-                    <div className="st-vehicle-row-bottom">
-                      <span title={location}>{location}</span>
-                      <strong>
-                        {isRecentlyReporting(point) && point?.speedKph != null
-                          ? Math.round(Number(point.speedKph)) + " km/h"
-                          : "—"}
-                      </strong>
-                    </div>
-                  </article>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
             {nextCursor && !loading && (
               <div ref={listEnd} className="st-empty" role="status" aria-live="polite">
