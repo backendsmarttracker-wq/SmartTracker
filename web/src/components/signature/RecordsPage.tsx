@@ -20,6 +20,7 @@ const OperationsPage = dynamic(() => import("./OperationsPage"), { loading: Load
 const ReportWorkspace = dynamic(() => import("./ReportWorkspace"), { loading: LoadingPage });
 const ResetHub = dynamic(() => import("./ResetHub"), { loading: LoadingPage });
 const ScheduledReports = dynamic(() => import("./ScheduledReports"), { loading: LoadingPage });
+const FleetRegister = dynamic(() => import("./FleetRegister"), { loading: LoadingPage });
 const deviceColumns: Column[] = [
   {
     key: "vehiclePlate",
@@ -183,6 +184,7 @@ export default function RecordsPage({ id }: { id: string }) {
   const config = configs[id];
   const [revision, setRevision] = useState(0);
   if (!page) return null;
+  if ((id === "vehicles" || id === "devices") && !page.admin) return <FleetRegister mode={id} columns={deviceColumns} />;
   if (id === "licence-consumption") return <LicenceWorkspace mode="consumption" />;
   if (id === "licence-catalogue") return <LicenceWorkspace mode="catalogue" />;
   if(id==="reset")return <ResetHub/>;

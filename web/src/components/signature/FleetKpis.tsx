@@ -5,7 +5,7 @@ import { useWorkspace } from "./WorkspaceContext";
 import { rowsFrom, type DataRow } from "./data";
 import type { Accent } from "./accent";
 
-type Card = { label: string; value: number | null; accent: Accent; icon: string; hint?: string };
+type Card = { label: string; value: number | null; accent: Accent; icon: string; hint?: string; filter?: string };
 type Fleet = {
   total?: number; online?: number; offline?: number; neverReported?: number;
   motion?: { moving?: number; idle?: number; stopped?: number; inactive?: number };
@@ -17,7 +17,7 @@ const n = (value: unknown) => (typeof value === "number" && Number.isFinite(valu
  * Coloured summary cards across the full width of a management page: vehicles by motion, devices by
  * connection, SIM cards by plan status. Counts follow the selected account scope.
  */
-export default function FleetKpis({ mode }: { mode: "vehicles" | "devices" | "sims" }) {
+export default function FleetKpis({ mode, endpoint, active, onFilter }: { mode: "vehicles" | "devices" | "sims"; endpoint?: string; active?: string; onFilter?: (status: string) => void }) {
   const { scope } = useWorkspace();
   const scopeKey = JSON.stringify(scope ?? null);
   const [cards, setCards] = useState<Card[] | null>(null);
@@ -29,6 +29,25 @@ export default function FleetKpis({ mode }: { mode: "vehicles" | "devices" | "si
     ids?.forEach((id) => query.append("organisationId", id));
     async function load() {
       try {
+        if (endpoint) {
+          if (ids?.length === 0) { setCards([]); return; }
+          const response = await fetch(`${endpoint}${endpoint.includes("?") ? "&" : "?"}${query}`, { cache: "no-store", signal: controller.signal });
+          if (!response.ok) return;
+          const counts = await response.json() as Record<string, number>;
+          setCards(mode === "vehicles" ? [
+            { label: "Total vehicles", value: n(counts.total), accent: "blue", icon: "truck", filter: "" },
+            { label: "Moving", value: n(counts.moving), accent: "green", icon: "activity", filter: "moving" },
+            { label: "Idle", value: n(counts.idle), accent: "amber", icon: "history", filter: "idle" },
+            { label: "Stopped", value: n(counts.stopped), accent: "red", icon: "map-pin", filter: "stopped" },
+            { label: "Inactive", value: n(counts.inactive), accent: "slate", icon: "chart", filter: "inactive" },
+          ] : [
+            { label: "Total devices", value: n(counts.total), accent: "blue", icon: "cpu", filter: "" },
+            { label: "Online", value: n(counts.online), accent: "green", icon: "activity", filter: "online" },
+            { label: "Offline", value: n(counts.offline), accent: "red", icon: "alert", filter: "offline" },
+            { label: "Never reported", value: n(counts.never), accent: "slate", icon: "history", filter: "never" },
+          ]);
+          return;
+        }
         if (mode === "sims") {
           const response = await fetch(`/api/operations/sims?size=1000&${query}`, { cache: "no-store", signal: controller.signal });
           if (!response.ok) return;
@@ -68,7 +87,7 @@ export default function FleetKpis({ mode }: { mode: "vehicles" | "devices" | "si
     }
     void load();
     return () => controller.abort();
-  }, [mode, scopeKey]);
+  }, [mode, scopeKey, endpoint]);
 
   const shown = cards ?? (mode === "vehicles" ? 5 : 4);
   const list = Array.isArray(shown) ? shown : Array.from({ length: shown }, () => null);
@@ -76,7 +95,7 @@ export default function FleetKpis({ mode }: { mode: "vehicles" | "devices" | "si
     <section className="st-kpi-strip" aria-label="Summary" style={{ "--kpi-count": list.length } as React.CSSProperties}>
       {list.map((card, index) =>
         card ? (
-          <div key={card.label} className="st-kpi-card" data-accent={card.accent} title={card.hint}>
+          <div key={card.label} className="st-kpi-card" data-accent={card.accent} title={card.hint} role={onFilter ? "button" : undefined} tabIndex={onFilter ? 0 : undefined} aria-pressed={onFilter ? active === card.filter : undefined} onClick={onFilter ? () => onFilter(card.filter ?? "") : undefined} onKeyDown={onFilter ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onFilter(card.filter ?? ""); } } : undefined} style={onFilter ? { cursor: "pointer", outline: active && active === card.filter ? "2px solid var(--st-blue)" : undefined } : undefined}>
             <span className="st-kpi-card-icon" aria-hidden="true"><Icon name={card.icon} size={18} /></span>
             <span className="st-kpi-card-text">
               <small>{card.label}</small>

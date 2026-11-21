@@ -92,7 +92,7 @@ public class DeviceService {
         DeviceArchival.archive(deviceRepository,licences,device);
     }
 
-    static DeviceDto toDto(DeviceEntity e) {
+    public static DeviceDto toDto(DeviceEntity e) {
         var org = e.getOrganisation();
         var owner = e.getOwner();
         return new DeviceDto(
