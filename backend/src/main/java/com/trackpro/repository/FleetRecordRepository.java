@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface FleetRecordRepository extends JpaRepository<FleetRecord, UUID> {
+    List<FleetRecord> findByOrganisationIdInAndRecordTypeOrderByUpdatedAtDesc(java.util.Collection<UUID> organisationIds, String recordType);
     List<FleetRecord> findByCreatedByIdAndRecordTypeOrderByUpdatedAtDesc(UUID userId,String type);
     List<FleetRecord> findByOrganisationIdAndRecordTypeOrderByUpdatedAtDesc(UUID organisationId, String recordType);
     List<FleetRecord> findByOrganisationIsNullAndCreatedByIdAndRecordTypeOrderByUpdatedAtDesc(UUID userId, String recordType);
