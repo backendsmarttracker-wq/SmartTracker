@@ -58,6 +58,11 @@ public class DashcamService {
 
     public List<DashcamDeviceDto> listMine() {
         UUID userId = CurrentUser.userId();
+        // Root has no own account: it sees every live dashcam, matching the Video hub counts.
+        if (tenantAccess.resolve().root()) return deviceRepository.findByDeviceTypeIgnoreCase("dashcam").stream()
+                .filter(device -> device.getArchivedAt() == null)
+                .sorted(java.util.Comparator.comparing(DeviceEntity::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(this::toDeviceDto).toList();
         var user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
         UUID orgId = user.getOrganisation() == null
                 ? UUID.fromString("00000000-0000-0000-0000-000000000000")

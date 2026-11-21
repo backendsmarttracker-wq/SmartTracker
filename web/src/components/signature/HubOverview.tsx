@@ -1,4 +1,5 @@
 "use client";
+import { alertLabel } from "@/lib/alertLabel";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PageHeader from "./PageHeader";
@@ -30,10 +31,10 @@ function OverviewPanel({ id }: { id: string }) {
     <SummaryCards cards={(result?.data?.metrics ?? (metricLabels[hub] ?? []).map(label=>({label,value:null}))).map((metric,index)=>{const accent=accentFor(metric.label,index);return {label:metric.label,value:scope?.length===0?0:metric.value,accent,icon:accentIcon[accent]};})} loading={scope?.length!==0&&!result} />
     {scope?.length === 0 ? <section className="st-card st-card-body"><p>Select an account to view this overview.</p></section> : result?.error ? <div className="st-error" role="alert">{result.error} <button className="st-button st-small" onClick={() => setRevision((current) => current + 1)}>Retry</button></div> : !result?.data ? <section className="st-card st-card-body" role="status">Loading overview…</section> : <>
       <div className="st-grid st-grid-2" style={{ marginTop: 16 }}><Feed title={result.data.recentTitle} rows={result.data.recent} empty="No records in this scope." href={target.href} accent="blue" /><Feed title={result.data.attentionTitle} rows={result.data.attention} empty="No outstanding checks in this scope." accent="amber" /></div>
-      {hub === "maintenance" && <p className="st-muted">Overdue dates are before {result.data.date} (UTC).</p>}
+      {hub === "maintenance" && <p className="st-muted">Overdue means due before today ({result.data.date}).</p>}
     </>}
   </>;
 }
 function Feed({ title, rows, empty, href, accent }: { title: string; rows: Item[]; empty: string; href?: string; accent: Accent }) {
-  return <section className="st-card st-hub-feed" data-accent={accent}><div className="st-card-head"><h2>{title}</h2>{href && <Link className="st-link" href={href}>View all</Link>}</div><div className="st-card-body">{rows.length ? rows.map((row) => <div className="st-activity-row" key={row.id}><span>{row.title}<small className="st-muted">{row.status.replaceAll("_", " ")}</small></span><Link className="st-link" href={row.href}>Review</Link></div>) : <p className="st-muted">{empty}</p>}</div></section>;
+  return <section className="st-card st-hub-feed" data-accent={accent}><div className="st-card-head"><h2>{title}</h2>{href && <Link className="st-link" href={href}>View all</Link>}</div><div className="st-card-body">{rows.length ? rows.map((row) => <div className="st-activity-row" key={row.id}><span>{row.title}<small className="st-muted">{alertLabel(row.status, "")}</small></span><Link className="st-link" href={row.href}>Review</Link></div>) : <p className="st-muted">{empty}</p>}</div></section>;
 }
