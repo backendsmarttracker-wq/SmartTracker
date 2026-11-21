@@ -1,6 +1,5 @@
 "use client";
 import StatusBadge from "./StatusBadge";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FiChevronDown,
@@ -11,14 +10,18 @@ import {
   FiDownload,
   FiSearch,
   FiSettings,
-  FiX,
 } from "react-icons/fi";
 import { redirectIfUnauthorized } from "@/lib/clientSession";
-import { csvDownload, read, rowsFrom, textOf, type DataRow } from "./data";
+import { csvDownload, read, rowsFrom, textOf, vehicleName, type DataRow } from "./data";
 import { useWorkspace } from "./WorkspaceContext";
 import { canManageDevices } from "./access";
 import CommandsDialog from "./CommandsDialog";
-import Modal from "./Modal";
+import RecordDetailsDialog, { type DetailAction, type DetailField } from "./RecordDetailsDialog";
+import DeviceEditDialog from "./DeviceEditDialog";
+import ImportDialog from "./ImportDialog";
+import ConfirmDialog from "./ConfirmDialog";
+import { cleanCarrier, cleanSim } from "@/lib/simText";
+import { FiUpload } from "react-icons/fi";
 import RowActions, { type RowAction } from "./RowActions";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
 import { scopedReadKey } from "@/lib/scopedReadCache";
@@ -52,6 +55,7 @@ export default function DataTable({
   rowActions,
   cacheReads = false,
   searchable = true,
+  importEndpoint,
 }: {
   id: string;
   endpoint: string;
@@ -69,10 +73,13 @@ export default function DataTable({
   refreshKey?: number;
   rowActions?: (row: DataRow) => RowAction[];
   cacheReads?: boolean;
+  /** Shows an Import button that posts CSV rows to this endpoint (vehicle/device import). */
+  importEndpoint?: string;
   /** Hide the search box when the server endpoint cannot search. */
   searchable?: boolean;
 }) {
   const { account, scope } = useWorkspace();
+  const canManage = canManageDevices(account);
   const cacheContext = scopedReadKey(account, scoped ? scope : null, endpoint);
   const [storedRows, setRows] = useState<DataRow[]>([]),
     [storedTotal, setTotal] = useState(0),
@@ -86,6 +93,11 @@ export default function DataTable({
     [storedPicked, setPicked] = useState<string[]>([]),
     [storedDetail, setDetail] = useState<DataRow | null>(null),
     [commandsFor, setCommandsFor] = useState<DataRow | null>(null),
+    [editingDevice, setEditingDevice] = useState<DataRow | null>(null),
+    [archiving, setArchiving] = useState<DataRow | null>(null),
+    [archiveBusy, setArchiveBusy] = useState(false),
+    [archiveError, setArchiveError] = useState(""),
+    [importOpen, setImportOpen] = useState(false),
     [hidden, setHidden] = useState<string[]>([]),
     [revision, setRevision] = useState(0),
     [ready, setReady] = useState(false);
@@ -321,85 +333,133 @@ export default function DataTable({
       ),
     );
   }
+  function deviceFields(row: DataRow): DetailField[] {
+    const date = (value: unknown) => (value ? new Date(String(value)).toLocaleString() : "");
+    return [
+      { label: "Vehicle", value: textOf(read(row, "vehiclePlate"), "") },
+      { label: "Name", value: textOf(read(row, "name"), "") },
+      { label: "IMEI", value: textOf(read(row, "imei"), "") },
+      { label: "Device type", value: textOf(read(row, "deviceType"), "") },
+      { label: "SIM card", value: cleanSim(String(read(row, "simNumber", "simCard") ?? "")) },
+      { label: "Carrier", value: cleanCarrier(String(read(row, "mobileCarrier") ?? "")) },
+      { label: "Account", value: textOf(read(row, "organisationName"), "") },
+      { label: "Owner", value: textOf(read(row, "ownerName"), "") },
+      { label: "Linked gateway", value: textOf(read(row, "gatewayDeviceName"), "") },
+      { label: "Firmware", value: textOf(read(row, "firmware"), "") },
+      { label: "Registered", value: date(read(row, "createdAt")) },
+      { label: "Map icon", value: textOf(read(row, "objectIcon"), "") },
+    ];
+  }
+
+  function detailActions(row: DataRow): DetailAction[] {
+    const deviceId = row[mapIdKey] ? String(row[mapIdKey]) : "";
+    const list: DetailAction[] = [];
+    if (deviceRows && deviceId) {
+      list.push({ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(deviceId)}` });
+      if (canManage) list.push({ label: "Send command", onClick: () => { setCommandsFor(row); setDetail(null); } });
+      list.push({ label: "Open vehicle page", href: `/app/devices/${encodeURIComponent(deviceId)}` });
+      if (canManage && !onDelete) list.push({ label: "Archive vehicle", danger: true, onClick: () => { setArchiveError(""); setArchiving(row); setDetail(null); } });
+    }
+    if (onDelete) list.push({ label: "Delete", danger: true, onClick: () => { onDelete(row); setDetail(null); } });
+    return list;
+  }
+
+  async function archiveDevice() {
+    if (!archiving || archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveError("");
+    try {
+      const response = await fetch(`/api/devices/${encodeURIComponent(String(archiving[mapIdKey]))}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { message?: string } | null;
+        setArchiveError(body?.message ?? "The vehicle could not be archived.");
+        return;
+      }
+      setArchiving(null);
+      setRevision((value) => value + 1);
+    } catch {
+      setArchiveError("The vehicle could not be archived. Check your connection.");
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
   return (
     <>
       <section className="st-card st-register-card">
-        <div className={`st-table-tools${picked.length ? " st-bulk" : ""}`}>
-          {picked.length ? (
-            <>
-              <strong>{picked.length} selected</strong>
-              <button
-                className="st-button st-small"
-                onClick={() => download(true)}
-              >
-                <FiDownload />
-                Export selected
-              </button>
-              <button
-                className="st-button st-small"
-                onClick={() => setPicked([])}
-              >
-                Clear
-              </button>
-            </>
-          ) : (
-            <>
-              {searchable && <label className="st-search">
-                <FiSearch />
-                <input
-                  aria-label="Search table"
-                  placeholder="Search records"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setPage(1);
-                    setPicked([]);
-                  }}
-                />
-              </label>}
-              <div className="st-toolbar-right">
-                <details className="st-column-picker">
-                  <summary className="st-button">
-                    <FiSettings />
-                    Columns
-                    <FiChevronDown />
-                  </summary>
-                  <div className="st-popover">
-                    {columns.map((column) => (
-                      <label key={column.key}>
-                        <input
-                          type="checkbox"
-                          checked={!hidden.includes(column.key)}
-                          disabled={
-                            !hidden.includes(column.key) &&
-                            visibleColumns.length === 1
-                          }
-                          onChange={(event) =>
-                            setHidden(
-                              event.target.checked
-                                ? hidden.filter((key) => key !== column.key)
-                                : [...hidden, column.key],
-                            )
-                          }
-                        />
-                        {column.label}
-                      </label>
-                    ))}
-                  </div>
-                </details>
-                <button
-                  className="st-button"
-                  disabled={loading || !filtered.length}
-                  onClick={() => download()}
-                >
-                  <FiDownload />
-                  Export CSV
-                </button>
-                {actions}
+        <div className="st-table-tools">
+          {searchable && <label className="st-search">
+            <FiSearch />
+            <input
+              aria-label="Search table"
+              placeholder="Search records"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+                setPicked([]);
+              }}
+            />
+          </label>}
+          <div className="st-toolbar-right">
+            <details className="st-column-picker">
+              <summary className="st-button">
+                <FiSettings />
+                Columns
+                <FiChevronDown />
+              </summary>
+              <div className="st-popover">
+                {columns.map((column) => (
+                  <label key={column.key}>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(column.key)}
+                      disabled={
+                        !hidden.includes(column.key) &&
+                        visibleColumns.length === 1
+                      }
+                      onChange={(event) =>
+                        setHidden(
+                          event.target.checked
+                            ? hidden.filter((key) => key !== column.key)
+                            : [...hidden, column.key],
+                        )
+                      }
+                    />
+                    {column.label}
+                  </label>
+                ))}
               </div>
-            </>
-          )}
+            </details>
+            <button
+              className="st-button"
+              disabled={loading || !filtered.length}
+              onClick={() => download()}
+            >
+              <FiDownload />
+              Export CSV
+            </button>
+            {importEndpoint && canManage && (
+              <button className="st-button" onClick={() => setImportOpen(true)}>
+                <FiUpload />
+                Import
+              </button>
+            )}
+            {actions}
+          </div>
         </div>
+        {picked.length > 0 && (
+          <div className="st-table-tools st-bulk" role="region" aria-label="Selected rows">
+            <strong>{picked.length} selected</strong>
+            <button className="st-button st-small" onClick={() => download(true)}>
+              <FiDownload />
+              Export selected
+            </button>
+            <button className="st-button st-small" onClick={() => setPicked([])}>
+              Clear
+            </button>
+          </div>
+        )}
         {error && (
           <div className="st-error" role="alert">
             {error}{" "}
@@ -546,7 +606,7 @@ export default function DataTable({
                       ))}
                       <td className="st-row-actions-cell"><RowActions label={textOf(read(row,columns[0].key))} items={[
                         { label: "View details", onClick: () => setDetail(row) },
-                        ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : []),
+                        ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : deviceRows && canManage && Boolean(row[mapIdKey]) ? [{ label: "Edit vehicle", onClick: () => setEditingDevice(row) }] : []),
                         ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),
                         ...(rowActions?.(row) ?? []),
                         ...(onDelete ? [{ label: "Delete record", destructive: true, onClick: () => onDelete(row) }] : []),
@@ -614,92 +674,20 @@ export default function DataTable({
         </footer>
       </section>
       {detail && (
-        <Modal title="Record details" onClose={() => setDetail(null)}>
-            <header>
-              <h2>{textOf(read(detail, columns[0].key))}</h2>
-              <button
-                className="st-icon-button"
-                aria-label="Close record details"
-                onClick={() => setDetail(null)}
-              >
-                <FiX />
-              </button>
-            </header>
-            <div className="st-dialog-body">
-              <dl className="st-detail-fields">
-                {(detailColumns ?? columns).map((column) => (
-                  <div key={column.key} style={{ display: "contents" }}>
-                    <dt>{column.label}</dt>
-                    <dd>
-                      {column.render
-                        ? column.render(detail)
-                        : textOf(read(detail, column.key))}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            <footer>
-              {onDelete && (
-                <details className="st-detail-actions">
-                  <summary className="st-button">
-                    Actions <FiChevronDown />
-                  </summary>
-                  <button
-                    className="st-button"
-                    type="button"
-                    onClick={() => {
-                      onDelete(detail);
-                      setDetail(null);
-                    }}
-                  >
-                    Delete record
-                  </button>
-                </details>
-              )}
-              {deviceRows && Boolean(detail[mapIdKey]) && canManageDevices(account) && (
-                <button
-                  className="st-button"
-                  onClick={() => {
-                    setCommandsFor(detail);
-                    setDetail(null);
-                  }}
-                >
-                  Send command
-                </button>
-              )}
-              {deviceRows && Boolean(detail[mapIdKey]) && (
-                <Link
-                  className="st-button"
-                  href={`/app/devices/${encodeURIComponent(String(detail[mapIdKey]))}`}
-                >
-                  Device details
-                </Link>
-              )}
-              <button className="st-button" onClick={() => setDetail(null)}>
-                Close
-              </button>
-              {onEdit && (
-                <button
-                  className="st-button st-primary"
-                  onClick={() => {
-                    onEdit(detail);
-                    setDetail(null);
-                  }}
-                >
-                  Edit
-                </button>
-              )}
-              {deviceRows && Boolean(detail[mapIdKey]) && (
-                <Link
-                  className="st-button st-primary"
-                  href={`/app/devices?vehicle=${encodeURIComponent(String(detail[mapIdKey]))}`}
-                >
-                  View on live map
-                </Link>
-              )}
-            </footer>
-        </Modal>
+        <RecordDetailsDialog
+          title={deviceRows ? vehicleName(detail) : textOf(read(detail, columns[0].key))}
+          subtitle={deviceRows ? [textOf(read(detail, "imei"), ""), textOf(read(detail, "deviceType"), "")].filter(Boolean).join(" · ") : undefined}
+          status={read(detail, "status") ?? undefined}
+          fields={deviceRows ? deviceFields(detail) : (detailColumns ?? columns).map((column) => ({
+            label: column.label,
+            value: column.render ? column.render(detail) : textOf(read(detail, column.key)),
+          }))}
+          actions={detailActions(detail)}
+          onEdit={onEdit ? () => { onEdit(detail); setDetail(null); }
+            : deviceRows && canManage && Boolean(detail[mapIdKey]) ? () => { setEditingDevice(detail); setDetail(null); } : undefined}
+          editLabel={deviceRows ? "Edit vehicle" : "Edit"}
+          onClose={() => setDetail(null)}
+        />
       )}
       {commandsFor && Boolean(commandsFor[mapIdKey]) && (
         <CommandsDialog
@@ -707,6 +695,31 @@ export default function DataTable({
           deviceName={textOf(read(commandsFor, "vehiclePlate", "name", "imei"))}
           canControlEngine={canManageDevices(account)}
           onClose={() => setCommandsFor(null)}
+        />
+      )}
+      {editingDevice && (
+        <DeviceEditDialog
+          row={editingDevice}
+          onClose={() => setEditingDevice(null)}
+          onSaved={() => { setEditingDevice(null); setRevision((value) => value + 1); }}
+        />
+      )}
+      <ConfirmDialog
+        open={archiving !== null}
+        title="Archive vehicle"
+        message={archiving ? `Archive ${vehicleName(archiving)}? It leaves the live fleet; its recorded history is kept.` : ""}
+        confirmLabel="Archive vehicle"
+        busyLabel="Archiving…"
+        busy={archiveBusy}
+        error={archiveError}
+        onConfirm={() => void archiveDevice()}
+        onClose={() => { if (!archiveBusy) setArchiving(null); }}
+      />
+      {importOpen && importEndpoint && (
+        <ImportDialog
+          endpoint={importEndpoint}
+          onClose={() => setImportOpen(false)}
+          onImported={() => setRevision((value) => value + 1)}
         />
       )}
     </>

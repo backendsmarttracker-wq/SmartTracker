@@ -57,6 +57,16 @@ public class DeviceController {
         return deviceService.getMine(id);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.service.DeviceImportService importer;
+
+    public record ImportRequest(@jakarta.validation.constraints.NotNull java.util.List<com.trackpro.service.DeviceImportService.Row> rows) {}
+
+    /** CSV import into the caller's account; each row is validated like a single add and reported if rejected. */
+    @PostMapping("/import")
+    public com.trackpro.service.DeviceImportService.Result importDevices(@Valid @RequestBody ImportRequest request) {
+        return importer.importRows(request.rows());
+    }
+
     @PutMapping("/{id}")
     public DeviceDto update(@PathVariable UUID id, @Valid @RequestBody DeviceUpdateRequest req) {
         return deviceService.updateMine(id, req);

@@ -204,6 +204,7 @@ export default function RecordsPage({ id }: { id: string }) {
         <DataTable
           key={id + revision}
           id={id}
+          importEndpoint={(id === "vehicles" || id === "devices") && !page.admin ? "/api/devices/import" : undefined}
           {...config}
           actions={
             id === "alert-rules" ? (

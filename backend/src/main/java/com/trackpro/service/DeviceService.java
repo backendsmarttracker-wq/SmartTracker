@@ -64,10 +64,24 @@ public class DeviceService {
         return toDto(directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_READ));
     }
 
+    static final java.util.Set<String> OBJECT_ICONS = java.util.Set.of("car","pickup","van","bus","truck","trailer","container",
+            "tractor","equipment","ambulance","motorcycle","keke");
+
+    private static String blankToNull(String value) { String trimmed = value.trim(); return trimmed.isEmpty() ? null : trimmed; }
+
     @Transactional
     public DeviceDto updateMine(UUID id, DeviceUpdateRequest req) {
         var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
-        device.setName(req.name());
+        device.setName(req.name().trim());
+        if (req.vehiclePlate() != null) device.setVehiclePlate(blankToNull(req.vehiclePlate()));
+        if (req.simNumber() != null) device.setSimNumber(blankToNull(req.simNumber()));
+        if (req.mobileCarrier() != null) device.setMobileCarrier(blankToNull(req.mobileCarrier()));
+        if (req.notes() != null) device.setNotes(blankToNull(req.notes()));
+        if (req.objectIcon() != null && !req.objectIcon().isBlank()) {
+            String icon = req.objectIcon().trim().toLowerCase(java.util.Locale.ROOT);
+            if (!OBJECT_ICONS.contains(icon)) throw new BadRequestException("Unknown map icon");
+            device.setObjectIcon(icon);
+        }
         return toDto(deviceRepository.save(device));
     }
 
