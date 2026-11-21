@@ -12,3 +12,4 @@ fieldset.grid{margin:0;padding:0;border:0;min-width:0}
 .dialog .body{padding:20px}
 .dialog .body>p{margin:0 0 16px;overflow-wrap:anywhere}
 @media(max-width:520px){.dialog .body{padding:16px}}
+.accounts{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13px;font-weight:500}.accounts small{font-weight:400}
