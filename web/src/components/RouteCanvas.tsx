@@ -262,8 +262,8 @@ function feature(path: Coordinate[]) {
 }
 
 export default function RouteCanvas(props: Props) {
-  if (process.env.NEXT_PUBLIC_MAPBOX_TOKEN)
-    return <MapboxRouteCanvas {...props} />;
+  // Replay always uses the Leaflet renderer; with a Mapbox token its basemap is Mapbox GL (billed per map load).
+  void MapboxRouteCanvas;
   const index = props.cursorIndex ?? -1,
     point = props.path[index];
   return (

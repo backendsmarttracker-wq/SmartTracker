@@ -692,10 +692,12 @@ function MapboxEngine({
   );
 }
 
+/**
+ * Every live map renders through LeafletMap (markers, clustering, cards, focus). With a Mapbox token its basemap is a
+ * Mapbox GL map (see ./basemap), so the GL-only engine below is kept only for reference and is not mounted.
+ */
 export default function MapboxMap(props: MapProps) {
-  return process.env.NEXT_PUBLIC_MAPBOX_TOKEN ? (
-    <MapboxEngine {...props} />
-  ) : (
-    <LeafletMap {...props} />
-  );
+  return <LeafletMap {...props} />;
 }
+// Retained for a future full-GL renderer; referenced so the build keeps type-checking it.
+export const MapboxGlEngine = MapboxEngine;

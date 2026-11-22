@@ -3,11 +3,13 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapInstance, LayerGroup } from "leaflet";
 import { type Coordinate, type Outline } from "./geo";
+import { attachBasemap, type Basemap } from "../basemap";
 
 /** The same outline is rendered while drawing and after saving. Handles edit the saved vertices. */
 export default function ShapeMap({ outlines = [], draft, onChange, focus, onPick }: { outlines?: (Outline & { id?: string; name?: string })[]; draft?: Outline; onChange?: (outline: Outline) => void; focus?: string | null; onPick?: (point: Coordinate) => void }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<MapInstance | null>(null), layers = useRef<LayerGroup | null>(null);
   const current = useRef({ draft, onChange, onPick });
+  const basemap = useRef<Basemap | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => { current.current = { draft, onChange, onPick }; }, [draft, onChange, onPick]);
   useEffect(() => {
@@ -15,8 +17,10 @@ export default function ShapeMap({ outlines = [], draft, onChange, focus, onPick
     let observer: ResizeObserver | undefined;
     void import("leaflet").then((L) => {
       if (disposed || !container.current) return;
-      const instance = L.map(container.current).setView([-1.2921, 36.8219], 6);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(instance);
+      // Lagos by default; saved shapes are fitted below. The shared basemap (Mapbox GL with a token, else Esri) replaces
+      // direct OpenStreetMap tiles, which the content policy blocks and OSM's tile policy does not allow for apps.
+      const instance = L.map(container.current).setView([6.5244, 3.3792], 11);
+      basemap.current = attachBasemap(L, instance, "streets");
       map.current = instance; layers.current = L.layerGroup().addTo(instance);
       instance.on("click", (event) => {
         const { draft: value, onChange: change, onPick: pick } = current.current;
@@ -34,7 +38,7 @@ export default function ShapeMap({ outlines = [], draft, onChange, focus, onPick
       observer = new ResizeObserver(() => instance.invalidateSize()); observer.observe(container.current);
       setReady(true);
     });
-    return () => { disposed = true; observer?.disconnect(); map.current?.remove(); map.current = null; };
+    return () => { disposed = true; observer?.disconnect(); basemap.current?.remove(); basemap.current = null; map.current?.remove(); map.current = null; };
   }, []);
   useEffect(() => {
     if (!ready) return;

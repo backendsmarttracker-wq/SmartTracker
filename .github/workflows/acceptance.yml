@@ -256,6 +256,8 @@ jobs:
           context: ${{ matrix.component }}
           load: true
           tags: smarttracker-${{ matrix.component }}:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_MAPBOX_TOKEN=${{ vars.NEXT_PUBLIC_MAPBOX_TOKEN }}
           cache-from: type=gha,scope=image-${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.component }}
       - name: Verify scanner and scan image

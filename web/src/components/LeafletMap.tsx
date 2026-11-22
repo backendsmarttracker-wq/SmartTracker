@@ -2,13 +2,13 @@
 import "leaflet/dist/leaflet.css";
 import "./LeafletMap.css";
 import { useEffect, useRef, useState } from "react";
-import type { Map as Leaflet, Marker, TileLayer, Polyline, LatLng } from "leaflet";
+import type { Map as Leaflet, Marker, Polyline, LatLng } from "leaflet";
 import type { MapProps, MarkerData } from "./MapboxMap";
 import { normaliseObjectIcon } from "@/lib/objectIcons";
 import { overlayRing } from "./mapGeometry";
 import { popupHtmlOf } from "./markerPopup";
+import { attachBasemap, type Basemap } from "./basemap";
 
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY_ROUTE: [number, number][] = [];
 const EMPTY_AVOID: string[] = [];
 
@@ -148,7 +148,7 @@ export default function LeafletMap({
     cardFor = useRef<string | null>(null),
     frame = useRef<number | null>(null),
     lastFollowCheck = useRef(0),
-    tiles = useRef<TileLayer[]>([]),
+    basemap = useRef<Basemap | null>(null),
     initial = useRef({ center, zoom }),
     click = useRef(onMarkerClick),
     didFit = useRef(false),
@@ -230,10 +230,11 @@ export default function LeafletMap({
       if (frame.current) cancelAnimationFrame(frame.current);
       if (cardTimer.current) clearTimeout(cardTimer.current);
       map.current?.stop();
+      basemap.current?.remove();
+      basemap.current = null;
       map.current?.remove();
       map.current = null;
       library.current = null;
-      tiles.current = [];
       routeLayer.current = null;
       progressLayer.current = null;
       entries.clear();
@@ -245,27 +246,10 @@ export default function LeafletMap({
     if (!ready || !map.current || !library.current) return;
     const L = library.current;
     const instance = map.current;
-    tiles.current.forEach((layer) => instance.removeLayer(layer));
-    // The chosen style decides the basemap; the workspace theme never swaps it for a dark canvas.
-    const services = /satellite-streets|hybrid/i.test(style)
-      ? ["World_Imagery", "Reference/World_Transportation", "Reference/World_Boundaries_and_Places"]
-      : /satellite/i.test(style)
-        ? ["World_Imagery"]
-        : /dark/i.test(style)
-          ? ["Canvas/World_Dark_Gray_Base", "Canvas/World_Dark_Gray_Reference"]
-          : /light/i.test(style)
-            ? ["Canvas/World_Light_Gray_Base", "Canvas/World_Light_Gray_Reference"]
-            : /outdoors|terrain/i.test(style)
-              ? ["World_Topo_Map"]
-              : ["World_Street_Map"];
-    tiles.current = services.map((service, index) =>
-      L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", {
-        attribution: index ? "" : "Tiles © Esri",
-        maxZoom: 19,
-        // Esri's canvas (dark/light gray) basemaps stop at z16; deeper requests return a "Map data not yet available" tile.
-        maxNativeZoom: service.startsWith("Canvas/") ? 16 : 18,
-      }).addTo(instance),
-    );
+    // The chosen style decides the basemap; the workspace theme never swaps it for a dark canvas. One basemap per map:
+    // style changes restyle it in place (a Mapbox style change is not another billed map load).
+    if (basemap.current) basemap.current.setStyle(style);
+    else basemap.current = attachBasemap(L, instance, style);
   }, [ready, style]);
 
   /** Vehicle card on the focused marker: opens on hover, stays while the pointer is on it, closes shortly after. */

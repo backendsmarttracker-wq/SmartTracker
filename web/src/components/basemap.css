@@ -1,0 +1,4 @@
+/* Mapbox GL basemap: drawn behind Leaflet's panes, never takes pointer events (Leaflet owns interaction). */
+.st-basemap-gl { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.st-basemap-gl .mapboxgl-ctrl-bottom-left { left: 52px; bottom: 6px; }
+.leaflet-container:has(> .st-basemap-gl) { background: #e9eef3; }
