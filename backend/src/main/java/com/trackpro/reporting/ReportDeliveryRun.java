@@ -18,6 +18,11 @@ public class ReportDeliveryRun {
     @Column(nullable=false,length=24) String status="QUEUED";
     @Column(nullable=false,columnDefinition="TEXT") String configurationJson;
     @Column(nullable=false,columnDefinition="TEXT") String deliveredRecipientsJson="[]";
+    /** Per-recipient outcome: address, field (TO/CC/BCC), status, provider message id and error (V70). */
+    @Column(nullable=false,columnDefinition="TEXT") String deliveryJson="[]";
+    @Column(length=1000) String notice;
+    Instant nextAttemptAt;
+    @Column(length=100) String providerMessageId;
     @Column(nullable=false) int attempts=0;
     Instant startedAt;
     Instant completedAt;

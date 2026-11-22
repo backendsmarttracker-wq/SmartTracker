@@ -206,6 +206,7 @@ services:
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
       RESEND_REPLY_TO: ${RESEND_REPLY_TO:-}
+      TRACKPRO_APP_URL: ${TRACKPRO_APP_URL:-}
       # AI: hosted OpenAI-compatible endpoint in the 4 GB profile (no local model).
       TRACKPRO_AI_ENABLED: ${TRACKPRO_AI_ENABLED:-false}
       FLEET_AI_BASE_URL: ${FLEET_AI_BASE_URL:-}

@@ -20,7 +20,11 @@ public class ReportScheduleEntity {
     @Column(nullable=false) int periodDays;
     @Column(nullable=false,length=8) String format;
     @Column(nullable=false,length=16) String channel;
+    /** Legacy single list, kept equal to To so an application rollback still delivers (V70). */
     @Column(nullable=false,columnDefinition="TEXT") String recipientsJson="[]";
+    @Column(name="to_json",nullable=false,columnDefinition="TEXT") String toJson="[]";
+    @Column(name="cc_json",nullable=false,columnDefinition="TEXT") String ccJson="[]";
+    @Column(name="bcc_json",nullable=false,columnDefinition="TEXT") String bccJson="[]";
     @Column(columnDefinition="TEXT") String organisationIdsJson;
     UUID organisationId;
     @Column(nullable=false) UUID createdBy;
