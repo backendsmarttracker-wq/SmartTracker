@@ -42,6 +42,9 @@ export type Basemap = { setStyle: (style: string | undefined) => void; remove: (
  */
 export function attachBasemap(L: LeafletLibrary, map: LeafletMap, style: string | undefined): Basemap {
   let kind = styleKind(style);
+  // No "Leaflet" prefix; the required data credits stay, shown compactly (ⓘ, expands on hover/focus — basemap.css).
+  map.attributionControl?.setPrefix(false);
+  map.getContainer().classList.add("st-compact-attribution");
   let esri: LeafletNamespace.TileLayer[] = [];
   let gl: { setStyle: (url: string) => void; remove: () => void } | null = null;
   let removed = false;
