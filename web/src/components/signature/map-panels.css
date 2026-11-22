@@ -872,3 +872,9 @@
 .st-zone-empty > svg { width: 22px; height: 22px; padding: 10px; border-radius: 50%; background: var(--st-blue-soft); color: var(--st-blue); box-sizing: content-box; }
 .st-zone-empty strong { font-size: 14px; font-weight: 600; }
 .st-zone-empty p { max-width: 260px; margin: 0; color: var(--st-muted); font-size: 12.5px; line-height: 1.45; }
+
+/* Map style picker: a compact 3 x 2 grid of pills instead of a long list. */
+.st-map-tools .st-map-style-menu { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; width: max-content; padding: 6px; border-radius: 12px; }
+.st-map-tools .st-map-style-menu > button { height: 28px; padding: 0 12px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-surface); color: var(--st-secondary); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.st-map-tools .st-map-style-menu > button:hover { color: var(--st-ink); background: var(--st-soft); }
+.st-map-tools .st-map-style-menu > button.is-active { border-color: var(--st-blue); background: var(--st-blue-soft); color: var(--st-blue); font-weight: 600; }
