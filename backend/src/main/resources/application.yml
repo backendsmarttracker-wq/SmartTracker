@@ -119,6 +119,12 @@ trackpro:
       webhook-secret: ${RESEND_WEBHOOK_SECRET:}
       brand-logo-url: ${RESEND_BRAND_LOGO_URL:https://www.smarttracker.cloud/logo.png}
       brand-website-url: ${RESEND_BRAND_WEBSITE_URL:https://www.smarttracker.cloud}
+  reports:
+    email:
+      # Web address used in report emails whose file is too large to attach; blank means no link, only directions.
+      app-url: ${TRACKPRO_APP_URL:}
+      # Larger report files are not attached (base64 adds a third; many mail servers refuse ~10 MB messages).
+      max-attachment-bytes: ${TRACKPRO_REPORT_EMAIL_MAX_ATTACHMENT_BYTES:7340032}
   ai:
     enabled: ${TRACKPRO_AI_ENABLED:true}
     base-url: ${FLEET_AI_BASE_URL:http://llama-cpp:8000}
