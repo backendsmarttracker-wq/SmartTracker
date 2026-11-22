@@ -136,6 +136,23 @@ public class ReportContactService {
         return result.size()>max*2?result.subList(0,max*2):result;
     }
 
+    /** Names for known addresses (users first, then contacts) within the caller's scope; unknown addresses are left out. */
+    @Transactional(readOnly=true)
+    public List<Suggestion> resolve(String area,List<UUID> organisationIds,List<String> emails){
+        var actor=actor(area,false);var accounts=accounts(actor,organisationIds);
+        if(emails.size()>RecipientRules.MAX_TOTAL)throw new BadRequestException("Resolve at most "+RecipientRules.MAX_TOTAL+" addresses");
+        var keys=emails.stream().filter(Objects::nonNull).map(RecipientRules::key).filter(value->!value.isEmpty()).distinct().toList();
+        if(keys.isEmpty()||accounts!=null&&accounts.isEmpty())return List.of();
+        var result=new ArrayList<Suggestion>();var found=new HashSet<String>();
+        var users=entities.createQuery("select u from UserEntity u join fetch u.organisation o where u.enabled=true and (:global=true or o.id in :accounts) and lower(u.email) in :emails"
+                +" and not exists (select r from u.roles r where r.name in :platform)",UserEntity.class)
+            .setParameter("global",accounts==null).setParameter("accounts",accounts==null?Set.of(NONE):accounts).setParameter("emails",keys)
+            .setParameter("platform",List.of(RoleName.SUPER_ADMIN,RoleName.PLATFORM_SUPER_ADMIN,RoleName.PLATFORM_ADMIN)).getResultList();
+        for(var user:users)if(found.add(RecipientRules.key(user.getEmail())))result.add(new Suggestion("USER",user.getId(),user.getDisplayName(),user.getEmail(),user.getOrganisation().getName(),user.getOrganisation().getId()));
+        for(var contact:contacts.resolve(accounts==null,accounts==null?Set.of(NONE):accounts,keys))if(found.add(contact.emailKey))result.add(new Suggestion("CONTACT",contact.id,contact.name,contact.email,contact.company,contact.organisationId));
+        return result;
+    }
+
     private void validate(Request request){
         if(request.name()==null||request.name().isBlank()||request.name().trim().length()>200)throw new BadRequestException("Contact name is required (maximum 200 characters)");
         if(request.email()==null||!RecipientRules.valid(request.email().trim()))throw new BadRequestException("Enter a valid email address");

@@ -137,6 +137,8 @@ class ReportRecipientsIntegrationTest {
         var emails = new ArrayList<String>(); suggestions.forEach(item -> emails.add(item.path("email").asText().toLowerCase()));
         assertTrue(emails.contains(a.adminEmail())); assertTrue(emails.contains("fiona@partner.test")); assertFalse(emails.contains(b.adminEmail()));
         assertEquals(403, call(get("/api/v1/report-schedules/recipients?organisationId=" + a.account()), b.admin(), null).getStatus());
+        var resolved = json(call(get("/api/v1/report-schedules/recipients?email=FIONA@partner.test&email=" + b.adminEmail() + "&email=" + a.adminEmail()), a.admin(), null));
+        assertEquals(2, resolved.size(), resolved.toString()); assertEquals("USER", resolved.get(0).path("type").asText()); assertEquals("Fiona Finance", resolved.get(1).path("name").asText());
 
         // Edit, import (create + update + per-row failures) and delete.
         var edited = call(put("/api/v1/report-schedules/contacts/" + id), a.admin(), Map.of("name", "Fiona F.", "email", "fiona@partner.test", "version", json(created).path("version").asLong())); assertEquals(200, edited.getStatus(), edited.getContentAsString());
