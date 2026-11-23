@@ -464,7 +464,7 @@ public class TelemetryService {
                 first(report.getIgnition(), position.getIgnition()),
                 voltageMv,
                 first(report.getGsmSignal(), position.getGsmSignal()),
-                first(report.getOdometerM(), position.getOdometerM())
+                calibratedOdometer(report.getDevice(), first(report.getOdometerM(), position.getOdometerM()))
         );
     }
 
@@ -508,6 +508,11 @@ public class TelemetryService {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
+    }
+
+    private static Long calibratedOdometer(DeviceEntity device, Long raw) {
+        if (raw == null) return null;
+        return Math.max(0L, raw + (device.getOdometerOffsetM() == null ? 0L : device.getOdometerOffsetM()));
     }
 
     public static TelemetryEventDto toDto(TelemetryEvent e) {

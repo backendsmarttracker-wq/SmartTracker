@@ -3,11 +3,14 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import { useEffect, useRef } from "react";
 import LeafletMap from "./LeafletMap";
+import type { MarkerData } from "./MapboxMap";
 
 type Coordinate = [number, number];
 
 type Props = {
   path: Coordinate[];
+  stopMarkers?: MarkerData[];
+  onStopClick?: (id: string) => void;
   cursorIndex?: number | null;
   cursorHeading?: number;
   cursorSpeedKph?: number;
@@ -274,7 +277,9 @@ export default function RouteCanvas(props: Props) {
       fitRoute={!props.drawing}
       onMapClick={props.onMapClick}
       followId={props.playbackActive ? "replay-cursor" : null}
+      onMarkerClick={props.onStopClick}
       markers={
+        [...(props.stopMarkers ?? []), ...(
         point
           ? [
               {
@@ -289,7 +294,7 @@ export default function RouteCanvas(props: Props) {
                 popupHtml: '<div class="tp-popup-inner">Replay position</div>',
               },
             ]
-          : []
+          : [])]
       }
     />
   );

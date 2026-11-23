@@ -15,7 +15,9 @@ public record DeviceUpdateRequest(
         @Size(max = 30) @Pattern(regexp = "^[0-9+ ()-]*$", message = "SIM number may contain digits, spaces, + ( ) and -") String simNumber,
         @Size(max = 40) String mobileCarrier,
         @Size(max = 40) String objectIcon,
-        @Size(max = 1000) String notes
+        @Size(max = 1000) String notes,
+        @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.DecimalMax("10000000") java.math.BigDecimal odometerKm
 ) {
+    public DeviceUpdateRequest(String name, String vehiclePlate, String simNumber, String mobileCarrier, String objectIcon, String notes) { this(name, vehiclePlate, simNumber, mobileCarrier, objectIcon, notes, null); }
     public DeviceUpdateRequest(String name) { this(name, null, null, null, null, null); }
 }

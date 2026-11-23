@@ -27,6 +27,14 @@ import org.hibernate.annotations.UuidGenerator;
 @org.hibernate.annotations.Filter(name = "liveDevices")
 @Table(name = "devices")
 public class DeviceEntity {
+    @Column(name = "protocol", length = 24)
+    private String protocol;
+    @Column(name = "odometer_offset_m")
+    private Long odometerOffsetM;
+    public String getProtocol() { return protocol; }
+    public void setProtocol(String value) { protocol = value; }
+    public Long getOdometerOffsetM() { return odometerOffsetM; }
+    public void setOdometerOffsetM(Long value) { odometerOffsetM = value; }
     /** SIM number as last loaded or flushed; used to retire SMS correlations when the SIM changes. Not persisted. */
     @jakarta.persistence.Transient
     private String persistedSimNumber;

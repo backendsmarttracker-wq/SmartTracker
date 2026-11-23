@@ -177,6 +177,13 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
     [points],
   );
   const segments = useMemo(() => buildSegments(points), [points]);
+  const stops = useMemo(() => segments.filter(segment => !segment.moving && segment.durationSeconds > 0), [segments]);
+  const stopMarkers = useMemo(() => stops.map((segment, index) => ({
+    id: `stop-${segment.startIndex}`, lat: segment.start.latitude, lng: segment.start.longitude,
+    color: "#c22a31", pulsing: false, status: "stopped", label: `Stop ${index + 1}`,
+    hoverLabel: `Stop ${index + 1} · ${formatDuration(segment.durationSeconds)}`,
+    popupHtml: `<div class="tp-popup-inner"><strong>Stop ${index + 1}</strong><p>${formatSegmentTime(segment.start.eventTime)} – ${formatSegmentTime(segment.end.eventTime)}</p><p>${formatDuration(segment.durationSeconds)}</p></div>`,
+  })), [stops]);
   const shownSegments =
     stopFilter === "stops"
       ? segments.filter((segment) => !segment.moving)
@@ -304,6 +311,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         />
 
         {playback?.truncated && <p className="st-error" role="status">This period has more than 200,000 positions; the replay and totals stop there. Choose a shorter period.</p>}
+        {playback && <div className="st-card st-card-body" aria-label="Distance and stops"><strong>{period === "today" ? "Today’s kilometers" : "Distance for selected period"}: {formatDistance(playback.distanceM)}</strong><p>{stops.length} stops · {formatDuration(stops.reduce((sum, stop) => sum + stop.durationSeconds, 0))} stopped</p><small>Stops are flagged in red on the map. Select a stop to jump to its recorded position.</small></div>}
         {error && (
           <div className="m-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
             {error}
@@ -363,6 +371,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
       <main className="st-history-map">
         <RouteCanvas
           path={path}
+          stopMarkers={stopMarkers}
+          onStopClick={id => { if (id.startsWith("stop-")) { setCursor(Number(id.slice(5))); setPlaying(false); } }}
           cursorIndex={points.length ? cursor : null}
           cursorHeading={currentHeading}
           cursorSpeedKph={current?.speedKph}

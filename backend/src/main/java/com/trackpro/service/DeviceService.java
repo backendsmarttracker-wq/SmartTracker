@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class DeviceService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.trackpro.repository.TelemetryEventRepository telemetryRepository;
     private final DeviceRepository deviceRepository;
     private final UserRepository userRepository;
     private final DefaultTenant defaultTenant;
@@ -47,6 +49,9 @@ public class DeviceService {
         device.setOrganisation(defaultTenant.forOwner(owner));
         device.setImei(req.imei());
         device.setName(req.name());
+        device.setProtocol(req.protocol());
+        if (req.model() != null && !req.model().isBlank()) device.setModel(req.model().trim());
+        if (req.simCard() != null) device.setSimNumber(req.simCard().trim());
         if (req.deviceType() != null && !req.deviceType().isBlank()) device.setDeviceType(req.deviceType().trim());
         if (req.firmware() != null && !req.firmware().isBlank()) device.setFirmware(req.firmware().trim());
         if (req.serialNo() != null) device.setSerialNo(req.serialNo().trim());
@@ -54,7 +59,7 @@ public class DeviceService {
         if (req.notes() != null) device.setNotes(req.notes().trim());
         if ("dashcam".equalsIgnoreCase(device.getDeviceType())) {
             device.setManufacturer("METTAX");
-            device.setModel("MC202P");
+            if (device.getModel() == null) device.setModel("MC202P");
         }
         capacity.check(null,device.getOrganisation().getId(),device.getDeviceType(),null,1);
         return toDto(deviceRepository.save(device));
@@ -73,6 +78,13 @@ public class DeviceService {
     public DeviceDto updateMine(UUID id, DeviceUpdateRequest req) {
         var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
         device.setName(req.name().trim());
+        if (req.odometerKm() != null) {
+            var latest = telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(id)
+                    .orElseThrow(() -> new BadRequestException("An odometer reading from the tracker is required before calibration."));
+            if (latest.getOdometerM() == null) throw new BadRequestException("This tracker has not reported an odometer reading. Configure its mileage reporting first.");
+            long desired = req.odometerKm().multiply(java.math.BigDecimal.valueOf(1000)).longValueExact();
+            device.setOdometerOffsetM(desired - latest.getOdometerM());
+        }
         if (req.vehiclePlate() != null) device.setVehiclePlate(blankToNull(req.vehiclePlate()));
         if (req.simNumber() != null) device.setSimNumber(blankToNull(req.simNumber()));
         if (req.mobileCarrier() != null) device.setMobileCarrier(blankToNull(req.mobileCarrier()));
