@@ -10,6 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ConfiguredReverseGeocodeProviderTest {
+    @Test void regionalGeocoderConfigurationBindsAtApplicationStartup(){
+        var source=new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(Map.of(
+            "trackpro.geocode.nominatim-url","http://smarttracker-nominatim:8080",
+            "trackpro.geocode.requests-per-second","5"));
+        var properties=new org.springframework.boot.context.properties.bind.Binder(source).bind("trackpro.geocode",
+            org.springframework.boot.context.properties.bind.Bindable.of(GeocodeProperties.class)).get();
+        assertEquals("http://smarttracker-nominatim:8080",properties.nominatimUrl());assertEquals(5d,properties.rate());
+        assertFalse(properties.providerEnabled());
+    }
     @Test void privateNominatimResolvesAnAddressWithoutMapbox() throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var queries=new ArrayList<String>();

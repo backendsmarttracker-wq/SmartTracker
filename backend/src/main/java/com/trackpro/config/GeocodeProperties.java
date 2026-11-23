@@ -3,7 +3,7 @@ package com.trackpro.config;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Server-side reverse geocoding. The provider is disabled whenever the server token is blank. */
+/** Server-side reverse geocoding through a private Nominatim or a server-held Mapbox token. */
 @ConfigurationProperties(prefix = "trackpro.geocode")
 public record GeocodeProperties(
         String mapboxToken,
@@ -15,6 +15,8 @@ public record GeocodeProperties(
         Duration cacheTtl,
         String nominatimUrl
 ) {
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    public GeocodeProperties {}
     public GeocodeProperties(String token,String url,Double rate,Integer burst,Duration connect,Duration read,Duration ttl){this(token,url,rate,burst,connect,read,ttl,null);}
     public boolean providerEnabled(){return mapboxToken!=null&&!mapboxToken.isBlank();}
     public String url(){return mapboxUrl==null||mapboxUrl.isBlank()?"https://api.mapbox.com":mapboxUrl;}
