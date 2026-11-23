@@ -27,6 +27,15 @@ import org.hibernate.annotations.UuidGenerator;
 @org.hibernate.annotations.Filter(name = "liveDevices")
 @Table(name = "devices")
 public class DeviceEntity {
+    @Column(name="odometer_calibration_pending",nullable=false)
+    private boolean odometerCalibrationPending;
+    public boolean isOdometerCalibrationPending(){return odometerCalibrationPending;}
+    public void setOdometerCalibrationPending(boolean value){odometerCalibrationPending=value;}
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="registration_details", columnDefinition="jsonb")
+    private com.trackpro.dto.device.DeviceRegistrationDetails registrationDetails;
+    public com.trackpro.dto.device.DeviceRegistrationDetails getRegistrationDetails(){return registrationDetails;}
+    public void setRegistrationDetails(com.trackpro.dto.device.DeviceRegistrationDetails value){registrationDetails=value;}
     @Column(name = "protocol", length = 24)
     private String protocol;
     @Column(name = "odometer_offset_m")

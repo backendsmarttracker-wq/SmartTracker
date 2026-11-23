@@ -14,5 +14,7 @@ public record OrganisationDto(
         Instant createdAt,
         Instant updatedAt,
         UUID parentId,
-        boolean platformDefault
+        boolean platformDefault,
+        Instant trialExpiresAt,
+        Integer userLimit
 ) {}

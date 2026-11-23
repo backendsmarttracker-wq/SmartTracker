@@ -6,6 +6,7 @@ import { OBJECT_ICON_OPTIONS } from "@/lib/objectIcons";
 import { cleanCarrier, cleanSim } from "@/lib/simText";
 import type { DataRow } from "./data";
 import styles from "./RecordDialogs.module.css";
+import registration from "./RegistrationForms.module.css";
 
 const CARRIERS = ["MTN Nigeria", "Airtel Nigeria", "Glo", "9mobile", "Other"];
 
@@ -22,6 +23,9 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
   });
   const [busy, setBusy] = useState(false);
   const [odometerKm, setOdometerKm] = useState("");
+  const initialDetails = row.registrationDetails && typeof row.registrationDetails === "object" ? row.registrationDetails as Record<string,string> : {};
+  const [details,setDetails]=useState(initialDetails);
+  const [protocol,setProtocol]=useState(String(row.protocol??""));
   const [error, setError] = useState("");
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -36,7 +40,7 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
         method: "PUT",
         headers: { "content-type": "application/json" },
         // Device rows carry the stored notes, so the box always shows and saves the real value (empty clears it).
-        body: JSON.stringify({ ...form, name: form.name.trim(), ...(odometerKm !== "" ? { odometerKm: Number(odometerKm) } : {}) }),
+        body: JSON.stringify({ ...form, name: form.name.trim(), registrationDetails:Object.fromEntries(Object.entries(details).map(([key,value])=>[key,value||null])), ...(protocol?{protocol}:{}), ...(odometerKm !== "" ? { odometerKm: Number(odometerKm) } : {}) }),
       });
       const body = await response.json().catch(() => null) as { message?: string; details?: Record<string, string> } | null;
       if (!response.ok) {
@@ -53,7 +57,7 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
   }
 
   return (
-    <Modal title={`Edit ${form.name || "vehicle"}`} size="md" busy={busy} onClose={onClose} className={styles.dialog}>
+    <Modal title={`Edit ${form.name || "vehicle"}`} size="md" busy={busy} onClose={onClose} className={registration.shell}>
       <form onSubmit={save} className={styles.form}>
         <header className={styles.head}>
           <div className={styles.titles}>
@@ -76,6 +80,7 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
               </label>
             </div>
           </section>
+          <section className={registration.section}><h3>Vehicle & installation</h3><div className={registration.grid}>{[["vehicleMake","Make"],["vehicleModel","Model"],["vehicleOwner","Owner"],["driverName","Driver"],["driverContact","Driver contact"],["insuranceExpiry","Insurance expiry"],["installDate","Installation date"]].map(([key,label])=><label key={key}>{label}<input type={key.endsWith("Expiry")||key.endsWith("Date")?"date":"text"} maxLength={key==="driverContact"?40:80} value={details[key]??""} disabled={busy} onChange={e=>setDetails(current=>({...current,[key]:e.target.value}))}/></label>)}</div><label>Protocol<select value={protocol} disabled={busy} onChange={e=>setProtocol(e.target.value)}><option value="">Keep current</option><option value="gt06">GT06 / Concox</option><option value="teltonika">Teltonika Codec 8 / 8E</option><option value="jt808">JT/T 808</option><option value="jt1078">JT/T 1078 video</option><option value="mettax">MettaX</option></select></label></section>
           <section className={styles.section}>
             <h3>SIM card</h3>
             <div className={styles.grid}>

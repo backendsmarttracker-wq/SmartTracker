@@ -6,6 +6,7 @@ import PlatformGrantDialog from "./PlatformGrantDialog";
 import DataTable, { type Column } from "./DataTable";
 import { type DataRow, textOf } from "./data";
 import { clearScopedReads } from "@/lib/scopedReadCache";
+import registration from "./RegistrationForms.module.css";
 type UserAction = { kind: "grants"; row: DataRow } | { kind: "create" | "access" | "delete"; row?: DataRow };
 
 /** Platform roles are not tied to a tenant account. PLATFORM_SUPER_ADMIN is the unprotected super-administrator tier. */
@@ -30,7 +31,7 @@ function UserDialog({ action, endpoint, platform, onClose, onSaved }: { action: 
     try { const response = await fetch(endpoint + (action.row ? `/${action.row.id}` : ""), { method: action.kind === "create" ? "POST" : action.kind === "delete" ? "DELETE" : "PATCH", headers: { "content-type": "application/json" }, body: action.kind === "delete" ? undefined : JSON.stringify(action.kind === "create" ? { ...form, organisationId: PLATFORM_ROLES.includes(form.role) ? null : form.organisationId || null } : { enabled: !action.row?.enabled }) }); const data = await response.json().catch(() => null); if (!response.ok) throw Error(data?.message ?? "User could not be updated."); onSaved(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "User could not be updated."); } finally { setBusy(false); }
   }
-  return <dialog ref={dialog} className="st-dialog st-native-dialog st-licence-dialog" aria-labelledby="account-user-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}><form onSubmit={submit}><header><h2 id="account-user-title">{title}</h2><button type="button" className="st-icon-button" disabled={busy} aria-label="Close user form" onClick={onClose}><FiX /></button></header><div className="st-dialog-body">{error && <p role="alert" className="st-error">{error}</p>}
+  return <dialog ref={dialog} className={`st-dialog st-native-dialog ${registration.shell}`} aria-labelledby="account-user-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}><form onSubmit={submit}><header><div><h2 id="account-user-title">{title}</h2><p>Identity, sign-in and account permissions</p></div><button type="button" className="st-icon-button" disabled={busy} aria-label="Close user form" onClick={onClose}><FiX /></button></header><div className="st-dialog-body">{error && <p role="alert" className="st-error">{error}</p>}
     {action.kind === "create" ? <>
       <label className="st-field"><span>Name</span><input className="st-input" required maxLength={120} disabled={busy} value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
       <label className="st-field"><span>Email</span><input className="st-input" type="email" required maxLength={320} disabled={busy} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>

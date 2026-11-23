@@ -27,6 +27,29 @@ class AccountDirectoryServiceTest {
     }
     OrganisationEntity row(UUID id,UUID parent,int limit){var row=new OrganisationEntity();row.setId(id);row.setParentId(parent);row.setName("Account");row.setSlug("account-"+id);row.setAdminEmail("account@example.test");row.setVehicleLimit(limit);when(accounts.findById(id)).thenReturn(Optional.of(row));when(accounts.lockById(id)).thenReturn(Optional.of(row));return row;}
     OrganisationCreateRequest create(UUID parent,int limit){return new OrganisationCreateRequest("Child account","child-account","child@example.test","Basic + AI",limit,parent);}
+    @Test void liveTrialUsesRequestedDurationAndIssuesFiveFiniteSeats(){
+        var licences=mock(com.trackpro.licensing.LicenceGateway.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"trialLicences",licences);
+        for(var cap:PlatformCapability.values())when(scopes.resolve(cap)).thenReturn(new AccountScopeResolver.Scope(actor,own,true,false,Set.of()));
+        var principal=new TrackProUserPrincipal(actor,"root@example.test","",true,List.of("SUPER_ADMIN"));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,"",principal.getAuthorities()));
+        try{
+            var before=java.time.Instant.now();
+            var value=service.create(new OrganisationCreateRequest("Live prospect","live-prospect","prospect@example.test","Advanced + AI",5,null,30));
+            assertEquals("Trial",value.status());assertEquals(5,value.vehicleLimit());assertEquals(3,value.userLimit());
+            assertTrue(value.trialExpiresAt().isAfter(before.plus(java.time.Duration.ofDays(30)).minusSeconds(1)));
+            assertTrue(value.trialExpiresAt().isBefore(java.time.Instant.now().plus(java.time.Duration.ofDays(30)).plusSeconds(1)));
+            verify(licences).issue(new com.trackpro.licensing.LicenceGateway.InventoryRequest("Advanced + AI",value.id(),5,30));
+        }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+    }
+    @Test void nonRootCannotIssueTrialInventory(){
+        var principal=new TrackProUserPrincipal(actor,"tenant@example.test","",true,List.of("TENANT_ADMIN"));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,"",principal.getAuthorities()));
+        try{
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.create(new OrganisationCreateRequest("Trial","trial-account","trial@example.test","Basic + AI",5,own,14)));
+            verify(accounts,never()).saveAndFlush(any());
+        }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+    }
     @Test void tenantCreationRequiresExplicitParentWithinItsTree(){
         assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.create(create(null,10)));
         assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.create(create(foreign,10)));

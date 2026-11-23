@@ -18,5 +18,8 @@ public record OrganisationCreateRequest(
         String plan,
 
         @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(1000000) int vehicleLimit,
-        java.util.UUID parentId
-) {}
+        java.util.UUID parentId,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(365) Integer trialDays
+) {
+    public OrganisationCreateRequest(String name,String slug,String adminEmail,String plan,int vehicleLimit,java.util.UUID parentId){this(name,slug,adminEmail,plan,vehicleLimit,parentId,null);}
+}

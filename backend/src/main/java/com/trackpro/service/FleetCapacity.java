@@ -15,7 +15,7 @@ public class FleetCapacity {
         var found=new ArrayList<Account>();var seen=new HashSet<UUID>();
         while(id!=null){
             if(!seen.add(id)||seen.size()>33)throw new BadRequestException("Invalid account hierarchy");
-            var rows=jdbc.query("SELECT id,parent_id,status,vehicle_limit FROM organisations WHERE id=:id",Map.of("id",id),(r,n)->new Account(r.getObject("id",UUID.class),r.getObject("parent_id",UUID.class),r.getString("status"),r.getLong("vehicle_limit")));
+            var rows=jdbc.query("SELECT id,parent_id,CASE WHEN trial_expires_at<=CURRENT_TIMESTAMP THEN 'Suspended' ELSE status END AS status,vehicle_limit FROM organisations WHERE id=:id",Map.of("id",id),(r,n)->new Account(r.getObject("id",UUID.class),r.getObject("parent_id",UUID.class),r.getString("status"),r.getLong("vehicle_limit")));
             if(rows.isEmpty())throw new NotFoundException("Account not found");var account=rows.get(0);found.add(account);id=account.parent();
         }
         return found;

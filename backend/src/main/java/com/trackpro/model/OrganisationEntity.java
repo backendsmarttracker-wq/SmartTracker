@@ -13,6 +13,14 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Entity
 @Table(name = "organisations")
 public class OrganisationEntity {
+    @Column(name="trial_expires_at")
+    private Instant trialExpiresAt;
+    @Column(name="user_limit")
+    private Integer userLimit;
+    public Instant getTrialExpiresAt(){return trialExpiresAt;}
+    public void setTrialExpiresAt(Instant value){trialExpiresAt=value;}
+    public Integer getUserLimit(){return userLimit;}
+    public void setUserLimit(Integer value){userLimit=value;}
 
     @Id
     private UUID id;

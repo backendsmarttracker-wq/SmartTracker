@@ -88,8 +88,9 @@ public class AdminUserService {
         user.getRoles().add(role);
 
         if (req.organisationId() != null) {
-            var org = orgRepository.findById(req.organisationId())
+            var org = orgRepository.lockById(req.organisationId())
                     .orElseThrow(() -> new NotFoundException("Organisation not found"));
+            checkUserCapacity(org);
             user.setOrganisation(org);
         }
 
@@ -102,6 +103,7 @@ public class AdminUserService {
                 .orElseThrow(() -> new NotFoundException("User not found"));
         if(!enabled)protectRoot(user);
         if(PlatformRoles.isProtected(user))requireProtectedRoot("Only the protected root owner can manage a protected account");
+        if(enabled&&!user.isEnabled()&&user.getOrganisation()!=null){var org=orgRepository.lockById(user.getOrganisation().getId()).orElseThrow(()->new NotFoundException("Account not found"));checkUserCapacity(org);}
         if(!enabled&&PlatformRoles.isPlatformSuper(user))requireProtectedRoot("Only the protected root owner can disable a platform super administrator");
         user.setEnabled(enabled);
         if (!enabled) {
@@ -118,6 +120,11 @@ public class AdminUserService {
         protectRoot(user);
         if(PlatformRoles.isPlatformSuper(user))requireProtectedRoot("Only the protected root owner can delete a platform super administrator");
         userRepository.delete(user);
+    }
+
+    private void checkUserCapacity(com.trackpro.model.OrganisationEntity org){
+        if(org.getTrialExpiresAt()!=null&&!org.getTrialExpiresAt().isAfter(java.time.Instant.now()))throw new BadRequestException("This account’s live trial has expired");
+        if(org.getUserLimit()!=null&&userRepository.countByOrganisationIdAndEnabledTrue(org.getId())>=org.getUserLimit())throw new BadRequestException("Account user limit reached. Disable a user before adding another.");
     }
 
     private static void requireProtectedRoot(String message){

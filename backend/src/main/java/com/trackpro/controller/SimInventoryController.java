@@ -19,7 +19,9 @@ public class SimInventoryController {
     private final NamedParameterJdbcTemplate jdbc; private final DeviceScope scopes; private final DeviceDirectoryService directory;
     private final DeviceRepository devices; private final FleetRecordRepository records; private final UserRepository users; private final ObjectMapper mapper;
     public SimInventoryController(NamedParameterJdbcTemplate jdbc,DeviceScope scopes,DeviceDirectoryService directory,DeviceRepository devices,FleetRecordRepository records,UserRepository users,ObjectMapper mapper){this.jdbc=jdbc;this.scopes=scopes;this.directory=directory;this.devices=devices;this.records=records;this.users=users;this.mapper=mapper;}
-    public record Sim(String id,String source,UUID sourceId,String number,String carrier,String iccid,UUID deviceId,String vehicle,String imei,String status,Instant lastSeen,UUID organisationId,boolean duplicate,boolean invalidCarrier) {}
+    public record Sim(String id,String source,UUID sourceId,String number,String carrier,String iccid,UUID deviceId,String vehicle,String imei,String status,Instant lastSeen,UUID organisationId,boolean duplicate,boolean invalidCarrier,com.fasterxml.jackson.databind.JsonNode details) {
+        public Sim(String id,String source,UUID sourceId,String number,String carrier,String iccid,UUID deviceId,String vehicle,String imei,String status,Instant lastSeen,UUID organisationId,boolean duplicate,boolean invalidCarrier){this(id,source,sourceId,number,carrier,iccid,deviceId,vehicle,imei,status,lastSeen,organisationId,duplicate,invalidCarrier,null);}
+    }
     @GetMapping @Transactional
     public List<Sim> list(@RequestParam(required=false)List<UUID> organisationId) {
         var scope=scopes.resolve(organisationId);var rows=new ArrayList<Sim>();
@@ -29,12 +31,12 @@ public class SimInventoryController {
             var payload=payload(record); UUID deviceId=payload.hasNonNull("deviceId")?UUID.fromString(payload.path("deviceId").asText()):null;
             // A linked inventory record supplies serial/plan details for the device's SIM, not a second physical SIM.
             int match=-1;for(int i=0;i<rows.size();i++)if(Objects.equals(rows.get(i).deviceId(),deviceId)&&normal(rows.get(i).number()).equals(normal(record.getName()))){match=i;break;}
-            if(match>=0){var row=rows.get(match);rows.set(match,new Sim(row.id(),row.source(),row.sourceId(),row.number(),row.carrier(),payload.path("iccid").asText(null),row.deviceId(),row.vehicle(),row.imei(),payload.path("status").asText(row.status()),row.lastSeen(),row.organisationId(),false,false));continue;}
+            if(match>=0){var row=rows.get(match);rows.set(match,new Sim(row.id(),row.source(),row.sourceId(),row.number(),row.carrier(),payload.path("iccid").asText(null),row.deviceId(),row.vehicle(),row.imei(),payload.path("status").asText(row.status()),row.lastSeen(),row.organisationId(),false,false,payload));continue;}
             if(deviceId!=null)continue; // Stale or foreign links never expose a device's details.
-            rows.add(new Sim("record:"+record.getId(),"record",record.getId(),record.getName(),payload.path("carrier").asText(null),payload.path("iccid").asText(null),null,null,null,payload.path("status").asText(record.isActive()?"ACTIVE":"INACTIVE"),null,record.getOrganisation()==null?null:record.getOrganisation().getId(),false,false));
+            rows.add(new Sim("record:"+record.getId(),"record",record.getId(),record.getName(),payload.path("carrier").asText(null),payload.path("iccid").asText(null),null,null,null,payload.path("status").asText(record.isActive()?"ACTIVE":"INACTIVE"),null,record.getOrganisation()==null?null:record.getOrganisation().getId(),false,false,payload));
         }
         var counts=new HashMap<String,Integer>();rows.forEach(row->counts.merge(normal(row.number()),1,Integer::sum));
-        return rows.stream().map(row->new Sim(row.id(),row.source(),row.sourceId(),row.number(),row.carrier(),row.iccid(),row.deviceId(),row.vehicle(),row.imei(),row.status(),row.lastSeen(),row.organisationId(),counts.getOrDefault(normal(row.number()),0)>1,row.carrier()!=null&&row.carrier().matches(".*[^\\s]+@[^\\s]+\\.[^\\s]+.*"))).sorted(Comparator.comparing(Sim::number)).toList();
+        return rows.stream().map(row->new Sim(row.id(),row.source(),row.sourceId(),row.number(),row.carrier(),row.iccid(),row.deviceId(),row.vehicle(),row.imei(),row.status(),row.lastSeen(),row.organisationId(),counts.getOrDefault(normal(row.number()),0)>1,row.carrier()!=null&&row.carrier().matches(".*[^\\s]+@[^\\s]+\\.[^\\s]+.*"),row.details())).sorted(Comparator.comparing(Sim::number)).toList();
     }
     @GetMapping("/summary") @Transactional
     public Map<String,Long> summary(@RequestParam(required=false)List<UUID> organisationId) {
@@ -44,25 +46,41 @@ public class SimInventoryController {
         counts.put("duplicates",rows.stream().filter(Sim::duplicate).count());counts.put("carrier",rows.stream().filter(Sim::invalidCarrier).count());
         return counts;
     }
-    public record Edit(@NotBlank @Size(max=20) @Pattern(regexp="\\+?[0-9 ()-]{7,20}")String number,@NotBlank @Size(max=64)String carrier,@Pattern(regexp="[0-9]{8,24}")String iccid) {}
+    public record Edit(@NotBlank @Size(max=20) @Pattern(regexp="\\+?[0-9 ()-]{7,20}")String number,@NotBlank @Size(max=64)String carrier,@Pattern(regexp="[0-9]{8,24}")String iccid,UUID organisationId,UUID deviceId,@Pattern(regexp="(?i)active|inactive|expired")String status,@Size(max=120)String dataPlan,@DecimalMin("0")Double dataUsedMb,java.time.LocalDate planExpiry,@Size(max=120)String apn) {
+        public Edit(String number,String carrier,String iccid){this(number,carrier,iccid,null,null,null,null,null,null,null);}
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode simPayload(Edit request,com.fasterxml.jackson.databind.node.ObjectNode payload){
+        payload.put("carrier",request.carrier().trim()).put("iccid",request.iccid());
+        if(request.status()!=null)payload.put("status",request.status().toUpperCase(java.util.Locale.ROOT));
+        if(request.dataPlan()!=null)payload.put("dataPlan",request.dataPlan());
+        if(request.dataUsedMb()!=null)payload.put("dataUsedMb",request.dataUsedMb());
+        if(request.planExpiry()!=null)payload.put("planExpiry",request.planExpiry().toString());
+        if(request.apn()!=null)payload.put("apn",request.apn());
+        return payload;
+    }
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
     public Map<String,UUID> create(@Valid @RequestBody Edit request) {
-        var user=users.findById(CurrentUser.userId()).orElseThrow(()->new NotFoundException("User not found"));if(user.getOrganisation()==null)throw new BadRequestException("Choose an account before adding a SIM");
-        scopes.resolve(List.of(user.getOrganisation().getId()),PlatformCapability.DEVICE_MANAGE);
-        var record=new FleetRecord();record.setRecordType("OPS_SIM_CARD");record.setOrganisation(user.getOrganisation());record.setCreatedBy(user);record.setName(request.number().trim());record.setPayload(mapper.createObjectNode().put("carrier",request.carrier().trim()).put("iccid",request.iccid()).put("status","INACTIVE").toString());return Map.of("id",records.saveAndFlush(record).getId());
+        var user=users.findById(CurrentUser.userId()).orElseThrow(()->new NotFoundException("User not found"));
+        UUID account=request.organisationId()!=null?request.organisationId():user.getOrganisation()==null?null:user.getOrganisation().getId();
+        if(account==null)throw new BadRequestException("Choose an account before adding a SIM");
+        directory.requireAccount(account,PlatformCapability.DEVICE_MANAGE);
+        var record=new FleetRecord();record.setRecordType("OPS_SIM_CARD");var org=new OrganisationEntity();org.setId(account);record.setOrganisation(org);record.setCreatedBy(user);record.setName(request.number().trim());
+        var payload=simPayload(request,mapper.createObjectNode().put("status","INACTIVE"));
+        if(request.deviceId()!=null){var device=directory.require(request.deviceId(),PlatformCapability.DEVICE_MANAGE);if(!account.equals(device.getOrganisation().getId()))throw new BadRequestException("SIM and device must belong to the same account");String existing=device.getSimNumber()!=null?device.getSimNumber():device.getSimCard();if(existing!=null&&!existing.isBlank()&&!normal(existing).equals(normal(request.number())))throw new BadRequestException("Unlink the device’s current SIM before linking another");device.setSimNumber(request.number().trim());device.setMobileCarrier(request.carrier());device.setSimIccid(request.iccid());if(request.apn()!=null)device.setSimApn(request.apn());devices.save(device);payload.put("deviceId",device.getId().toString());}
+        record.setPayload(payload.toString());return Map.of("id",records.saveAndFlush(record).getId());
     }
     @PutMapping("/{source}/{id}") @Transactional
     public void edit(@PathVariable String source,@PathVariable UUID id,@Valid @RequestBody Edit request) {
         if(source.equals("device")){
             var device=directory.require(id,PlatformCapability.DEVICE_MANAGE);var metadata=linked(device);
-            if(metadata!=null||request.iccid()!=null){
+            if(metadata!=null||request.iccid()!=null||request.status()!=null||request.dataPlan()!=null||request.apn()!=null){
                 if(metadata==null)metadata=metadata(device);
-                var payload=(com.fasterxml.jackson.databind.node.ObjectNode)payload(metadata).deepCopy();payload.put("carrier",request.carrier().trim()).put("iccid",request.iccid()).put("deviceId",id.toString());
+                var payload=simPayload(request,(com.fasterxml.jackson.databind.node.ObjectNode)payload(metadata).deepCopy());payload.put("deviceId",id.toString());
                 metadata.setName(request.number().trim());metadata.setPayload(payload.toString());records.save(metadata);
             }
-            device.setSimNumber(request.number().trim());device.setSimIccid(request.iccid());device.setMobileCarrier(request.carrier().trim());devices.saveAndFlush(device);
+            device.setSimNumber(request.number().trim());device.setSimIccid(request.iccid());device.setMobileCarrier(request.carrier().trim());if(request.apn()!=null)device.setSimApn(request.apn());devices.saveAndFlush(device);
         }
-        else {var record=record(source,id);var payload=payload(record).deepCopy();((com.fasterxml.jackson.databind.node.ObjectNode)payload).put("carrier",request.carrier().trim()).put("iccid",request.iccid());record.setName(request.number().trim());record.setPayload(payload.toString());records.saveAndFlush(record);}
+        else {var record=record(source,id);var payload=simPayload(request,(com.fasterxml.jackson.databind.node.ObjectNode)payload(record).deepCopy());record.setName(request.number().trim());record.setPayload(payload.toString());records.saveAndFlush(record);}
     }
     @PostMapping("/{source}/{id}/unlink") @Transactional
     public void unlink(@PathVariable String source,@PathVariable UUID id) {

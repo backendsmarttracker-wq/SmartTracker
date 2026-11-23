@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
+    long countByOrganisationIdAndEnabledTrue(UUID organisationId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths={"organisation"})
     @Query("SELECT u FROM UserEntity u JOIN u.roles r WHERE r.name=:role AND (:globalScope=true OR u.organisation.id IN :accounts) AND (lower(u.displayName) LIKE :search ESCAPE '!' OR lower(u.email) LIKE :search ESCAPE '!')")
     Page<UserEntity> driverDirectory(@Param("role") RoleName role,@Param("globalScope")boolean globalScope,@Param("accounts")java.util.Collection<UUID> accounts,@Param("search")String search,Pageable pageable);

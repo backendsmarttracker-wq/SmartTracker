@@ -165,6 +165,7 @@ public class TelemetryService {
         event.setVoltageMv(frame.voltageMv());
         event.setGsmSignal(frame.gsmSignal());
         event.setOdometerM(frame.odometerM());
+        if(device.isOdometerCalibrationPending()&&frame.odometerM()!=null){device.setOdometerOffsetM(device.getOdometerOffsetM()-frame.odometerM());device.setOdometerCalibrationPending(false);}
         event.setRawPayload(frame.rawPayload());
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());

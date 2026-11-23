@@ -12,6 +12,7 @@ import { textOf, type DataRow } from "./data";
 import { useWorkspace } from "./WorkspaceContext";
 import { canReadModule } from "./access";
 import { clearScopedReads } from "@/lib/scopedReadCache";
+import registration from "./RegistrationForms.module.css";
 
 type Access = { canManage: boolean; canCreateTopLevel: boolean; ownAccountId: string | null; manageableAccountIds: string[]; canManageUsersGlobally: boolean; manageableUserAccountIds: string[]; canReadUsersGlobally: boolean; readableUserAccountIds: string[] };
 type Action = { kind: "create" | "edit" | "status" | "delete"; row?: DataRow; parent?: string };
@@ -32,6 +33,8 @@ export default function AccountWorkspace({ id }: { id?: string }) {
     { key: "parentId", label: "Hierarchy", sortable: false, render: (row) => row.platformDefault ? "Default fleet" : row.parentId ? "Subaccount" : "Tenant" },
     { key: "plan", label: "Plan", render: (row) => plans.includes(String(row.plan)) ? String(row.plan) : "Plan review required" },
     { key: "status", label: "Status" }, { key: "vehicleLimit", label: "Vehicle limit", numeric: true },
+    { key: "trialExpiresAt", label: "Trial ends", render: row => row.trialExpiresAt ? new Date(String(row.trialExpiresAt)).toLocaleString() : "—" },
+    { key: "userLimit", label: "User limit", render: row => row.userLimit == null ? "—" : String(row.userLimit) },
   ], [route]);
   function saved() { clearScopedReads(); setAction(null); setRevision((current) => current + 1); setNotice("Account saved."); }
   const page = pageById(admin ? "accounts" : "managed-accounts")!;
@@ -50,27 +53,30 @@ export default function AccountWorkspace({ id }: { id?: string }) {
       {tab === "devices" && <DataTable id={`account-devices-${id}`} endpoint={`${endpoint}/${id}/devices`} columns={[{key:"vehiclePlate",label:"Vehicle"},{key:"name",label:"Name"},{key:"imei",label:"IMEI"},{key:"deviceType",label:"Type"},{key:"status",label:"Status"}]} serverPaged scoped={false} deviceRows refreshKey={revision} />}
       {tab === "users" && <AccountUsers endpoint={`${endpoint}/${id}/users`} canManage={Boolean(access && (access.canManageUsersGlobally || access.manageableUserAccountIds.includes(id)))} />}
     </>}
-    {action && access && <AccountDialog action={action} access={access} endpoint={endpoint} onClose={() => setAction(null)} onSaved={saved} />}
+    {action && access && <AccountDialog action={action} access={access} endpoint={endpoint} canIssueTrial={account.roles.includes("SUPER_ADMIN")} onClose={() => setAction(null)} onSaved={saved} />}
   </>;
 }
-function AccountDialog({ action, access, endpoint, onClose, onSaved }: { action: Action; access: Access; endpoint: string; onClose: () => void; onSaved: () => void }) {
+function AccountDialog({ action, access, endpoint, canIssueTrial, onClose, onSaved }: { action: Action; access: Access; endpoint: string; canIssueTrial: boolean; onClose: () => void; onSaved: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), row = action.row;
   const [form, setForm] = useState({ name: String(row?.name ?? ""), slug: String(row?.slug ?? ""), adminEmail: String(row?.adminEmail ?? ""), parentId: action.parent ?? "", plan: plans.includes(String(row?.plan)) ? String(row?.plan) : plans[0], vehicleLimit: Number(row?.vehicleLimit ?? 10) });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [liveTrial, setLiveTrial] = useState(false), [trialDays, setTrialDays] = useState(14);
   const title = action.kind === "delete" ? "Delete empty account" : action.kind === "status" ? row?.status === "Suspended" ? "Reactivate account" : "Suspend account" : action.kind === "edit" ? "Edit account" : action.parent ? "Add subaccount" : "Add account";
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => previous?.focus(); }, []);
   async function submit(event: FormEvent) { event.preventDefault(); if (busy) return; setBusy(true); setError("");
-    const body = action.kind === "status" ? { status: row?.status === "Suspended" ? "Active" : "Suspended", vehicleLimit: 0 } : action.kind === "edit" ? { name: form.name, plan: form.plan, vehicleLimit: form.vehicleLimit } : { ...form, parentId: form.parentId || null };
+    const body = action.kind === "status" ? { status: row?.status === "Suspended" ? "Active" : "Suspended", vehicleLimit: 0 } : action.kind === "edit" ? { name: form.name, plan: form.plan, vehicleLimit: form.vehicleLimit } : { ...form, vehicleLimit: liveTrial ? 5 : form.vehicleLimit, parentId: form.parentId || null, ...(liveTrial ? { trialDays } : {}) };
     try { const response = await fetch(endpoint + (row ? `/${row.id}` : ""), { method: action.kind === "delete" ? "DELETE" : row ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const data = await response.json().catch(() => null); if (!response.ok) throw Error(data?.message ?? "Account could not be saved."); onSaved(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Account could not be saved."); } finally { setBusy(false); }
   }
-  return <dialog ref={dialog} className="st-dialog st-native-dialog st-licence-dialog" aria-labelledby="account-form-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}><form onSubmit={submit}><header><h2 id="account-form-title">{title}</h2><button type="button" className="st-icon-button" disabled={busy} aria-label="Close account form" onClick={onClose}><FiX /></button></header><div className="st-dialog-body">
+  return <dialog ref={dialog} className={`st-dialog st-native-dialog ${registration.shell}`} aria-labelledby="account-form-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}><form onSubmit={submit}><header><div><h2 id="account-form-title">{title}</h2><p>Account identity, ownership and access</p></div><button type="button" className="st-icon-button" disabled={busy} aria-label="Close account form" onClick={onClose}><FiX /></button></header><div className="st-dialog-body">
     {error && <p role="alert" className="st-error">{error}</p>}
     {action.kind === "delete" ? <p>Delete {textOf(row?.name)} only if it has no child accounts or retained records. Use Suspend to retain account data. This cannot be undone.</p> : action.kind === "status" ? <p>{row?.status === "Suspended" ? "Reactivate" : "Suspend"} {textOf(row?.name)} and access through its descendant accounts. Existing records and licence dates are retained.</p> : <>
       <label className="st-field"><span>Account name</span><input className="st-input" required maxLength={200} disabled={busy || Boolean(row?.platformDefault)} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
       {action.kind === "create" && <><label className="st-field"><span>Slug</span><input className="st-input" aria-label="Slug" aria-describedby="account-slug-help" required pattern="[a-z0-9-]{2,120}" maxLength={120} disabled={busy} value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} /><small id="account-slug-help">Lowercase letters, numbers and hyphens.</small></label><label className="st-field"><span>Contact email</span><input className="st-input" type="email" required maxLength={320} disabled={busy} value={form.adminEmail} onChange={(event) => setForm({ ...form, adminEmail: event.target.value })} /></label><div className="st-field"><span>Parent account</span><AccountPicker endpoint={endpoint} required={!access.canCreateTopLevel} disabled={busy} value={form.parentId} onChange={(parentId) => setForm({ ...form, parentId })} /></div></>}
       <label className="st-field"><span>Plan label</span><select className="st-input" aria-label="Plan label" aria-describedby="account-plan-help" disabled={busy} value={form.plan} onChange={(event) => setForm({ ...form, plan: event.target.value })}>{plans.map((plan) => <option key={plan}>{plan}</option>)}</select><small id="account-plan-help">Device access requires active licence seats.</small></label>
-      <label className="st-field"><span>Vehicle limit</span><input className="st-input" required type="number" min={1} max={1000000} step={1} disabled={busy} value={form.vehicleLimit} onChange={(event) => setForm({ ...form, vehicleLimit: Number(event.target.value) })} /></label>
+      {action.kind === "create" && canIssueTrial && <fieldset><legend>Account access</legend><label className="st-field"><span>Access type</span><select className="st-input" disabled={busy} value={liveTrial ? "trial" : "standard"} onChange={event => setLiveTrial(event.target.value === "trial")}><option value="standard">Standard account</option><option value="trial">Live trial · real vehicles</option></select></label>{liveTrial && <><label className="st-field"><span>Trial duration (days)</span><input className="st-input" required type="number" min={1} max={365} step={1} value={trialDays} disabled={busy} onChange={event => setTrialDays(Number(event.target.value))} list="trial-duration-examples" /><datalist id="trial-duration-examples">{[7,14,30,60,90].map(days => <option key={days} value={days} />)}</datalist></label><p>5 vehicles · 3 active users. The trial starts when you create the account and ends automatically after {trialDays || 14} days. Five licence seats for the selected plan are issued with the account. Add users from the account’s Users tab and assign seats to its real trackers from Licences.</p></>}</fieldset>}
+      <label className="st-field"><span>Vehicle limit</span><input className="st-input" required type="number" min={1} max={row?.trialExpiresAt ? 5 : 1000000} step={1} disabled={busy || liveTrial} value={liveTrial ? 5 : form.vehicleLimit} onChange={(event) => setForm({ ...form, vehicleLimit: Number(event.target.value) })} /></label>
+      {action.kind === "create" && <p className="st-muted">The contact email does not create a login. After saving, open the account and use its Users tab to add the administrator and other users with their roles.</p>}
     </>}
   </div><footer><button type="button" className="st-button" disabled={busy} onClick={onClose}>Close</button><button className="st-button st-primary" disabled={busy}>{busy ? "Saving…" : title}</button></footer></form></dialog>;
 }

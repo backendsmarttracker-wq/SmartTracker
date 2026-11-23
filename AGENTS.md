@@ -1,5 +1,10 @@
 # Deployment operations
 
+- GitHub release identity: `backendsmarttracker-wq` (owner-confirmed 2026-11-23).
+  Use this account to push and monitor releases for this repository.
+- The SmartTracker SSH alias uses port `41022`. Always specify that port for
+  production connections; do not connect on port 22.
+
 - Read `deploy/RUNBOOKS.md` before changing server configuration or releasing.
 - The server checkout is `/var/www/smarttracker`. Use `sudo bash deploy/update.sh`
   for updates, and `sudo bash deploy/deploy.sh --rollback` for application rollback.

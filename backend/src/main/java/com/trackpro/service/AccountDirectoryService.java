@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Accounts are a capability-scoped tree. Topology cannot be changed through profile edits. */
 @Service @Transactional(readOnly=true)
 public class AccountDirectoryService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.trackpro.licensing.LicenceGateway trialLicences;
     private static final Set<String> STATUSES=Set.of("Active","Trial","Suspended","Churned");
     private final OrganisationRepository accounts;
     private final AccountScopeResolver scopes;
@@ -39,6 +41,7 @@ public class AccountDirectoryService {
 
     @Transactional
     public OrganisationDto create(OrganisationCreateRequest request){
+        if(request.trialDays()!=null&&!CurrentUser.isProtectedRoot())throw new AccessDeniedException("Only the protected root owner can issue live trial access");
         var scope=scopes.resolve(PlatformCapability.ACCOUNT_MANAGE);
         if(request.parentId()==null&&!scope.global())throw new AccessDeniedException("Choose a managed parent account");
         if(request.parentId()!=null&&!scope.permits(request.parentId()))throw new AccessDeniedException("Parent account is outside your managed accounts");
@@ -48,7 +51,14 @@ public class AccountDirectoryService {
         var row=new OrganisationEntity();row.setId(UUID.randomUUID());row.setName(request.name().strip());row.setSlug(request.slug());row.setAdminEmail(request.adminEmail().strip());row.setParentId(request.parentId());
         if(request.plan()!=null&&!request.plan().isBlank())row.setPlan(com.trackpro.licensing.LicencePlan.parse(request.plan()).label());
         row.setVehicleLimit(request.vehicleLimit());validateLimit(row,request.vehicleLimit());
+        if(request.trialDays()!=null){
+            if(request.trialDays()<1||request.trialDays()>365)throw new BadRequestException("Trial duration must be 1–365 days");
+            row.setStatus("Trial");row.setVehicleLimit(5);row.setUserLimit(3);
+            validateLimit(row,5);
+            row.setTrialExpiresAt(java.time.Instant.now().plus(java.time.Duration.ofDays(request.trialDays())));
+        }
         accounts.saveAndFlush(row);audit.account(scope.userId(),row.getId(),row.getParentId(),"CREATE",row.getStatus());
+        if(request.trialDays()!=null)trialLicences.issue(new com.trackpro.licensing.LicenceGateway.InventoryRequest(row.getPlan(),row.getId(),5,request.trialDays()));
         return AdminOrganisationService.toDto(row);
     }
     @Transactional
@@ -66,6 +76,7 @@ public class AccountDirectoryService {
         if(request.status()!=null&&!request.status().equals(previousStatus)&&id.equals(scope.ownAccountId()))throw new AccessDeniedException("You cannot change the status of your own account; ask a parent account administrator");
         if(request.status()!=null){if(!STATUSES.contains(request.status()))throw new BadRequestException("Choose a valid account status");row.setStatus(request.status());}
         if(request.vehicleLimit()>0){
+            if(row.getTrialExpiresAt()!=null&&request.vehicleLimit()>5)throw new BadRequestException("Live trials allow at most 5 vehicles");
             if(!scope.global()&&id.equals(scope.ownAccountId())&&request.vehicleLimit()>row.getVehicleLimit())throw new AccessDeniedException("Your parent account controls this limit");
             validateLimit(row,request.vehicleLimit());row.setVehicleLimit(request.vehicleLimit());
         }

@@ -21,5 +21,5 @@ public class AdminOrganisationService {
     public void delete(UUID id){protectDefault(id);directory.delete(id);}
     public OrganisationDto setStatus(UUID id,String status){if(!"Active".equals(status))protectDefault(id);return directory.update(id,new OrganisationUpdateRequest(null,null,status,0));}
     private void protectDefault(UUID id){var row=accounts.findById(id).orElseThrow(()->new NotFoundException("Account not found"));if(row.isPlatformDefault()||DefaultTenant.ID.equals(id))throw new BadRequestException("Default fleet account is protected");}
-    static OrganisationDto toDto(OrganisationEntity row){return new OrganisationDto(row.getId(),row.getName(),row.getSlug(),row.getPlan(),row.getStatus(),row.getAdminEmail(),row.getVehicleLimit(),row.getCreatedAt(),row.getUpdatedAt(),row.getParentId(),row.isPlatformDefault());}
+    static OrganisationDto toDto(OrganisationEntity row){return new OrganisationDto(row.getId(),row.getName(),row.getSlug(),row.getPlan(),row.getStatus(),row.getAdminEmail(),row.getVehicleLimit(),row.getCreatedAt(),row.getUpdatedAt(),row.getParentId(),row.isPlatformDefault(),row.getTrialExpiresAt(),row.getUserLimit());}
 }

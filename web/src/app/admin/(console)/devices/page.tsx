@@ -1,5 +1,6 @@
 "use client";
 import Modal from "@/components/signature/Modal";
+import DeviceCreateDialog from "@/components/signature/DeviceCreateDialog";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -915,6 +916,7 @@ export default function DeviceManagerPage() {
   const [revision, setRevision] = useState(0);
   const [filters, setFilters] = useState(EMPTY_FILTERS), [draft, setDraft] = useState(EMPTY_FILTERS);
   const [showModal, setShowModal] = useState(false);
+  const [showRegistration,setShowRegistration]=useState(false);
   const [editingDevice, setEditingDevice] = useState<DeviceEx | null>(null);
   const [userAssignmentDevice, setUserAssignmentDevice] = useState<DeviceEx | null>(null);
   const [detailsDevice, setDetailsDevice] = useState<DeviceEx | null>(null);
@@ -1032,6 +1034,7 @@ export default function DeviceManagerPage() {
   return (
     <div className="space-y-4">
       {confirmDialog}
+      {showRegistration&&<DeviceCreateDialog vehicle={false} onClose={()=>setShowRegistration(false)} onSaved={()=>{setShowRegistration(false);refresh();}}/>}
       {showModal && (
         <AddDeviceModal
           onClose={() => setShowModal(false)}
@@ -1092,9 +1095,10 @@ export default function DeviceManagerPage() {
           </FilterMenu>
         }
         actions={
-          <button onClick={() => setShowModal(true)} className="st-button st-primary">
-            <FiPlus size={13} /> Add Device(s)
+          <><button onClick={() => setShowRegistration(true)} className="st-button st-primary">
+            <FiPlus size={13} /> Add device
           </button>
+          <button onClick={()=>setShowModal(true)} className="st-button">Bulk / advanced</button></>
         }
         rowActions={(row) => {
           const d = fromApiDto(row);

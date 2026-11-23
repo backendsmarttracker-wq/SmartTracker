@@ -24,6 +24,9 @@ public record DeviceDto(
         Integer sensorBatteryLowMv,
         String simNumber,
         String mobileCarrier,
-        String notes
+        String notes,
+        String protocol,
+        DeviceRegistrationDetails registrationDetails
 ) {
+    public DeviceDto(UUID id,String imei,String name,String deviceType,String firmware,String vehiclePlate,String status,Instant createdAt,UUID organisationId,String organisationName,String ownerName,String objectIcon,String bleMacAddress,UUID gatewayDeviceId,String gatewayDeviceName,Integer fuelMeasurementRange,Double tankCapacityLiters,Integer sensorBatteryLowMv,String simNumber,String mobileCarrier,String notes){this(id,imei,name,deviceType,firmware,vehiclePlate,status,createdAt,organisationId,organisationName,ownerName,objectIcon,bleMacAddress,gatewayDeviceId,gatewayDeviceName,fuelMeasurementRange,tankCapacityLiters,sensorBatteryLowMv,simNumber,mobileCarrier,notes,null,null);}
 }

@@ -534,7 +534,8 @@ function buildSegments(points: Point[]) {
   for (let index = 1; index <= points.length; index += 1) {
     const nextMoving =
       index < points.length ? isMoving(points[index]) : !moving;
-    if (index < points.length && nextMoving === moving) continue;
+    const gap = index < points.length && Date.parse(points[index].eventTime) - Date.parse(points[index - 1].eventTime) > 5 * 60 * 1000;
+    if (index < points.length && nextMoving === moving && !gap) continue;
     const end = index - 1;
     segments.push({
       startIndex: start,

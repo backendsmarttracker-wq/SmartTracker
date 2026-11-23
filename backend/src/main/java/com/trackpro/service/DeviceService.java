@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 public class DeviceService {
     @org.springframework.beans.factory.annotation.Autowired
     private com.trackpro.repository.TelemetryEventRepository telemetryRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.trackpro.repository.OrganisationRepository organisations;
     private final DeviceRepository deviceRepository;
     private final UserRepository userRepository;
     private final DefaultTenant defaultTenant;
@@ -42,14 +44,21 @@ public class DeviceService {
         }
         var userId = CurrentUser.userId();
         var owner = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
-        directory.requireAccount(owner.getOrganisation()==null?DefaultTenant.ID:owner.getOrganisation().getId(),com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+        UUID accountId=req.organisationId()!=null?req.organisationId():owner.getOrganisation()==null?DefaultTenant.ID:owner.getOrganisation().getId();
+        directory.requireAccount(accountId,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
 
         DeviceEntity device = new DeviceEntity();
-        device.setOwner(owner);
-        device.setOrganisation(defaultTenant.forOwner(owner));
+        if(owner.getOrganisation()!=null&&accountId.equals(owner.getOrganisation().getId()))device.setOwner(owner);
+        device.setOrganisation(req.organisationId()==null?defaultTenant.forOwner(owner):organisations.findById(accountId).orElseThrow(()->new NotFoundException("Account not found")));
         device.setImei(req.imei());
         device.setName(req.name());
         device.setProtocol(req.protocol());
+        device.setRegistrationDetails(req.registrationDetails());
+        if(req.mobileCarrier()!=null)device.setMobileCarrier(blankToNull(req.mobileCarrier()));
+        if(req.simIccid()!=null)device.setSimIccid(req.simIccid());
+        if(req.simApn()!=null)device.setSimApn(req.simApn());
+        if(req.objectIcon()!=null){if(!OBJECT_ICONS.contains(req.objectIcon()))throw new BadRequestException("Unknown map icon");device.setObjectIcon(req.objectIcon());}
+        if(req.odometerKm()!=null){device.setOdometerOffsetM(req.odometerKm().multiply(java.math.BigDecimal.valueOf(1000)).longValueExact());device.setOdometerCalibrationPending(true);}
         if (req.model() != null && !req.model().isBlank()) device.setModel(req.model().trim());
         if (req.simCard() != null) device.setSimNumber(req.simCard().trim());
         if (req.deviceType() != null && !req.deviceType().isBlank()) device.setDeviceType(req.deviceType().trim());
@@ -62,7 +71,9 @@ public class DeviceService {
             if (device.getModel() == null) device.setModel("MC202P");
         }
         capacity.check(null,device.getOrganisation().getId(),device.getDeviceType(),null,1);
-        return toDto(deviceRepository.save(device));
+        device=deviceRepository.save(device);
+        if(req.licencePackId()!=null){deviceRepository.flush();licences.assign(req.licencePackId(),device.getId(),false);}
+        return toDto(device);
     }
 
     public DeviceDto getMine(UUID id) {
@@ -78,12 +89,15 @@ public class DeviceService {
     public DeviceDto updateMine(UUID id, DeviceUpdateRequest req) {
         var device = directory.require(id,com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
         device.setName(req.name().trim());
+        if(req.registrationDetails()!=null)device.setRegistrationDetails(req.registrationDetails());
+        if(req.protocol()!=null)device.setProtocol(req.protocol());
         if (req.odometerKm() != null) {
             var latest = telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(id)
                     .orElseThrow(() -> new BadRequestException("An odometer reading from the tracker is required before calibration."));
             if (latest.getOdometerM() == null) throw new BadRequestException("This tracker has not reported an odometer reading. Configure its mileage reporting first.");
             long desired = req.odometerKm().multiply(java.math.BigDecimal.valueOf(1000)).longValueExact();
             device.setOdometerOffsetM(desired - latest.getOdometerM());
+            device.setOdometerCalibrationPending(false);
         }
         if (req.vehiclePlate() != null) device.setVehiclePlate(blankToNull(req.vehiclePlate()));
         if (req.simNumber() != null) device.setSimNumber(blankToNull(req.simNumber()));
@@ -123,7 +137,7 @@ public class DeviceService {
                 e.getSensorBatteryLowMv(),
                 e.getSimNumber() != null && !e.getSimNumber().isBlank() ? e.getSimNumber() : e.getSimCard(),
                 e.getMobileCarrier(),
-                e.getNotes()
+                e.getNotes(),e.getProtocol(),e.getRegistrationDetails()
         );
     }
 }
