@@ -12,8 +12,10 @@ public record GeocodeProperties(
         Integer burst,
         Duration connectTimeout,
         Duration readTimeout,
-        Duration cacheTtl
+        Duration cacheTtl,
+        String nominatimUrl
 ) {
+    public GeocodeProperties(String token,String url,Double rate,Integer burst,Duration connect,Duration read,Duration ttl){this(token,url,rate,burst,connect,read,ttl,null);}
     public boolean providerEnabled(){return mapboxToken!=null&&!mapboxToken.isBlank();}
     public String url(){return mapboxUrl==null||mapboxUrl.isBlank()?"https://api.mapbox.com":mapboxUrl;}
     public double rate(){return requestsPerSecond==null||requestsPerSecond<=0?5:requestsPerSecond;}

@@ -282,9 +282,10 @@ export default function RouteCanvas(props: Props) {
                 lat: point[1],
                 lng: point[0],
                 heading: props.cursorHeading,
+                status: (props.cursorSpeedKph ?? 0) > 3 ? "moving" : "stopped",
                 color: "#1d4ed8",
                 pulsing: false,
-                moving: (props.cursorSpeedKph ?? 0) > 5,
+                moving: (props.cursorSpeedKph ?? 0) > 3,
                 popupHtml: '<div class="tp-popup-inner">Replay position</div>',
               },
             ]

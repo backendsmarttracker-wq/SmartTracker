@@ -25,14 +25,22 @@ public class MapboxReverseGeocodeProvider implements ReverseGeocodeProvider {
     @Override public Optional<String> reverse(double lat,double lon){
         if(!enabled())return Optional.empty();
         try{
-            String coordinates=String.format(Locale.ROOT,"%.4f,%.4f",lon,lat);
-            JsonNode body=client.get().uri(uri->uri.path("/geocoding/v5/mapbox.places/"+coordinates+".json")
-                    .queryParam("limit",1).queryParam("types","address,poi,neighborhood,locality,place")
+            String json=client.get().uri(uri->uri.path("/search/geocode/v6/reverse")
+                    .queryParam("longitude",String.format(Locale.ROOT,"%.4f",lon))
+                    .queryParam("latitude",String.format(Locale.ROOT,"%.4f",lat))
+                    // Labels are retained in Redis and PostgreSQL; request storage-permitted results.
+                    .queryParam("permanent",true)
                     .queryParam("access_token",properties.mapboxToken()).build())
-                    .retrieve().body(JsonNode.class);
-            String label=body==null?"":body.path("features").path(0).path("place_name").asText("").trim();
+                    .retrieve().body(String.class);
+            JsonNode body=json==null?null:new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+            JsonNode feature=body==null?null:body.path("features").path(0).path("properties");
+            String label=feature==null?"":feature.path("full_address").asText("").trim();
+            if(label.isEmpty()&&feature!=null){
+                String name=feature.path("name").asText("").trim(),context=feature.path("place_formatted").asText("").trim();
+                label=name.isEmpty()?context:context.isEmpty()?name:name+", "+context;
+            }
             return label.isEmpty()?Optional.empty():Optional.of(label.length()>300?label.substring(0,300):label);
-        }catch(RuntimeException failed){
+        }catch(RuntimeException | java.io.IOException failed){
             // Never include the exception message or URI: the request URI carries the provider credential.
             log.warn("Reverse geocoding provider call failed: {}",failed.getClass().getSimpleName());
             return Optional.empty();

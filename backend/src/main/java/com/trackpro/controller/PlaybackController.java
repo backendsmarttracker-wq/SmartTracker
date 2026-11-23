@@ -60,7 +60,8 @@ public class PlaybackController {
             if (previous != null) {
                 double segment = haversine(previous.latitude(), previous.longitude(), current.latitude(), current.longitude());
                 // Parked GPS drift is not distance: count a segment when either end is moving or the vehicle relocated.
-                if (Math.max(speed, speed(previous)) > MOVING_KPH || segment >= RELOCATION_M) distanceM += segment;
+                double seconds=Duration.between(previous.eventTime(),current.eventTime()).toMillis()/1000d;
+                if (seconds>0 && segment<=70*seconds && (Math.max(speed, speed(previous)) > MOVING_KPH || segment >= RELOCATION_M)) distanceM += segment;
             }
             maxSpeed = Math.max(maxSpeed, speed);
             if (speed > MOVING_KPH) { movingSpeedTotal += speed; movingCount++; }
@@ -80,7 +81,7 @@ public class PlaybackController {
     private static final double RELOCATION_M = 150;
 
     private static boolean validFix(com.trackpro.repository.PlaybackSample s) {
-        return s.latitude()!=null&&s.longitude()!=null&&Double.isFinite(s.latitude())&&Double.isFinite(s.longitude())&&Math.abs(s.latitude())<=90&&Math.abs(s.longitude())<=180;
+        return s.latitude()!=null&&s.longitude()!=null&&Double.isFinite(s.latitude())&&Double.isFinite(s.longitude())&&Math.abs(s.latitude())<=90&&Math.abs(s.longitude())<=180&&!(s.latitude()==0&&s.longitude()==0);
     }
 
     private static double speed(com.trackpro.repository.PlaybackSample s) {

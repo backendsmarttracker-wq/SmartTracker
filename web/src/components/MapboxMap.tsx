@@ -45,6 +45,7 @@ export interface MapProps {
   style?: string;
   className?: string;
   onMarkerClick?: (id: string) => void;
+  onMarkerHover?: (id: string | null) => void;
   route?: [number, number][];
   routeProgress?: number;
   fitRoute?: boolean;

@@ -31,18 +31,38 @@ public class DashboardMileageService {
         String licensed=com.trackpro.licensing.ScopedLicenceSql.permits("d","history");
         long total=jdbc.queryForObject(scoped+"SELECT count(*) FROM scoped d WHERE "+licensed,params,Long.class);
         var rows=jdbc.query(scoped+"""
+            -- Distance: the odometer when the tracker reports one, otherwise GPS distance between valid fixes (parked drift
+            -- and jumps faster than 250 km/h ignored), so trackers without an odometer still show kilometres per day.
             , samples(device_id,odometer_m,previous_m) AS (
               SELECT e.device_id,e.odometer_m,lag(e.odometer_m) OVER(PARTITION BY e.device_id ORDER BY e.event_time,e.received_at,e.id) AS previous_m
               FROM telemetry_events e JOIN scoped d ON d.id=e.device_id WHERE LICENCE_HISTORY AND e.event_time>=:from AND e.event_time<:to AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) AND e.odometer_m IS NOT NULL AND e.odometer_m>=0
             ), mileage(device_id,samples,distance_m) AS (
               SELECT device_id,count(*) AS samples,sum(CASE WHEN previous_m IS NOT NULL AND odometer_m>=previous_m THEN odometer_m-previous_m ELSE 0 END) AS distance_m FROM samples GROUP BY device_id
+            ), fixes(device_id,latitude,longitude,speed,epoch,previous_lat,previous_lng,previous_speed,previous_epoch) AS (
+              SELECT e.device_id,e.latitude,e.longitude,COALESCE(e.speed_kph,0),EXTRACT(EPOCH FROM e.event_time),
+                LAG(e.latitude) OVER w,LAG(e.longitude) OVER w,LAG(COALESCE(e.speed_kph,0)) OVER w,LAG(EXTRACT(EPOCH FROM e.event_time)) OVER w
+              FROM telemetry_events e JOIN scoped d ON d.id=e.device_id WHERE LICENCE_HISTORY AND e.event_time>=:from AND e.event_time<:to
+                AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from)
+                AND e.latitude IS NOT NULL AND e.longitude IS NOT NULL AND e.latitude BETWEEN -90 AND 90 AND e.longitude BETWEEN -180 AND 180
+                AND NOT (e.latitude=0 AND e.longitude=0) AND (e.gps_fix IS NULL OR e.gps_fix=true)
+              WINDOW w AS (PARTITION BY e.device_id ORDER BY e.event_time,e.received_at,e.id)
+            ), gps_segments(device_id,speed,previous_speed,seconds,metres) AS (
+              SELECT device_id,speed,previous_speed,epoch-previous_epoch,
+                2*6371000*ASIN(SQRT(LEAST(1,POWER(SIN(RADIANS(latitude-previous_lat)/2),2)
+                  +COS(RADIANS(previous_lat))*COS(RADIANS(latitude))*POWER(SIN(RADIANS(longitude-previous_lng)/2),2))))
+              FROM fixes WHERE previous_lat IS NOT NULL
+            ), gps(device_id,segments,distance_m) AS (
+              SELECT device_id,count(*),
+                sum(CASE WHEN seconds<=0 OR metres>70*seconds THEN 0 WHEN speed>3 OR previous_speed>3 OR metres>=150 THEN metres ELSE 0 END)
+              FROM gps_segments GROUP BY device_id
             ), trip_counts(device_id,trips) AS (
               SELECT t.device_id,count(*) AS trips FROM trips t JOIN scoped d ON d.id=t.device_id WHERE LICENCE_HISTORY AND t.started_at>=:from AND t.started_at<:to AND (d.data_visible_from IS NULL OR t.started_at>=d.data_visible_from) GROUP BY t.device_id
             )
             SELECT d.id,d.vehicle_plate,d.name,d.organisation_id,
-              CASE WHEN m.samples>=2 THEN CAST(m.distance_m AS DOUBLE PRECISION)/1000.0 ELSE NULL END AS distance_km,
-              coalesce(m.samples,0) AS samples,coalesce(t.trips,0) AS trips
-            FROM scoped d LEFT JOIN mileage m ON m.device_id=d.id LEFT JOIN trip_counts t ON t.device_id=d.id
+              CASE WHEN m.samples>=2 THEN CAST(m.distance_m AS DOUBLE PRECISION)/1000.0
+                WHEN g.segments>=1 THEN CAST(g.distance_m AS DOUBLE PRECISION)/1000.0 ELSE NULL END AS distance_km,
+              CASE WHEN m.samples>=2 THEN m.samples ELSE coalesce(g.segments+1,m.samples,0) END AS samples,coalesce(t.trips,0) AS trips
+            FROM scoped d LEFT JOIN mileage m ON m.device_id=d.id LEFT JOIN gps g ON g.device_id=d.id LEFT JOIN trip_counts t ON t.device_id=d.id
             WHERE LICENCE_HISTORY ORDER BY distance_km DESC NULLS LAST,d.name,d.id LIMIT :size OFFSET :offset
             """.replace("LICENCE_HISTORY",licensed),params,(row,index)->new MileageRow(row.getObject("id",UUID.class),row.getString("vehicle_plate"),row.getString("name"),row.getObject("organisation_id",UUID.class),row.getObject("distance_km")==null?null:row.getDouble("distance_km"),row.getLong("trips"),row.getLong("samples")));
         return new PageImpl<>(rows,PageRequest.of(page,size),total);

@@ -120,9 +120,10 @@ export default function LeafletMap({
   focusId = null,
   center = [3.3792, 6.5244],
   zoom = 12,
-  style = "",
+  style = "outdoors",
   className = "w-full h-full",
   onMarkerClick,
+  onMarkerHover,
   route = EMPTY_ROUTE,
   routeProgress,
   fitRoute = true,
@@ -151,6 +152,7 @@ export default function LeafletMap({
     basemap = useRef<Basemap | null>(null),
     initial = useRef({ center, zoom }),
     click = useRef(onMarkerClick),
+    hover = useRef(onMarkerHover),
     didFit = useRef(false),
     lastFly = useRef<string | null>(null),
     layout = useRef<() => void>(() => {}),
@@ -189,8 +191,9 @@ export default function LeafletMap({
 
   useEffect(() => {
     click.current = onMarkerClick;
+    hover.current = onMarkerHover;
     mapClick.current = onMapClick;
-  }, [onMarkerClick, onMapClick]);
+  }, [onMarkerClick, onMarkerHover, onMapClick]);
 
   useEffect(() => {
     let disposed = false;
@@ -337,6 +340,8 @@ export default function LeafletMap({
     if (cardFor.current === entry.data.id) hideCard();
     const label = entry.data.hoverLabel ?? entry.data.label ?? "Vehicle";
     marker.bindTooltip(escapeText(label), { direction: "top", offset: [0, -20], className: "st-vehicle-tooltip", opacity: 1 });
+    marker.on("mouseover", () => hover.current?.(entry.data.id));
+    marker.on("mouseout", () => hover.current?.(null));
   }
 
   /** Lays out clusters and vehicles for the current zoom and focus. */

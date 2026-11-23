@@ -1,0 +1,50 @@
+# Separate, optional regional geocoder. Import before pointing the application at it.
+name: smarttracker-geocode
+services:
+  nominatim:
+    image: mediagis/nominatim:5.3@sha256:168c30e20fbba0c2e8199fca7a8aa2640e8cc1a62f8b05b1958897796fdb38f1
+    restart: unless-stopped
+    mem_limit: 8g
+    memswap_limit: 8g
+    cpus: 2
+    shm_size: 1g
+    environment:
+      PBF_PATH: /imports/west-africa.osm.pbf
+      IMPORT_STYLE: full
+      IMPORT_WIKIPEDIA: "false"
+      IMPORT_US_POSTCODES: "false"
+      IMPORT_GB_POSTCODES: "false"
+      THREADS: "2"
+      REVERSE_ONLY: "true"
+      GUNICORN_WORKERS: "2"
+      NOMINATIM_OSM2PGSQL_CACHE: "1024"
+      NOMINATIM_PASSWORD: ${NOMINATIM_PASSWORD:?set private database password}
+      NOMINATIM_REPLICATION_UPDATE_INTERVAL: "86400"
+      POSTGRES_SHARED_BUFFERS: 1GB
+      POSTGRES_MAINTENANCE_WORK_MEM: 1GB
+      POSTGRES_AUTOVACUUM_WORK_MEM: 256MB
+      POSTGRES_WORK_MEM: 16MB
+      POSTGRES_EFFECTIVE_CACHE_SIZE: 4GB
+      POSTGRES_MAX_CONNECTIONS: "30"
+    ports: ["127.0.0.1:8091:8080"]
+    volumes:
+      - /var/lib/smarttracker/geocode/imports:/imports:ro
+      - nominatim_data:/var/lib/postgresql/16/main
+    networks:
+      data:
+        aliases: [smarttracker-nominatim]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:8080/status?format=json' | grep -q '\"status\": 0'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  nominatim_data:
+networks:
+  data:
+    external: true
+    name: smarttracker_data

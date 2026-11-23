@@ -82,7 +82,6 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [queryRequested, setQueryRequested] = useState(validRange && !!initial.get("deviceId"));
-  const timerRef = useRef<number | null>(null);
   const autoplayRef = useRef(initial.get("autoplay") === "1");
 
   const loadPlayback = useCallback(async () => {
@@ -135,23 +134,20 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
 
   useEffect(() => {
     if (!playing || !playback?.points.length) return;
-    timerRef.current = window.setInterval(
-      () =>
-        setCursor((current) => {
-          if (current >= playback.points.length - 1) {
-            setPlaying(false);
-            return current;
-          }
-          return current + 1;
-        }),
-      Math.max(90, 700 / speed),
-    );
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-    };
-  }, [playing, playback, speed]);
+    const timer = window.setTimeout(() => {
+      const next = Math.min(cursor + 1, playback.points.length - 1);
+      setCursor(next);
+      if (next === playback.points.length - 1) setPlaying(false);
+    }, Math.max(90, 700 / speed));
+    return () => window.clearTimeout(timer);
+  }, [playing, playback, speed, cursor]);
 
   const points = useMemo(() => playback?.points ?? [], [playback]);
+  const togglePlayback = useCallback(() => {
+    if (points.length < 2) return;
+    if (!playing && cursor >= points.length - 1) setCursor(0);
+    setPlaying(!playing);
+  }, [cursor, playing, points.length, setCursor, setPlaying]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (
@@ -170,11 +166,11 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
       )
         return;
       event.preventDefault();
-      setPlaying((value) => !value);
+      togglePlayback();
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [points.length]);
+  }, [points.length, togglePlayback]);
   const path = useMemo<[number, number][]>(
     () =>
       points.map((point) => [Number(point.longitude), Number(point.latitude)]),
@@ -406,7 +402,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
               <button
                 type="button"
                 aria-label={playing ? "Pause playback" : "Play history"}
-                onClick={() => setPlaying((value) => !value)}
+                onClick={togglePlayback}
+                disabled={points.length < 2}
                 className="st-replay-control is-primary"
               >
                 {playing ? <FiPause /> : <FiPlay className="ml-1" />}
@@ -449,6 +446,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
               <button
                 type="button"
                 title="Replay"
+                aria-label="Replay from start"
+                disabled={points.length < 2}
                 onClick={() => {
                   setCursor(0);
                   setPlaying(true);

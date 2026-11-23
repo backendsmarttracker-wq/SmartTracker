@@ -20,7 +20,7 @@ export default function ShapeMap({ outlines = [], draft, onChange, focus, onPick
       // Lagos by default; saved shapes are fitted below. The shared basemap (Mapbox GL with a token, else Esri) replaces
       // direct OpenStreetMap tiles, which the content policy blocks and OSM's tile policy does not allow for apps.
       const instance = L.map(container.current).setView([6.5244, 3.3792], 11);
-      basemap.current = attachBasemap(L, instance, "streets");
+      basemap.current = attachBasemap(L, instance, "outdoors");
       map.current = instance; layers.current = L.layerGroup().addTo(instance);
       instance.on("click", (event) => {
         const { draft: value, onChange: change, onPick: pick } = current.current;

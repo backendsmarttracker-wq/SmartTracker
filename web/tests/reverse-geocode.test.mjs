@@ -27,3 +27,17 @@ test('no-content is remembered while failures can be retried', async () => {
   assert.equal(await lookup(1, 1), null);
   assert.equal(calls, 2);
 });
+
+test('an unavailable provider can recover within the same browser session', async () => {
+  const original = Date.now;
+  let now = original(), calls = 0;
+  Date.now = () => now;
+  try {
+    const lookup = createReverseGeocoder(async () => ++calls === 1 ? reply(204, null) : reply(200, { label: 'Lagos, Nigeria' }));
+    assert.equal(await lookup(6.5, 3.3), null);
+    assert.equal(await lookup(6.5, 3.3), null);
+    now += 16000;
+    assert.equal(await lookup(6.5, 3.3), 'Lagos, Nigeria');
+    assert.equal(calls, 2);
+  } finally { Date.now = original; }
+});

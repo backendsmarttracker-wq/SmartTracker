@@ -366,11 +366,11 @@ function locationLine(
   resolvedAddress?: string,
 ) {
   return (
-    resolvedAddress ??
-    telem?.address ??
-    telem?.lastAddress ??
-    d.currentAddress ??
-    d.lastAddress ??
+    resolvedAddress ||
+    telem?.address ||
+    telem?.lastAddress ||
+    d.currentAddress ||
+    d.lastAddress ||
     coords(telem)
   );
 }
@@ -431,8 +431,9 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
       </div>
       <div class="st-vcard-location">
         <div class="st-vcard-muted">Updated ${escapeHtml(updated)}</div>
-        ${location && location !== coordinateText ? `<div class="st-vcard-address">${escapeHtml(location)}</div>` : ""}
-        <div class="st-vcard-coords">${escapeHtml(coordinateText)}${Number.isFinite(lat) && Number.isFinite(lng) ? ` · <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open location ↗</a>` : ""}</div>
+        <div class="st-vcard-address">${escapeHtml(location || coordinateText)}</div>
+        <div class="st-vcard-muted">© OpenStreetMap contributors</div>
+        ${Number.isFinite(lat) && Number.isFinite(lng) ? `<div class="st-vcard-coords"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open location ↗</a></div>` : ""}
       </div>
       ${d.driverName ? `<div class="st-vcard-row">Driver <strong>${escapeHtml(d.driverName)}</strong></div>` : ""}
       <div class="st-vcard-actions">
@@ -1374,6 +1375,7 @@ function FleetPage() {
     Record<string, DeviceRow>
   >({});
   const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [hoveredVehicleId, setHoveredVehicleId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [mapError, setMapError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -1727,26 +1729,6 @@ function FleetPage() {
     return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(interval); };
   }, [activePanelTab, selected, scopeKey, tabKey]);
 
-  // Reverse geocoding runs server-side and only for the selected/open vehicle.
-  const geocodeTargets = useMemo(() => {
-    const ids = [...new Set([selected, detailsDeviceId].filter((id): id is string => Boolean(id)))];
-    return ids
-      .map((id) => telemetry[id] ?? null)
-      .filter((point) => point && !point.address && !point.lastAddress)
-      .map((point) => ({ key: addressKey(point), lat: point?.latitude, lon: point?.longitude }))
-      .filter((item): item is { key: string; lat: number; lon: number } => Boolean(item.key));
-  }, [selected, detailsDeviceId, telemetry]);
-  useEffect(() => {
-    let cancelled = false;
-    geocodeTargets.forEach(({ key, lat, lon }) => {
-      if (addresses[key]) return;
-      void reverseGeocode(lat, lon).then((label) => {
-        if (!cancelled && label) setAddresses((prev) => (prev[key] ? prev : { ...prev, [key]: label }));
-      });
-    });
-    return () => { cancelled = true; };
-  }, [addresses, geocodeTargets]);
-
   const handleShare = (e: React.MouseEvent, d: DeviceRow) => {
     e.stopPropagation();
     setSharing(d);
@@ -1859,6 +1841,28 @@ function FleetPage() {
     overscan: 8,
     getItemKey: (index) => String(visibleDevices[index].id),
   });
+  const geocodeIds = JSON.stringify([...new Set([selected, detailsDeviceId, hoveredVehicleId,
+    ...fleetRows.getVirtualItems().map((item) => String(visibleDevices[item.index].id)),
+  ].filter((id): id is string => Boolean(id)))]);
+  useEffect(() => {
+    let cancelled = false, busy = false;
+    const resolve = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        for (const id of JSON.parse(geocodeIds) as string[]) {
+          if (cancelled) break;
+          const point = telemetry[id], key = addressKey(point ?? null);
+          if (!key || addresses[key] || point?.address || point?.lastAddress) continue;
+          const label = await reverseGeocode(point.latitude, point.longitude);
+          if (!cancelled && label) setAddresses((previous) => ({ ...previous, [key]: label }));
+        }
+      } finally { busy = false; }
+    };
+    void resolve();
+    const retry = window.setInterval(() => void resolve(), 16000);
+    return () => { cancelled = true; window.clearInterval(retry); };
+  }, [geocodeIds, telemetry, addresses]);
   const plateCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of devices) if (row.vehiclePlate) counts.set(String(row.vehiclePlate), (counts.get(String(row.vehiclePlate)) ?? 0) + 1);
@@ -1904,7 +1908,7 @@ function FleetPage() {
             objectIcon: d.objectIcon ?? d.icon ?? d.assetIcon ?? d.vehicleType,
             label: markerLabel(d),
             status: key === "offline" ? "inactive" : key,
-            hoverLabel: hoverLabel(d),
+            hoverLabel: address ? `${hoverLabel(d)} · ${address}` : hoverLabel(d),
             stale: !isRecentlyReporting(t ?? null),
             fixTime: latestTime(t ?? null) ?? undefined,
             // Built only when this vehicle's card is shown, not for every vehicle on every update.
@@ -2022,6 +2026,7 @@ function FleetPage() {
           style={MAP_STYLES.find((item) => item.id === mapStyle)?.style}
           className="h-full w-full"
           onMarkerClick={setSelected}
+          onMarkerHover={setHoveredVehicleId}
         />
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
@@ -2121,6 +2126,7 @@ function FleetPage() {
                 placeholder="Search fleet"
               />
             </label>
+            <a className="px-3 text-[9px] text-[var(--st-muted)]" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Addresses © OpenStreetMap contributors</a>
             <VehicleStatusSummary
               counts={statusCounts}
               active={activeStatus}

@@ -16,6 +16,7 @@ import static com.trackpro.service.FuelReportService.*;
 
 @Service @Transactional(readOnly=true)
 public class TrackingReportService {
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.geocode.ReportLocationService locations;
     public static final List<String> KINDS=List.of("mileage","activity","driver-activity","status","trips","distance-speed","stops-idle","parking","engine-hours","device-connectivity","vehicle-connectivity","online-vehicles","offline-vehicles","inactive-vehicles","online-devices","offline-devices","inactive-devices","device-overview","connectivity","geofence-activity","poi-visits","trips-between-geofences","alerts","violations","speeding","unit-exception","device-minute","sensor-timeline","driver-behavior-summary","driver-scoreboard","driver-event-log","driver-risk-report","elock-status","elock-events","elock-commands","group-summary","group-comparison","group-daily-distance","group-exceptions-by-group","group-connectivity");
     private final FleetReadScope scope;private final FleetTripService trips;private final DashboardMileageService mileage;
     private final NamedParameterJdbcTemplate jdbc;private final TelemetryEventRepository telemetry;private final GeofenceRepository zones;private final PlaceRepository places;private final FleetRecordRepository records;private final ObjectMapper mapper;private final com.trackpro.scorecard.calculator.ScoreBandResolver bands;
@@ -26,7 +27,7 @@ public class TrackingReportService {
         String title=switch(kind){case "mileage"->"Mileage Report";case "activity"->"Daily Activity Report";case "driver-activity"->"Driver Activity Report";case "status"->"Status / Last Position";case "trips"->"Trip Report";case "distance-speed"->"Daily Distance & Speed";case "stops-idle"->"Stops and Idle";case "parking"->"Parking Report";case "engine-hours"->"Engine Hours";case "device-connectivity"->"Device Online / Offline / Inactive";case "vehicle-connectivity"->"Vehicle Online / Offline / Inactive";case "connectivity"->"Connectivity History (GPS Gaps)";case "geofence-activity"->"Geofence Activity";case "poi-visits"->"POI Visits";case "trips-between-geofences"->"Trips Between Geofences";case "alerts"->"Alerts Report";case "violations"->"Violations Report";case "speeding"->"Speeding Report";case "unit-exception"->"Unit Exception Report";case "device-minute"->"Device Status by Minute";case "group-daily-distance"->"Group Daily Distance Travelled";case "group-exceptions-by-group"->"Exceptions by Group";case "elock-events"->"E-Lock Event Log";case "elock-commands"->"E-Lock Command Audit";case "elock-status"->"E-Lock Status";default->Arrays.stream(kind.split("-")).map(word->Character.toUpperCase(word.charAt(0))+word.substring(1)).collect(java.util.stream.Collectors.joining(" "));};
         List<Column> columns;
         if(current(kind))columns=List.of(c("vehiclePlate","Vehicle / device"),c("imei","IMEI"),c("status","Connectivity"),c("time","Last report"),n("latitude","Latitude"),n("longitude","Longitude"),n("speedKph","Speed (km/h)"),c("simNumber","SIM"),c("carrier","Carrier"));
-        else if(kind.equals("mileage"))columns=List.of(c("vehiclePlate","Vehicle"),n("distanceKm","Distance (km)"),n("tripCount","Trips"),n("samples","Odometer samples"));
+        else if(kind.equals("mileage"))columns=List.of(c("vehiclePlate","Vehicle"),n("distanceKm","Distance (km)"),n("tripCount","Trips"),n("samples","Distance samples"));
         else if(Set.of("activity","distance-speed").contains(kind))columns=List.of(c("vehiclePlate","Vehicle"),c("day","Day (UTC)"),n("tripCount","Trips"),n("distanceKm","Distance (km)"),n("durationSeconds","Trip duration (s)"),n("averageSpeedKph","Average speed (km/h)"),n("maxSpeedKph","Maximum speed (km/h)"));
         else if(kind.equals("driver-activity"))columns=List.of(c("driver","Driver"),n("tripCount","Trips"),n("distanceKm","Distance (km)"),n("durationSeconds","Driving time (s)"));
         else if(kind.equals("trips")||kind.equals("trips-between-geofences"))columns=List.of(c("vehiclePlate","Vehicle"),c("driver","Driver"),c("time","Started"),c("endedAt","Ended"),c("startZone","Start zone"),c("endZone","End zone"),n("distanceKm","Distance (km)"),n("durationSeconds","Duration (s)"),c("status","Status"));
@@ -40,12 +41,20 @@ public class TrackingReportService {
         else if(kind.equals("elock-commands"))columns=List.of(c("vehiclePlate","Vehicle"),c("time","Sent"),c("label","Command"),c("status","Delivery status"),c("repliedAt","Replied"));
         else if(Set.of("device-minute","sensor-timeline").contains(kind))columns=List.of(c("vehiclePlate","Vehicle"),c("time","Time"),n("speedKph","Speed (km/h)"),c("ignition","Ignition"),n("voltageV","Voltage (V)"),n("latitude","Latitude"),n("longitude","Longitude"),c("status","GPS fix"));
         else columns=List.of(c("vehiclePlate","Vehicle"),c("time","Time"),c("alertType","Event"),c("status","Severity"),c("message","Message"),n("speedKph","Speed (km/h)"),n("latitude","Latitude"),n("longitude","Longitude"));
+        if(columns.stream().anyMatch(column->column.key().equals("latitude"))){
+            var withLocation=new ArrayList<Column>();
+            for(var column:columns){if(column.key().equals("latitude"))withLocation.add(c("location","Location (© OpenStreetMap contributors)"));else if(!column.key().equals("longitude"))withLocation.add(column);}
+            columns=withLocation;
+        }
         return new Definition(kind,title,current(kind)?"Current state. Device connectivity counts communication reports, including heartbeats; missing positions stay unavailable.":"Recorded data in the selected period. Missing measurements stay unavailable; unobserved GPS intervals are not counted as driving or dwell. Synchronous runs support up to 1,000 devices and 50,000 samples.",columns);
     }
     private static boolean current(String kind){return Set.of("status","device-connectivity","vehicle-connectivity","online-vehicles","offline-vehicles","inactive-vehicles","online-devices","offline-devices","inactive-devices","device-overview").contains(kind);}
     public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> accounts){return rows(kind,from,to,accounts,java.time.ZoneOffset.UTC);}
     /** Daily rows (distance & speed, activity, trips by day) are grouped by calendar days in {@code zone}. */
     public List<Map<String,Object>> rows(String kind,Instant from,Instant to,List<UUID> accounts,java.time.ZoneId zone){
+        return locations.enrich(loadRows(kind,from,to,accounts,zone));
+    }
+    private List<Map<String,Object>> loadRows(String kind,Instant from,Instant to,List<UUID> accounts,java.time.ZoneId zone){
         definition(kind);validatePeriod(from,to);
         if(kind.equals("mileage")){var rows=new ArrayList<Map<String,Object>>();int page=0;org.springframework.data.domain.Page<com.trackpro.controller.DashboardMileageController.MileageRow> result;do{result=mileage.list(from,to,accounts,page++,100,"");for(var item:result){var row=new LinkedHashMap<String,Object>();row.put("id",item.deviceId());row.put("deviceId",item.deviceId());row.put("vehiclePlate",item.vehiclePlate()==null?item.name():item.vehiclePlate());row.put("distanceKm",item.distanceKm());row.put("tripCount",item.tripCount());row.put("samples",item.samples());rows.add(row);}}while(result.hasNext());return rows;}
         if(Set.of("trips","activity","distance-speed","driver-activity","trips-between-geofences").contains(kind))return tripRows(kind,from,to,accounts,zone);

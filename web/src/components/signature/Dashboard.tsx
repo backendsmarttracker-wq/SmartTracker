@@ -225,7 +225,7 @@ function Mileage({ revision }: { revision: number }) {
         <div className="st-toolbar-right">
           <button
             className="st-button st-small"
-            title="Recorded odometer distance for the loaded vehicles"
+            title="Distance covered: odometer where reported, otherwise GPS"
             disabled={loading || !rows.length}
             onClick={() =>
               csvDownload(

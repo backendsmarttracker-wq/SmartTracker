@@ -56,7 +56,8 @@ trackpro:
     # How long a dashboard snapshot is reused for the same scope and permissions (0-30 s).
     snapshot-cache: ${TRACKPRO_DASHBOARD_CACHE:PT10S}
   geocode:
-    # Server-side reverse geocoding; blank token disables the provider (endpoint returns 204).
+    # A private regional Nominatim takes priority; Mapbox is used when no Nominatim is configured.
+    nominatim-url: ${TRACKPRO_GEOCODE_NOMINATIM_URL:}
     mapbox-token: ${TRACKPRO_GEOCODE_MAPBOX_TOKEN:}
     requests-per-second: ${TRACKPRO_GEOCODE_REQUESTS_PER_SECOND:5}
     burst: ${TRACKPRO_GEOCODE_BURST:10}

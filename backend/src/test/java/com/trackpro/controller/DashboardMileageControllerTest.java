@@ -31,14 +31,31 @@ class DashboardMileageControllerTest {
         jdbc.execute("CREATE TABLE licence_slots(id UUID PRIMARY KEY,pack_id UUID,device_id UUID,expires_at TIMESTAMP)");
         for(var account:List.of(own,foreign))jdbc.update("INSERT INTO organisations VALUES(?,NULL,'active')",account);
 
-        jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,odometer_m BIGINT,event_time TIMESTAMP,received_at TIMESTAMP)");
+        jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,odometer_m BIGINT,event_time TIMESTAMP,received_at TIMESTAMP,latitude DOUBLE PRECISION,longitude DOUBLE PRECISION,speed_kph DOUBLE PRECISION,gps_fix BOOLEAN)");
         jdbc.execute("CREATE TABLE trips(id UUID PRIMARY KEY,device_id UUID,started_at TIMESTAMP)");
         when(resolver.resolve(PlatformCapability.DEVICE_READ)).thenReturn(new AccountScopeResolver.Scope(actor,own,false,true,Set.of(own)));
         when(accounts.existsById(own)).thenReturn(true);
         controller=new DashboardMileageController(new DashboardMileageService(new NamedParameterJdbcTemplate(jdbc),new DeviceScope(resolver,accounts,mock(AccountTree.class))));
     }
     UUID vehicle(UUID organisation,String plate,String type){var id=UUID.randomUUID();jdbc.update("INSERT INTO devices(id,organisation_id,owner_user_id,name,vehicle_plate,device_type,gateway_device_id) VALUES(?,?,NULL,?,?,?,NULL)",id,organisation,plate,plate,type);licence(id,organisation,null);return id;}
-    void sample(UUID id,long odometer,int offset){jdbc.update("INSERT INTO telemetry_events VALUES(?,?,?,?,?)",UUID.randomUUID(),id,odometer,Timestamp.from(from.plusSeconds(offset)),Timestamp.from(from.plusSeconds(offset)));}
+    void sample(UUID id,long odometer,int offset){jdbc.update("INSERT INTO telemetry_events(id,device_id,odometer_m,event_time,received_at) VALUES(?,?,?,?,?)",UUID.randomUUID(),id,odometer,Timestamp.from(from.plusSeconds(offset)),Timestamp.from(from.plusSeconds(offset)));}
+    void fix(UUID id,double lat,double lng,double speed,int offset,boolean valid){jdbc.update("INSERT INTO telemetry_events(id,device_id,event_time,received_at,latitude,longitude,speed_kph,gps_fix) VALUES(?,?,?,?,?,?,?,?)",UUID.randomUUID(),id,Timestamp.from(from.plusSeconds(offset)),Timestamp.from(from.plusSeconds(offset)),lat,lng,speed,valid);}
+
+    @Test void gpsFallbackCountsDrivingButNotParkedDriftInvalidFixesOrImpossibleJumps(){
+        var driving=vehicle(own,"DRIVING","tracker");
+        fix(driving,6.5,3.3,40,60,true);fix(driving,6.51,3.3,40,180,true);
+        fix(driving,0,0,40,200,true);fix(driving,40,40,40,210,false);
+        var parked=vehicle(own,"PARKED","tracker");
+        fix(parked,6.5,3.3,0,60,true);fix(parked,6.50005,3.3,0,180,true);
+        var jump=vehicle(own,"JUMP","tracker");
+        fix(jump,6.5,3.3,40,60,true);fix(jump,7.5,3.3,40,61,true);
+        var rows=controller.mileage(from,to,null,0,50,"").getContent();
+        var distance=rows.stream().filter(row->row.deviceId().equals(driving)).findFirst().orElseThrow();
+        assertEquals(1.112,distance.distanceKm(),0.002);assertEquals(2,distance.samples());
+        assertTrue(rows.stream().filter(row->!row.deviceId().equals(driving)).allMatch(row->row.distanceKm()==0));
+        sample(driving,1000,60);sample(driving,3000,180);
+        assertEquals(2d,controller.mileage(from,to,null,0,50,"DRIVING").getContent().get(0).distanceKm());
+    }
 
     void licence(UUID id,UUID account,UUID gateway){
         if(gateway!=null)return;
