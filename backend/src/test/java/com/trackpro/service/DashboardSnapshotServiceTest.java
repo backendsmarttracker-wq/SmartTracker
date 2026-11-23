@@ -23,11 +23,11 @@ class DashboardSnapshotServiceTest {
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:dashboard_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
         jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(32),gateway_device_id UUID,data_visible_from TIMESTAMP,tank_capacity_liters DOUBLE,archived_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
-        jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,parent_id UUID,status VARCHAR(32))");
+        jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,parent_id UUID,status VARCHAR(32),trial_expires_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE licence_policies(organisation_id UUID PRIMARY KEY,grace_days INT DEFAULT 0,auto_renew BOOLEAN DEFAULT false,lead_days INT DEFAULT 0,authorised_by UUID,token_version BIGINT,updated_at TIMESTAMP)");
         jdbc.execute("CREATE TABLE licence_packs(id UUID PRIMARY KEY,organisation_id UUID,plan VARCHAR(32),revoked BOOLEAN)");
         jdbc.execute("CREATE TABLE licence_slots(id UUID PRIMARY KEY,pack_id UUID,device_id UUID,expires_at TIMESTAMP)");
-        for(var account:List.of(own,foreign))jdbc.update("INSERT INTO organisations VALUES(?,NULL,'active')",account);
+        for(var account:List.of(own,foreign))jdbc.update("INSERT INTO organisations(id,parent_id,status) VALUES(?,NULL,'active')",account);
 
         jdbc.execute("CREATE TABLE telemetry_events(id UUID PRIMARY KEY,device_id UUID,received_at TIMESTAMP,speed_kph DOUBLE,voltage_mv INT,ignition BOOLEAN,event_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,latitude DOUBLE DEFAULT 6.5,longitude DOUBLE DEFAULT 3.4,satellites INT DEFAULT 8)");
         // Readers use the ingestion-maintained latest-state table; here it is derived from the seeded history with the same ordering.

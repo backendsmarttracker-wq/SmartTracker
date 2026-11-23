@@ -32,7 +32,7 @@ public class DeviceEntity {
     public boolean isOdometerCalibrationPending(){return odometerCalibrationPending;}
     public void setOdometerCalibrationPending(boolean value){odometerCalibrationPending=value;}
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-    @Column(name="registration_details", columnDefinition="jsonb")
+    @Column(name="registration_details")
     private com.trackpro.dto.device.DeviceRegistrationDetails registrationDetails;
     public com.trackpro.dto.device.DeviceRegistrationDetails getRegistrationDetails(){return registrationDetails;}
     public void setRegistrationDetails(com.trackpro.dto.device.DeviceRegistrationDetails value){registrationDetails=value;}
