@@ -8,6 +8,7 @@ import {useWorkspace} from "./WorkspaceContext";
 import {geoRequest} from "./geo";
 import type {DataRow} from "./data";
 import styles from "./RegistrationForms.module.css";
+import { EditableSelect } from "./SearchableSelect";
 export default function SimEditDialog({row,onClose,onSaved}:{row:DataRow;onClose:()=>void;onSaved:()=>void}){
  const {account,scope}=useWorkspace();
  const details=row.details&&typeof row.details==="object"?row.details as Record<string,unknown>:{};
@@ -18,10 +19,10 @@ export default function SimEditDialog({row,onClose,onSaved}:{row:DataRow;onClose
  return <Modal title={row.source?"Edit SIM":"Add SIM"} busy={busy} onClose={onClose} className={styles.shell}><form onSubmit={save}>
  <header><div><h2>{row.source?"Edit SIM":"Add SIM"}</h2><p>SIM identity, subscription and device link</p></div><button type="button" className="st-icon-button" aria-label="Close" disabled={busy} onClick={onClose}><FiX/></button></header>
  <div className={styles.body}>{error&&<p className="st-error" role="alert">{error}</p>}
- {!row.source&&<section className={styles.section}><h3>Account</h3><AccountPicker endpoint="/api/accounts" label="SIM owner account" required emptyLabel="Select account" value={form.organisationId} disabled={busy} onChange={id=>setForm(current=>({...current,organisationId:id,deviceId:""}))}/></section>}
+ {!row.source&&<section className={styles.section}><h3>Account</h3><AccountPicker compact endpoint="/api/accounts" label="SIM owner account" required emptyLabel="Select account" value={form.organisationId} disabled={busy} onChange={id=>setForm(current=>({...current,organisationId:id,deviceId:""}))}/></section>}
  <section className={styles.section}><h3>SIM details</h3><div className={styles.grid}>
- <label>Phone number *<input required inputMode="tel" maxLength={20} pattern="\\+?[0-9 ()-]{7,20}" value={form.number} disabled={busy} placeholder="+234…" onChange={e=>set("number",e.target.value)}/></label>
- <label>Carrier / provider *<input required list="sim-carrier-examples" maxLength={64} value={form.carrier} disabled={busy} onChange={e=>set("carrier",e.target.value)}/><datalist id="sim-carrier-examples">{["MTN Nigeria","Airtel Nigeria","Glo","9mobile","Global roaming"].map(carrier=><option key={carrier} value={carrier}/>)}</datalist></label>
+ <label>Phone number *<input required inputMode="tel" maxLength={20} pattern={String.raw`[+]?[0-9 \(\)\-]{7,20}`} value={form.number} disabled={busy} placeholder="+234…" onChange={e=>set("number",e.target.value)}/></label>
+ <EditableSelect label="Carrier / provider" required maxLength={64} value={form.carrier} disabled={busy} options={["MTN Nigeria","Airtel Nigeria","Glo","9mobile","Global roaming"]} onChange={value=>set("carrier",value)}/>
  <label>ICCID / SIM serial<input pattern="[0-9]{8,24}" maxLength={24} value={form.iccid} disabled={busy} onChange={e=>set("iccid",e.target.value)}/></label>
  <label>Status<select value={["active","inactive","expired"].includes(form.status)?form.status:"inactive"} disabled={busy} onChange={e=>set("status",e.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option><option value="expired">Expired</option></select></label>
  </div>{!row.source&&<div><label>Link to device (optional)</label><DevicePicker label="Linked device" value={form.deviceId} disabled={busy||!form.organisationId} onChange={id=>set("deviceId",id)}/></div>}</section>

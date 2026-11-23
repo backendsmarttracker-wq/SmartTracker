@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import SearchableSelect from "./SearchableSelect";
 type Account = { id: string; name: string };
-export default function AccountPicker({ endpoint, value, onChange, required = false, disabled = false, label = "Parent account", emptyLabel }: { endpoint: string; value: string; onChange: (id: string, name?: string) => void; required?: boolean; disabled?: boolean; label?: string; emptyLabel?: string }) {
+export default function AccountPicker({ endpoint, value, onChange, required = false, disabled = false, label = "Parent account", emptyLabel, compact = false }: { endpoint: string; value: string; onChange: (id: string, name?: string) => void; required?: boolean; disabled?: boolean; label?: string; emptyLabel?: string; compact?: boolean }) {
   const [search, setSearch] = useState(""), [page, setPage] = useState(0);
   const key = `${endpoint}:${search}:${page}`;
   const [result, setResult] = useState<{ key: string; rows: Account[]; total: number; error: string }>({ key: "", rows: [], total: 0, error: "" });
@@ -21,6 +22,12 @@ export default function AccountPicker({ endpoint, value, onChange, required = fa
     return () => controller.abort();
   }, [endpoint, value]);
   const rows = result.key === key ? result.rows : [], loading = result.key !== key;
+  if(compact){
+    const options=rows.map(row=>({value:row.id,label:row.name}));
+    if(value&&!rows.some(row=>row.id===value))options.unshift({value,label:chosen?.id===value?chosen.name:"Loading account…"});
+    if(!required)options.unshift({value:"",label:emptyLabel??"No parent (top-level account)"});
+    return <SearchableSelect label={label} value={value} required={required} disabled={disabled} placeholder={emptyLabel??"Select account…"} options={options} loading={loading} error={result.key===key?result.error:undefined} onSearch={query=>{setSearch(query);setPage(0);}} onChange={id=>onChange(id,options.find(option=>option.value===id)?.label)} footer={result.key===key&&result.total>20?<div className="st-pagination"><button className="st-button st-small" type="button" disabled={page===0} onClick={()=>setPage(current=>current-1)}>Previous</button><small>{page+1} / {Math.ceil(result.total/20)}</small><button className="st-button st-small" type="button" disabled={(page+1)*20>=result.total} onClick={()=>setPage(current=>current+1)}>Next</button></div>:undefined}/>;
+  }
   return <div className="st-form-stack st-account-picker">
     <input className="st-input" type="search" aria-label={`Search ${label.toLowerCase()}s`} placeholder="Search accounts" maxLength={200} disabled={disabled} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
     <select className="st-input" aria-label={label} required={required} disabled={disabled || loading} value={value} onChange={(event) => onChange(event.target.value, event.target.selectedOptions[0]?.textContent ?? undefined)}>

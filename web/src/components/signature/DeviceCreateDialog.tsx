@@ -7,6 +7,7 @@ import { useWorkspace } from "./WorkspaceContext";
 import { OBJECT_ICON_OPTIONS } from "@/lib/objectIcons";
 import { geoRequest } from "./geo";
 import styles from "./RegistrationForms.module.css";
+import { EditableSelect } from "./SearchableSelect";
 type Pack = { id:string; planName:string; available:number; revoked:boolean; durationDays:number };
 const protocols=[{id:"gt06",name:"GT06 / Concox",models:["GT06N"]},{id:"teltonika",name:"Teltonika Codec 8 / 8E",models:["FMB920","FMC130"]},{id:"jt808",name:"JT/T 808",models:[]},{id:"jt1078",name:"JT/T 1078 video",models:[]},{id:"mettax",name:"MettaX",models:["MC202P"]}];
 export default function DeviceCreateDialog({vehicle,onClose,onSaved}:{vehicle:boolean;onClose:()=>void;onSaved:()=>void}){
@@ -23,7 +24,7 @@ export default function DeviceCreateDialog({vehicle,onClose,onSaved}:{vehicle:bo
  return <Modal title={vehicle?"Add vehicle":"Add device"} busy={busy} onClose={onClose} className={styles.shell}><form onSubmit={save}>
  <header><div><h2>{vehicle?"Add vehicle":"Add device"}</h2><p>{vehicle?"Vehicle details and linked tracker":"Tracker, SIM and account details"}</p></div><button type="button" className="st-icon-button" aria-label="Close" disabled={busy} onClick={onClose}><FiX/></button></header>
  <div className={styles.body}>{error&&<p className="st-error" role="alert">{error}</p>}
- <section className={styles.section}><h3>Account & ownership</h3><AccountPicker endpoint="/api/accounts" label="Owner account" required emptyLabel="Select account" value={accountId} disabled={busy} onChange={id=>setForm(current=>({...current,organisationId:id,licencePackId:""}))}/></section>
+ <section className={styles.section}><h3>Account & ownership</h3><AccountPicker compact endpoint="/api/accounts" label="Owner account" required emptyLabel="Select account" value={accountId} disabled={busy} onChange={id=>setForm(current=>({...current,organisationId:id,licencePackId:""}))}/></section>
  <section className={styles.section}><h3>{vehicle?"Vehicle details":"Device name & vehicle"}</h3><div className={styles.grid}>
  {field("name",vehicle?"Vehicle name *":"Device name *",{required:true,maxLength:120,placeholder:vehicle?"e.g. Delivery van 01":"e.g. Main tracker"})}
  {field("vehiclePlate","Licence plate"+(vehicle?" *":""),{required:vehicle,maxLength:40,placeholder:"e.g. ABC 123 XY"})}
@@ -36,11 +37,11 @@ export default function DeviceCreateDialog({vehicle,onClose,onSaved}:{vehicle:bo
  <label>{["jt808","jt1078"].includes(form.protocol)?"Terminal ID *":"Device IMEI *"}<input required inputMode="numeric" pattern="[0-9]{10,20}" title="10 to 20 digits" placeholder="Enter device identifier" value={form.imei} disabled={busy} onInvalid={()=>setDeviceOpen(true)} onChange={e=>set("imei",e.target.value.replace(/\D/g,""))}/></label>
  <label>Device category<select value={form.deviceType} disabled={busy} onChange={e=>set("deviceType",e.target.value)}>{["GPS Tracker","Asset Tracker","Dashcam","Fuel Sensor"].map(type=><option key={type}>{type}</option>)}</select></label>
  <label>Protocol *<select value={form.protocol} disabled={busy} onChange={e=>setForm(current=>({...current,protocol:e.target.value,model:""}))}>{protocols.map(protocol=><option key={protocol.id} value={protocol.id}>{protocol.name}</option>)}</select></label>
- <label>Device model<input list="register-models" value={form.model} maxLength={128} placeholder="Choose or enter a compatible model" disabled={busy} onChange={e=>set("model",e.target.value)}/><datalist id="register-models">{protocols.find(protocol=>protocol.id===form.protocol)?.models.map(model=><option key={model} value={model}/>)}</datalist></label>
+ <EditableSelect key={form.protocol} label="Device model" value={form.model} disabled={busy} options={protocols.find(protocol=>protocol.id===form.protocol)?.models??[]} onChange={value=>set("model",value)}/>
  <label className={styles.wide}>Licence pack<select value={form.licencePackId} disabled={busy||!accountId} onChange={e=>set("licencePackId",e.target.value)}><option value="">Assign later</option>{packs.map(pack=><option key={pack.id} value={pack.id}>{pack.planName} · {pack.available} available · {pack.durationDays} days</option>)}</select>{accountId&&inventory.key===accountId&&(inventory.error?<small>{inventory.error}</small>:!packs.length?<small>No available licence seats. You can register the device and assign a seat later.</small>:null)}</label>
  </div></div></section>
  <section className={styles.section}><h3>SIM & installation</h3><div className={styles.grid}>
- <label>SIM operator<input list="register-carriers" maxLength={40} value={form.mobileCarrier} disabled={busy} onChange={e=>set("mobileCarrier",e.target.value)}/><datalist id="register-carriers">{["MTN Nigeria","Airtel Nigeria","Glo","9mobile"].map(carrier=><option key={carrier} value={carrier}/>)}</datalist></label>
+ <EditableSelect label="SIM operator" maxLength={40} value={form.mobileCarrier} disabled={busy} options={["MTN Nigeria","Airtel Nigeria","Glo","9mobile"]} onChange={value=>set("mobileCarrier",value)}/>
  {field("simCard","SIM number",{type:"tel",maxLength:24,placeholder:"+234…"})}{field("simIccid","ICCID / SIM serial",{maxLength:24})}{field("simApn","APN",{maxLength:120})}{field("installDate","Installation date",{type:"date"})}
  </div><label>Notes<textarea rows={2} maxLength={1000} value={form.notes} disabled={busy} placeholder="Installation details or customer instructions" onChange={e=>set("notes",e.target.value)}/></label></section>
  </div><footer><button type="button" className="st-button" disabled={busy} onClick={onClose}>Cancel</button><button className="st-button st-primary" disabled={busy}>{busy?"Saving…":vehicle?"Add vehicle":"Register device"}</button></footer></form></Modal>;

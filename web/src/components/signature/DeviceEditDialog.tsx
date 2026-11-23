@@ -7,6 +7,7 @@ import { cleanCarrier, cleanSim } from "@/lib/simText";
 import type { DataRow } from "./data";
 import styles from "./RecordDialogs.module.css";
 import registration from "./RegistrationForms.module.css";
+import { EditableSelect } from "./SearchableSelect";
 
 const CARRIERS = ["MTN Nigeria", "Airtel Nigeria", "Glo", "9mobile", "Other"];
 
@@ -85,10 +86,7 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
             <h3>SIM card</h3>
             <div className={styles.grid}>
               <label className="st-field"><span>SIM number</span><input className="st-input" value={form.simNumber} maxLength={30} inputMode="tel" placeholder="e.g. 0803 123 4567" onChange={(e) => set("simNumber")(e.target.value)} disabled={busy} /></label>
-              <label className="st-field"><span>Carrier</span>
-                <input className="st-input" list="st-carriers" value={form.mobileCarrier} maxLength={40} onChange={(e) => set("mobileCarrier")(e.target.value)} disabled={busy} />
-                <datalist id="st-carriers">{CARRIERS.map((carrier) => <option key={carrier} value={carrier} />)}</datalist>
-              </label>
+              <EditableSelect label="Carrier" maxLength={40} value={form.mobileCarrier} disabled={busy} options={CARRIERS.filter(carrier=>carrier!=="Other")} onChange={set("mobileCarrier")}/>
             </div>
           </section>
           <label className="st-field"><span>Calibrate odometer (km)</span><input className="st-input" type="number" min="0" max="10000000" step="0.001" placeholder="Leave blank to keep current reading" value={odometerKm} disabled={busy} onChange={e => setOdometerKm(e.target.value)} /><small>Enter the dashboard mileage. Requires a tracker odometer reading. Future live readings include this correction; recorded history is preserved.</small></label>
