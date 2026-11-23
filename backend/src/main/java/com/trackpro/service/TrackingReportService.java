@@ -83,8 +83,11 @@ public class TrackingReportService {
     }
     private List<Map<String,Object>> currentRows(String kind,List<DeviceEntity> fleet){
         var latest=new HashMap<UUID,TelemetryEvent>();telemetry.findLatestReportsForDevices(fleet.stream().map(DeviceEntity::getId).toList()).forEach(event->latest.put(event.getDevice().getId(),event));var rows=new ArrayList<Map<String,Object>>();var now=Instant.now();
+        var positions=new HashMap<UUID,TelemetryEvent>();
+        telemetry.findLatestForDevices(fleet.stream().map(DeviceEntity::getId).toList()).forEach(event->positions.put(event.getDevice().getId(),event));
         for(var device:fleet){var event=latest.get(device.getId());String status=event==null?"INACTIVE":event.getReceivedAt().isBefore(now.minusSeconds(900))?"OFFLINE":"ONLINE";if(kind.startsWith("online-")&&!status.equals("ONLINE")||kind.startsWith("offline-")&&!status.equals("OFFLINE")||kind.startsWith("inactive-")&&!status.equals("INACTIVE"))continue;
-            var row=base(device);row.put("status",status);row.put("time",event==null?null:event.getReceivedAt());row.put("latitude",event==null||Boolean.FALSE.equals(event.getGpsFix())?null:event.getLatitude());row.put("longitude",event==null||Boolean.FALSE.equals(event.getGpsFix())?null:event.getLongitude());row.put("speedKph",event==null?null:event.getSpeedKph());row.put("simNumber",device.getSimNumber());row.put("carrier",device.getMobileCarrier());rows.add(row);
+            var position=positions.get(device.getId());
+            var row=base(device);row.put("status",status);row.put("time",event==null?null:event.getReceivedAt());row.put("latitude",position==null?null:position.getLatitude());row.put("longitude",position==null?null:position.getLongitude());row.put("positionTime",position==null?null:position.getEventTime());row.put("speedKph",event==null?null:event.getSpeedKph());row.put("simNumber",device.getSimNumber());row.put("carrier",device.getMobileCarrier());rows.add(row);
         }return rows;
     }
     private List<Map<String,Object>> tripRows(String kind,Instant from,Instant to,List<UUID> accounts,java.time.ZoneId zone){
