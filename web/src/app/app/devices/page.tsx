@@ -432,7 +432,6 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
       <div class="st-vcard-location">
         <div class="st-vcard-muted">Updated ${escapeHtml(updated)}</div>
         <div class="st-vcard-address">${escapeHtml(location || coordinateText)}</div>
-        <div class="st-vcard-muted">© OpenStreetMap contributors</div>
         ${Number.isFinite(lat) && Number.isFinite(lng) ? `<div class="st-vcard-coords"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open location ↗</a></div>` : ""}
       </div>
       ${d.driverName ? `<div class="st-vcard-row">Driver <strong>${escapeHtml(d.driverName)}</strong></div>` : ""}
@@ -2126,7 +2125,6 @@ function FleetPage() {
                 placeholder="Search fleet"
               />
             </label>
-            <a className="px-3 text-[9px] text-[var(--st-muted)]" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Addresses © OpenStreetMap contributors</a>
             <VehicleStatusSummary
               counts={statusCounts}
               active={activeStatus}

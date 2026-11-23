@@ -60,7 +60,7 @@ export function attachBasemap(L: LeafletLibrary, map: LeafletMap, style: string 
             : kind === "outdoors" ? ["World_Topo_Map"] : ["World_Street_Map"];
     esri = services.map((service, index) =>
       L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", {
-        attribution: index ? "" : "Tiles © Esri",
+        attribution: index ? "" : 'Tiles © Esri · Addresses © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
         maxZoom: 19,
         // Esri's canvas (dark/light gray) basemaps stop at z16; deeper requests return a "Map data not yet available" tile.
         maxNativeZoom: service.startsWith("Canvas/") ? 16 : 18,
