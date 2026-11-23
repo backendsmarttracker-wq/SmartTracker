@@ -26,7 +26,6 @@ services:
       POSTGRES_WORK_MEM: 16MB
       POSTGRES_EFFECTIVE_CACHE_SIZE: 4GB
       POSTGRES_MAX_CONNECTIONS: "30"
-    ports: ["127.0.0.1:8091:8080"]
     volumes:
       - /var/lib/smarttracker/geocode/imports:/imports:ro
       - nominatim_data:/var/lib/postgresql/16/main
