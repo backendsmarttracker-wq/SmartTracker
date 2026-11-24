@@ -39,6 +39,7 @@ const TYPE_TO_SETTING: Record<string, string> = {
   GPS_SIGNAL_LOSS: "gpsSignalLoss",
   LOW_GPS_SIGNAL: "gpsSignalLoss",
   GPS_JAMMING: "gpsSignalLoss",
+  DEVICE_OFFLINE: "gpsSignalLoss",
   ANTENNA_CUT: "antennaTamper",
   DEVICE_TAMPER: "antennaTamper",
   TAMPER: "antennaTamper",
