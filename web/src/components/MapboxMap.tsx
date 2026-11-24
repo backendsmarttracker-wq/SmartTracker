@@ -61,6 +61,8 @@ export interface MapProps {
   /** Freehand tracing: press and drag traces an outline (map panning is paused); the simplified ring is reported. */
   freehand?: boolean;
   onFreehand?: (points: Coordinate[]) => void;
+  /** Changing this number fits the map to the draft, leaving room for the side panel on the right. */
+  draftFitKey?: number;
 }
 
 const DEFAULT_CENTER: [number, number] = [3.3792, 6.5244];

@@ -82,7 +82,7 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
   // Layers toggled in Map tools plus whatever the geofence/place panel shows; the editor's draft replaces its saved shape.
   const merged = [...editor.overlays, ...overlays.filter((overlay) => !editor.overlays.some((item) => item.id === overlay.id) && !(editor.drawing && overlay.id === editor.focus))];
   return {
-    controls, nearbyActive: nearby, drawToolbar: editor.toolbar, zonePanel: editor.panelContent,
+    controls, nearbyActive: nearby, drawToolbar: editor.toolbar, zonePanel: editor.panelContent, hideZonePanel: editor.hidePanel,
     mapProps: { overlays: merged, overlayFocus: editor.focus ?? focus, measurePoints: ruler ? points : [], onMapClick: ruler || nearby ? pick : undefined, ...editor.mapProps },
   };
 }

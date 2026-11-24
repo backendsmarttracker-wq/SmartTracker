@@ -1413,7 +1413,7 @@ function FleetPage() {
     return () => clearTimeout(timer);
   }, [params]);
   const [activePanelTab, setActivePanelTab] = useState("Objects");
-  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); setVehiclePanelOpen(true); } });
+  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); } });
   const drawerOpen = activePanelTab !== "Objects" || fuelOpen;
   // A side panel and the fleet list together crowd the map on laptop screens: fold the list away while a panel
   // (or a drawing) is open and bring it back when it closes, unless the user reopened it meanwhile.
@@ -2394,7 +2394,7 @@ function FleetPage() {
           <span>Video</span>
         </button>
       </nav>
-      {(activePanelTab !== "Objects" || fuelOpen) && (
+      {(activePanelTab !== "Objects" || fuelOpen) && !tools.hideZonePanel && (
         <aside
           className="st-live-drawer"
           aria-label={

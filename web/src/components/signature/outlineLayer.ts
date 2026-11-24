@@ -119,3 +119,16 @@ export function formatArea(m2: number) {
   if (m2 >= 10_000) return `${(m2 / 10_000).toFixed(1)} ha`;
   return `${Math.round(m2).toLocaleString()} m²`;
 }
+
+/** One-line hint for the on-map instruction bar. */
+export function drawShortHint(tool: DrawTool, outline: Outline) {
+  const n = outline.points.length;
+  switch (tool) {
+    case "PIN": return n ? "Drag the pin to move it" : "Click where the place is";
+    case "CIRCLE": return n ? "Click the edge or drag the square handle" : "Click the centre";
+    case "RECTANGLE": return n === 4 ? "Drag corners to adjust" : n ? "Click the opposite corner" : "Click the first corner";
+    case "TRIANGLE": return n >= 3 ? "Drag corners to adjust" : `Click corner ${n + 1} of 3`;
+    case "FREEHAND": return n >= 3 ? "Drag handles to refine" : "Press and drag to trace";
+    default: return n >= 3 ? "Click to add corners · drag to adjust" : `Click to add corners (${n}/3)`;
+  }
+}

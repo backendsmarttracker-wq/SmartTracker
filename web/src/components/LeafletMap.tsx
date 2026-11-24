@@ -138,6 +138,7 @@ export default function LeafletMap({
   drawing = false,
   freehand = false,
   onFreehand,
+  draftFitKey = 0,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<Leaflet | null>(null),
@@ -207,6 +208,16 @@ export default function LeafletMap({
     draftChange.current = onDraftChange;
     freehandDone.current = onFreehand;
   }, [onMarkerClick, onMarkerHover, onMapClick, onDraftChange, onFreehand]);
+  const latestDraft = useRef(draft);
+  useEffect(() => { latestDraft.current = draft; }, [draft]);
+  useEffect(() => {
+    const L = library.current, instance = map.current, outline = latestDraft.current;
+    if (!ready || !draftFitKey || !L || !instance || !outline?.points.length) return;
+    const ring = outline.kind === "CIRCLE" ? overlayRing(outline) : outline.points;
+    const bounds = L.latLngBounds(ring.map(([lng, lat]) => [lat, lng] as [number, number]));
+    // Keep the shape clear of the details panel (right) and the map toolbar (top).
+    instance.fitBounds(bounds, { paddingTopLeft: [60, 90], paddingBottomRight: [460, 40], maxZoom: 16 });
+  }, [ready, draftFitKey]);
   useEffect(() => {
     const L = library.current, instance = map.current;
     if (!ready || !freehand || !L || !instance) return;
@@ -218,7 +229,9 @@ export default function LeafletMap({
     let trace: LatLng[] = [], line: Polyline | null = null, pointer: number | null = null;
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || (event.target as HTMLElement).closest(".leaflet-control, .leaflet-marker-icon")) return;
-      pointer = event.pointerId; element.setPointerCapture(event.pointerId);
+      pointer = event.pointerId;
+      // Capture keeps the trace going outside the map; some browsers refuse it, which must not abort the trace.
+      try { element.setPointerCapture(event.pointerId); } catch { /* trace continues without capture */ }
       trace = [instance.mouseEventToLatLng(event)];
       line = L.polyline(trace, { color: colour, weight: 3, dashArray: "6 5", interactive: false }).addTo(instance);
       event.preventDefault();

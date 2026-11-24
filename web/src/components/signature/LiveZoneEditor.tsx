@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { FiChevronLeft, FiCircle, FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiEdit3, FiEye, FiHexagon, FiMapPin, FiPlus, FiRotateCcw, FiSearch, FiSquare, FiTrash2, FiTriangle, FiX } from "react-icons/fi";
+import { FiCheck, FiChevronLeft, FiCircle, FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiEdit3, FiEye, FiHexagon, FiMapPin, FiPlus, FiRotateCcw, FiSearch, FiSquare, FiTrash2, FiTriangle } from "react-icons/fi";
 import { distanceM, type MapOverlay } from "../mapGeometry";
 import AccountPicker from "./AccountPicker";
 import { geoRequest, outlineJson, zoneOutline, type Coordinate, type Outline, type Zone } from "./geo";
-import { drawClick, drawHint, formatArea, outlineAreaM2, outlineComplete, type DrawTool } from "./outlineLayer";
+import { drawClick, drawHint, drawShortHint, formatArea, outlineAreaM2, outlineComplete, type DrawTool } from "./outlineLayer";
 import { useWorkspace } from "./WorkspaceContext";
 import styles from "./LiveZoneEditor.module.css";
 
@@ -23,7 +23,8 @@ const ZONE_TOOLS: { tool: DrawTool; label: string; icon: ReactNode; description:
   { tool: "TRIANGLE", label: "Triangle", icon: <FiTriangle />, description: "Click three corners" },
 ];
 
-type Draft = { panel: ZonePanel; tool: DrawTool; id?: string; outline: Outline; past: Outline[]; future: Outline[] };
+/** "shape": the map is clear and a floating toolbar draws; "details": the side panel holds name, account and save. */
+type Draft = { panel: ZonePanel; tool: DrawTool; id?: string; outline: Outline; past: Outline[]; future: Outline[]; stage: "shape" | "details" };
 type Form = { name: string; color: string; severity: string; category: string; notes: string; active: boolean; organisationId: string };
 
 const emptyOutline = (color: string, tool: DrawTool): Outline => ({ kind: tool === "CIRCLE" || tool === "PIN" ? "CIRCLE" : tool === "RECTANGLE" ? "RECTANGLE" : "POLYGON", points: [], radiusM: tool === "PIN" ? 100 : 500, color });
@@ -42,7 +43,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
   const [draft, setDraft] = useState<Draft | null>(null), [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [removing, setRemoving] = useState<{ panel: ZonePanel; id: string; name: string } | null>(null);
-  const [focus, setFocus] = useState<string | null>(null), [search, setSearch] = useState("");
+  const [focus, setFocus] = useState<string | null>(null), [search, setSearch] = useState(""), [fitKey, setFitKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController(), query = selectedAccount ? `?organisationId=${selectedAccount}` : "";
@@ -64,7 +65,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     let outline = emptyOutline(colour, tool);
     if (existing && target === "zones") outline = { ...zoneOutline(existing as LiveZone), color: colour };
     if (existing && target === "places") { const p = existing as LivePlace; outline = { kind: "CIRCLE", points: [[p.longitude, p.latitude]], radiusM: Math.max(5, p.radiusM || 100), color: colour }; }
-    setDraft({ panel: target, tool: existing ? (target === "places" ? "PIN" : outline.kind === "CIRCLE" ? "CIRCLE" : "POLYGON") : tool, id: existing?.id, outline, past: [], future: [] });
+    setDraft({ panel: target, tool: existing ? (target === "places" ? "PIN" : outline.kind === "CIRCLE" ? "CIRCLE" : "POLYGON") : tool, id: existing?.id, outline, past: [], future: [], stage: "shape" });
     setForm({
       name: existing?.name ?? "", color: colour,
       severity: (existing as LiveZone | undefined)?.severity ?? "LOW",
@@ -87,6 +88,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     const onKey = (event: KeyboardEvent) => {
       const typing = event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName);
       if (event.key === "Escape" && !busy) { event.preventDefault(); cancel(); }
+      else if (!typing && event.key === "Enter" && draft.stage === "shape" && outlineComplete(draft.tool, draft.outline)) { event.preventDefault(); setDraft({ ...draft, stage: "details" }); setFitKey((key) => key + 1); }
       else if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); if (event.shiftKey) redo(); else undo(); }
       else if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
     };
@@ -101,7 +103,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     if (!draft || !form || busy) return;
     const name = form.name.trim();
     if (!name) { setError("Enter a name."); return; }
-    if (!outlineComplete(draft.tool, draft.outline)) { setError(drawHint(draft.tool, draft.outline)); return; }
+    if (!outlineComplete(draft.tool, draft.outline)) { setError(drawHint(draft.tool, draft.outline)); setDraft({ ...draft, stage: "shape" }); return; }
     const outline = draft.outline, [lng, lat] = outline.points[0];
     setBusy(true); setError("");
     try {
@@ -152,16 +154,25 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     ? `Radius ${formatRadius(draft.outline.radiusM)}${draft.panel === "zones" ? ` · ${formatArea(area)}` : ""}`
     : draft.outline.points.length >= 3 ? `${draft.outline.points.length} vertices · ${formatArea(area)}` : draft.outline.points.length ? `${draft.outline.points.length} vertex${draft.outline.points.length === 1 ? "" : "es"}` : "";
 
-  // One compact instruction bar on the map, where the user is looking while drawing.
-  const toolbar = draft ? (
-    <div className={styles.status} role="status" aria-live="polite">
-      <span className={styles.statusIcon} aria-hidden="true">{draft.panel === "places" ? <FiMapPin /> : (ZONE_TOOLS.find((item) => item.tool === draft.tool)?.icon ?? <FiHexagon />)}</span>
-      <span className={styles.statusText}><strong>{draft.id ? "Editing" : "Drawing"} {draft.panel === "places" ? "place" : (ZONE_TOOLS.find((item) => item.tool === draft.tool)?.label ?? "shape").toLowerCase()}</strong><small>{drawHint(draft.tool, draft.outline)}{measure ? ` · ${measure}` : ""}</small></span>
-      <span className={styles.statusActions}>
-        <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!draft.past.length} onClick={undo}><FiCornerUpLeft /></button>
-        <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!draft.future.length} onClick={redo}><FiCornerUpRight /></button>
-        <button type="button" title="Cancel (Esc)" aria-label="Cancel drawing" onClick={cancel}><FiX /></button>
-      </span>
+  const finishShape = () => { if (draft && outlineComplete(draft.tool, draft.outline)) { setDraft({ ...draft, stage: "details" }); setFitKey((key) => key + 1); } };
+  // Shape step: the side panel steps aside and one compact toolbar floats over the map.
+  const toolbar = draft && draft.stage === "shape" ? (
+    <div className={styles.drawbar} role="toolbar" aria-label={draft.panel === "places" ? "Place the pin" : "Geofence drawing tools"}>
+      <div className={styles.drawbarRow}>
+        {draft.panel === "zones" ? ZONE_TOOLS.map((item) => (
+          <button key={item.tool} type="button" className={styles.tool} aria-pressed={draft.tool === item.tool} title={`${item.label} — ${item.description}`} aria-label={item.label} onClick={() => chooseTool(item.tool)}>{item.icon}</button>
+        )) : <span className={styles.tool} aria-hidden="true" data-on="true"><FiMapPin /></span>}
+        <span className={styles.sep} aria-hidden="true" />
+        <button type="button" className={styles.tool} title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!draft.past.length} onClick={undo}><FiCornerUpLeft /></button>
+        <button type="button" className={styles.tool} title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!draft.future.length} onClick={redo}><FiCornerUpRight /></button>
+        <button type="button" className={styles.tool} title="Clear" aria-label="Clear" disabled={!draft.outline.points.length} onClick={() => apply({ ...draft.outline, kind: emptyOutline(draft.outline.color, draft.tool).kind, points: [] })}><FiRotateCcw /></button>
+        <span className={styles.sep} aria-hidden="true" />
+        <button type="button" className={styles.textButton} onClick={cancel}>Cancel</button>
+        <button type="button" className={styles.doneButton} disabled={!outlineComplete(draft.tool, draft.outline)} title="Continue to details (Enter)" onClick={finishShape}><FiCheck />Done</button>
+      </div>
+      <p className={styles.drawbarHint} role="status" aria-live="polite">
+        <strong>{draft.panel === "places" ? "Place" : ZONE_TOOLS.find((item) => item.tool === draft.tool)?.label}</strong> · {drawShortHint(draft.tool, draft.outline)}{measure ? ` · ${measure}` : ""}
+      </p>
     </div>
   ) : null;
 
@@ -174,18 +185,10 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
         <h3>{draft.id ? `Edit ${zone ? "geofence" : "place"}` : `New ${zone ? "geofence" : "place"}`}</h3>
       </div>
       <div className={styles.scroll}>
-        {zone && <div className={styles.group}>
-          <span className={styles.groupLabel}>Shape</span>
-          <div className={styles.tiles} role="radiogroup" aria-label="Shape">
-            {ZONE_TOOLS.map((item) => <button key={item.tool} type="button" role="radio" aria-checked={draft.tool === item.tool} title={item.description} disabled={busy} onClick={() => chooseTool(item.tool)}>{item.icon}<span>{item.label}</span></button>)}
-          </div>
-        </div>}
-        <div className={styles.drawCard}>
-          <div><strong>{measure || (zone ? "Nothing drawn yet" : "No pin yet")}</strong><small>{drawHint(draft.tool, draft.outline)}</small></div>
-          <div className={styles.drawActions}>
-            <button type="button" className="st-button st-small" disabled={!draft.past.length || busy} onClick={undo}><FiCornerUpLeft />Undo</button>
-            <button type="button" className="st-button st-small" disabled={!draft.outline.points.length || busy} onClick={() => apply({ ...draft.outline, kind: emptyOutline(draft.outline.color, draft.tool).kind, points: [] })}><FiRotateCcw />Clear</button>
-          </div>
+        <div className={styles.shapeRow}>
+          <span className={styles.shapeIcon} aria-hidden="true">{zone ? (ZONE_TOOLS.find((item) => item.tool === draft.tool)?.icon ?? <FiHexagon />) : <FiMapPin />}</span>
+          <span><strong>{zone ? ZONE_TOOLS.find((item) => item.tool === draft.tool)?.label ?? "Shape" : "Pin"}</strong><small>{measure || "Not drawn yet"}</small></span>
+          <button type="button" className="st-button st-small" disabled={busy} onClick={() => setDraft({ ...draft, stage: "shape" })}><FiEdit3 />{zone ? "Edit shape" : "Move pin"}</button>
         </div>
         {error && <p role="alert" className="st-error">{error}</p>}
         <div className={styles.group}>
@@ -267,12 +270,15 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     panelContent,
     begin,
     drawing: !!draft,
+    /** While the shape is drawn the side panel steps aside so the whole map is free. */
+    hidePanel: !!draft && draft.stage === "shape",
     overlays,
     focus,
     zonesCount: zones.filter((z) => z.active).length,
     placesCount: places.filter((p) => p.active).length,
     mapProps: draft ? {
-      draft: { ...draft.outline, pin: draft.panel === "places" }, onDraftChange: apply, onMapClick: mapClick, drawing: true,
+      draft: { ...draft.outline, pin: draft.panel === "places" }, onDraftChange: apply, onMapClick: draft.stage === "shape" ? mapClick : undefined, drawing: draft.stage === "shape",
+      draftFitKey: fitKey,
       freehand: draft.tool === "FREEHAND" && draft.outline.points.length === 0,
       onFreehand: (points: Coordinate[]) => apply({ ...draft.outline, kind: "POLYGON", points }),
     } : {},
