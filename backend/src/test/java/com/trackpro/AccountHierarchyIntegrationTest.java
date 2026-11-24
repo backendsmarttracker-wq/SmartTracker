@@ -28,7 +28,7 @@ class AccountHierarchyIntegrationTest {
     @Autowired com.trackpro.ai.insight.FleetInsightEngine insightEngine;
     @Autowired com.trackpro.ai.insight.FleetInsightRepository insightRows;
     @Autowired TelemetryEventRepository telemetryRows;@Autowired MaintenanceRepository maintenanceRows;
-    @Autowired com.trackpro.alert.service.AlertService alertsService;
+    @Autowired com.trackpro.alert.service.AlertService alertsService;@Autowired com.trackpro.service.AlertRuleService alertRules;
     @Autowired com.trackpro.alert.service.AlertEmailOutbox emailOutbox;
     @Autowired org.springframework.jdbc.core.JdbcTemplate fixtureJdbc;
     @Autowired com.trackpro.licensing.LicenceLifecycle licenceLifecycle;
@@ -98,7 +98,7 @@ class AccountHierarchyIntegrationTest {
         assertEquals(2,fixtureJdbc.queryForObject("SELECT count(*) FROM licence_slots WHERE pack_id=?",Integer.class,UUID.fromString(issued.path("id").asText())));
     }
     @Test void committedAlertPersistsEmailIntentAndDisabledRecipientCancelsIt()throws Exception{
-        var organisation=account(null);var admin=user(RoleName.TENANT_ADMIN,organisation);
+        var organisation=account(null);alertRules.seedDefaults(organisation);var admin=user(RoleName.TENANT_ADMIN,organisation);
         var d=new DeviceEntity();d.setImei("88"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L)));d.setName("Email fixture");d.setOrganisation(organisation);d=devices.saveAndFlush(d);
         http.perform(put("/api/v1/telemetry/alert-settings/powerCut").header("Authorization",token(admin)).contentType(MediaType.APPLICATION_JSON)
             .content(body(Map.of("alertTitle","Power cut","subUserName","all","vehicleGroupName","all","vehicleIds",List.of(d.getId()),"emailNotifications",true)))).andExpect(status().isOk());

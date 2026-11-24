@@ -46,7 +46,7 @@ public class OverspeedRule implements AlertRule {
         if (current == null || current.speedKph() == null) return Collections.emptyList();
 
         UUID deviceId = device.getId();
-        double limit = resolveSpeedLimit(device);
+        double limit = resolveSpeedLimit(device, context);
         if (current.speedKph() <= limit) {
             return Collections.emptyList();
         }
@@ -116,8 +116,11 @@ public class OverspeedRule implements AlertRule {
         return false;
     }
 
-    private double resolveSpeedLimit(DeviceEntity device) {
+    /** Per-vehicle limit, then the lowest enabled account rule threshold, then the account default, then global. */
+    private double resolveSpeedLimit(DeviceEntity device, AlertRuleContext context) {
         if (device.getSpeedLimitKmh() != null) return device.getSpeedLimitKmh();
+        var rule = context == null ? java.util.OptionalDouble.empty() : context.threshold(device, AlertType.OVERSPEED, "speedKph");
+        if (rule != null && rule.isPresent()) return rule.getAsDouble();
         if (device.getOrganisation() != null && device.getOrganisation().getDefaultSpeedLimitKmh() != null) {
             return device.getOrganisation().getDefaultSpeedLimitKmh();
         }

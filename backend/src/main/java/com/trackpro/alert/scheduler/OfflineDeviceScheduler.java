@@ -32,6 +32,9 @@ public class OfflineDeviceScheduler {
     private final AlertService alertService;
     private final AlertThresholds thresholds;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.trackpro.alert.service.AlertRuleConfig ruleConfig;
+
     public OfflineDeviceScheduler(DeviceRepository deviceRepository,
                                   Optional<AlertRuleCache> cache,
                                   AlertService alertService,
@@ -47,12 +50,19 @@ public class OfflineDeviceScheduler {
         if (cache.isEmpty()) return;
         AlertRuleCache c = cache.get();
         Instant now = Instant.now();
-        int thresholdMinutes = thresholds.deviceOffline().thresholdMinutes();
+        int defaultThresholdMinutes = thresholds.deviceOffline().thresholdMinutes();
         int escalationMinutes = thresholds.deviceOffline().escalationMinutes();
 
         List<DeviceEntity> activeDevices = deviceRepository.findByStatusNot("Offline");
         for (DeviceEntity device : activeDevices) {
             UUID deviceId = device.getId();
+            // Accounts choose the offline threshold per rule; no enabled rule means no offline alert for this vehicle.
+            int thresholdMinutes = defaultThresholdMinutes;
+            if (ruleConfig != null && device.getOrganisation() != null) {
+                if (!ruleConfig.enabled(device, AlertType.DEVICE_OFFLINE)) continue;
+                var rule = ruleConfig.threshold(device, AlertType.DEVICE_OFFLINE, "minutes");
+                if (rule.isPresent()) thresholdMinutes = (int) Math.ceil(rule.getAsDouble());
+            }
             Instant lastSeen = c.getLastSeen(deviceId).orElse(device.getCreatedAt());
             long offlineMinutes = Duration.between(lastSeen, now).toMinutes();
 

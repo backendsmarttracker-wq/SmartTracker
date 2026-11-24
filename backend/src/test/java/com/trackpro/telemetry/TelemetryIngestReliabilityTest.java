@@ -23,8 +23,9 @@ class TelemetryIngestReliabilityTest {
     @Autowired TelemetryService ingestion;@Autowired DeviceRepository devices;@Autowired OrganisationRepository accounts;
     @Autowired TelemetryEventRepository telemetry;@Autowired FuelReadingRepository fuel;@Autowired JdbcTemplate jdbc;@Autowired org.springframework.transaction.PlatformTransactionManager transactions;
 
+    @Autowired com.trackpro.service.AlertRuleService alertRules;
     DeviceEntity tracker(){
-        var account=new OrganisationEntity();account.setName("Ingest fixture");account.setSlug("ingest-"+UUID.randomUUID());account.setAdminEmail("contact@example.test");account.setVehicleLimit(5);account=accounts.saveAndFlush(account);
+        var account=new OrganisationEntity();account.setName("Ingest fixture");account.setSlug("ingest-"+UUID.randomUUID());account.setAdminEmail("contact@example.test");account.setVehicleLimit(5);account=accounts.saveAndFlush(account);alertRules.seedDefaults(account);
         var d=new DeviceEntity();d.setImei("86"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L)));d.setName("Ingest fixture");d.setOrganisation(account);return devices.saveAndFlush(d);
     }
     DeviceFrame.Builder fix(DeviceEntity d,Instant at,double lat){return DeviceFrame.builder().imei(d.getImei()).eventTime(at).latitude(lat).longitude(3.4).speedKph(0d).satellites(9).gpsFix(true);}

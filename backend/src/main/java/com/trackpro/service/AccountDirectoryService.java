@@ -39,6 +39,7 @@ public class AccountDirectoryService {
     public record Access(boolean canManage,boolean canCreateTopLevel,UUID ownAccountId,Set<UUID> manageableAccountIds,boolean canManageUsersGlobally,Set<UUID> manageableUserAccountIds,boolean canReadUsersGlobally,Set<UUID> readableUserAccountIds){}
     public Access access(){var scope=scopes.resolve(PlatformCapability.ACCOUNT_MANAGE);var userScope=scopes.resolve(PlatformCapability.USER_MANAGE);var readUsers=scopes.resolve(PlatformCapability.USER_READ);return new Access(scope.global()||!scope.accountIds().isEmpty(),scope.global(),scope.ownAccountId(),scope.accountIds(),userScope.global(),userScope.accountIds(),readUsers.global(),readUsers.accountIds());}
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private AlertRuleService alertRules;
     @Transactional
     public OrganisationDto create(OrganisationCreateRequest request){
         if(request.trialDays()!=null&&!CurrentUser.isProtectedRoot())throw new AccessDeniedException("Only the protected root owner can issue live trial access");
@@ -58,6 +59,7 @@ public class AccountDirectoryService {
             row.setTrialExpiresAt(java.time.Instant.now().plus(java.time.Duration.ofDays(request.trialDays())));
         }
         accounts.saveAndFlush(row);audit.account(scope.userId(),row.getId(),row.getParentId(),"CREATE",row.getStatus());
+        if(alertRules!=null)alertRules.seedDefaults(row);
         if(request.trialDays()!=null)trialLicences.issue(new com.trackpro.licensing.LicenceGateway.InventoryRequest(row.getPlan(),row.getId(),5,request.trialDays()));
         return AdminOrganisationService.toDto(row);
     }

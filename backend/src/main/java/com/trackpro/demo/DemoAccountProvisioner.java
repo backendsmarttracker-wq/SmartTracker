@@ -50,6 +50,7 @@ public class DemoAccountProvisioner implements ApplicationRunner {
         transaction.executeWithoutResult(status->provision());
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.service.AlertRuleService alertRules;
     void provision(){
         var account=organisations.findBySlug(SLUG).orElseGet(()->{
             var created=new OrganisationEntity();created.setName("Smart Tracker Demo");created.setSlug(SLUG);created.setPlan("Advanced + AI");
@@ -58,6 +59,7 @@ public class DemoAccountProvisioner implements ApplicationRunner {
         });
         account.setDemo(true);
         account=organisations.saveAndFlush(account);
+        if(alertRules!=null)alertRules.seedDefaults(account);
 
         var existing=users.findByEmailIgnoreCase(email);
         if(existing.isPresent()&&(existing.get().getOrganisation()==null||!existing.get().getOrganisation().getId().equals(account.getId()))){
