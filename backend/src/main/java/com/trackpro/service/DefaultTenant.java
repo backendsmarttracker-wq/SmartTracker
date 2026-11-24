@@ -22,5 +22,7 @@ public class DefaultTenant {
         var account=new OrganisationEntity();account.setId(ID);account.setName("SmartTracker");account.setSlug("smarttracker");
         account.setAdminEmail("");account.setPlan("Basic + AI");account.setPlatformDefault(true);
         organisations.saveAndFlush(account);
+        if(alertRules!=null)alertRules.seedDefaults(account);
     }
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private AlertRuleService alertRules;
 }

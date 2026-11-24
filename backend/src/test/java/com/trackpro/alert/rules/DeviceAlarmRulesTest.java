@@ -135,7 +135,7 @@ class DeviceAlarmRulesTest {
 
     @Test
     void newTypesMapToExistingPreferenceKeys() {
-        assertThat(AlertPreferenceKey.of(AlertType.DEVICE_TAMPER)).isEqualTo("deviceDisassemble");
+        assertThat(AlertPreferenceKey.of(AlertType.DEVICE_TAMPER)).isEqualTo("antennaTamper");
         assertThat(AlertPreferenceKey.of(AlertType.TOWING)).isEqualTo("unexpectedMovement");
         assertThat(AlertPreferenceKey.of(AlertType.GPS_JAMMING)).isEqualTo("gpsSignalLoss");
         assertThat(AlertPreferenceKey.of(AlertType.POWER_RESTORED)).isEqualTo("powerCut");

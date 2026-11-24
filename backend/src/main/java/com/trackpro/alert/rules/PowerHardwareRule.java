@@ -139,7 +139,9 @@ public class PowerHardwareRule implements AlertRule {
      * {@value #LOW_EXTERNAL_BATTERY_MV} mV.
      */
     protected int lowExternalBatteryThresholdMv(DeviceEntity device, AlertRuleContext context) {
-        return LOW_EXTERNAL_BATTERY_MV;
+        if (context == null) return LOW_EXTERNAL_BATTERY_MV;
+        var volts = context.threshold(device, com.trackpro.alert.AlertType.LOW_EXTERNAL_BATTERY, "voltage");
+        return volts.isPresent() ? (int) Math.round(volts.getAsDouble() * 1000) : LOW_EXTERNAL_BATTERY_MV;
     }
 
     /**

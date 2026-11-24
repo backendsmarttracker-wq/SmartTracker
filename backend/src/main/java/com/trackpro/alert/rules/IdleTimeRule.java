@@ -48,7 +48,7 @@ public class IdleTimeRule implements AlertRule {
         boolean isIdle = ignitionOn && speed < IDLE_SPEED_KMH;
         Instant now = current.eventTime() != null ? current.eventTime() : Instant.now();
 
-        int thresholdMinutes = resolveThreshold(device);
+        int thresholdMinutes = resolveThreshold(device, context);
         int escalationMinutes = resolveEscalation(device);
         int debounceMinutes = thresholds.idle().debounceMinutes();
 
@@ -90,7 +90,9 @@ public class IdleTimeRule implements AlertRule {
         return Collections.emptyList();
     }
 
-    private int resolveThreshold(DeviceEntity device) {
+    private int resolveThreshold(DeviceEntity device, AlertRuleContext context) {
+        var rule = context == null ? java.util.OptionalDouble.empty() : context.threshold(device, AlertType.IDLE_EXCEEDED, "minutes");
+        if (rule != null && rule.isPresent()) return (int) Math.ceil(rule.getAsDouble());
         if (device.getOrganisation() != null && device.getOrganisation().getIdleThresholdMinutes() != null) {
             return device.getOrganisation().getIdleThresholdMinutes();
         }

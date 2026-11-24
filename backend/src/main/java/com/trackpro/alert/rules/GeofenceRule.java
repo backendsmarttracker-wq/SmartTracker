@@ -47,19 +47,20 @@ public class GeofenceRule implements AlertRule {
     @Override
     public List<AlertEvent> evaluate(DeviceFrame current, DeviceFrame previous, DeviceEntity device, AlertRuleContext context) {
         List<AlertEvent> events = new ArrayList<>();
-        if (current == null || current.latitude() == null || current.longitude() == null) return events;
-        if (device.getOrganisation() == null) return events;
+        // No-fix, zero or out-of-range positions never move a vehicle across a boundary.
+        if (!ZoneMath.validFix(current)) return events;
+        if (device.getOrganisation() == null || context.cache() == null) return events;
 
         UUID orgId = device.getOrganisation().getId();
         UUID deviceId = device.getId();
         Instant now = current.eventTime() != null ? current.eventTime() : Instant.now();
 
         for (GeofenceEntity geofence : context.activeGeofencesForOrg(orgId)) {
-            boolean currentlyInside = isInside(current.latitude(), current.longitude(), geofence);
             Optional<Boolean> previouslyInside = context.cache().getGeofenceInside(geofence.getId(), deviceId);
+            boolean wasInside = previouslyInside.orElse(false);
+            boolean currentlyInside = isInside(current.latitude(), current.longitude(), geofence, wasInside);
 
             if (previouslyInside.isPresent()) {
-                boolean wasInside = previouslyInside.get();
                 if (!wasInside && currentlyInside) {
                     events.add(buildEvent(current, device, geofence, AlertType.GEOFENCE_ENTER, now));
                 } else if (wasInside && !currentlyInside) {
@@ -71,32 +72,21 @@ public class GeofenceRule implements AlertRule {
         return events;
     }
 
-    private boolean isInside(double lat, double lon, GeofenceEntity geofence) {
+    /** Entry is exact; exit waits until the vehicle is 25 m beyond the boundary (circles and polygons). */
+    private boolean isInside(double lat, double lon, GeofenceEntity geofence, boolean wasInside) {
         if (geofence.getGeofenceType() == GeofenceEntity.GeofenceType.CIRCLE) {
             return geofence.getRadiusM() != null && geofence.getRadiusM() >= 20
-                    && haversineM(lat, lon, geofence.getCenterLat(), geofence.getCenterLng()) <= geofence.getRadiusM();
+                    && geofence.getCenterLat() != null && geofence.getCenterLng() != null
+                    && ZoneMath.insideCircle(lat, lon, geofence.getCenterLat(), geofence.getCenterLng(), geofence.getRadiusM(), wasInside);
         }
-        return polygonContains(lat, lon, geofence.getGeometryJson());
-    }
-
-    private boolean polygonContains(double lat, double lon, String geometryJson) {
         try {
-            return com.trackpro.geofence.GeofenceGeometry.covers(objectMapper, geometryJson, lat, lon);
+            Polygon polygon = com.trackpro.geofence.GeofenceGeometry.polygon(objectMapper, geofence.getGeometryJson());
+            if (polygon.covers(GEO_FACTORY.createPoint(new Coordinate(lon, lat)))) return true;
+            return wasInside && ZoneMath.distanceOutsideM(polygon, lat, lon) <= ZoneMath.EXIT_HYSTERESIS_M;
         } catch (IllegalArgumentException e) {
             log.warn("Invalid geofence geometry: {}", e.getMessage());
             return false;
         }
-    }
-
-    private double haversineM(double lat1, double lon1, Double lat2, Double lon2) {
-        if (lat2 == null || lon2 == null) return Double.MAX_VALUE;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return EARTH_RADIUS_M * c;
     }
 
     private AlertEvent buildEvent(DeviceFrame current, DeviceEntity device, GeofenceEntity geofence,

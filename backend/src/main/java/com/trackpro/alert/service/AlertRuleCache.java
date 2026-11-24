@@ -96,6 +96,16 @@ public class AlertRuleCache {
         return v == null ? Optional.empty() : Optional.of(Boolean.parseBoolean(v));
     }
 
+    /** Keyed under the vehicle so the durable state row is owned by (and deleted with) the device. */
+    public void setPlaceInside(UUID placeId, UUID deviceId, boolean inside) {
+        state.put(key("vehicle", deviceId, "place", placeId, "inside"), Boolean.toString(inside), DEFAULT_TTL);
+    }
+
+    public Optional<Boolean> getPlaceInside(UUID placeId, UUID deviceId) {
+        String v = state.get(key("vehicle", deviceId, "place", placeId, "inside"));
+        return v == null ? Optional.empty() : Optional.of(Boolean.parseBoolean(v));
+    }
+
     public void setLastAlertTime(UUID deviceId, com.trackpro.alert.AlertType type, Instant ts) {
         state.put(key("alert", deviceId, type.name(), "lastFiredAt"), ts.toString(), DEFAULT_TTL);
     }

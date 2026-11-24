@@ -30,6 +30,8 @@ public enum AlertType {
     DEVICE_OFFLINE,
     LOW_FUEL,
     FUEL_DRAINAGE,
+    POI_ENTER,
+    POI_EXIT,
     DEVICE_TAMPER,
     TOWING,
     GPS_JAMMING,

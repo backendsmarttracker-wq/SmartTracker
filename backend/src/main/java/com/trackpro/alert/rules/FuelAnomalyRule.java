@@ -48,7 +48,12 @@ public class FuelAnomalyRule implements AlertRule {
         double currentLevel = current.fuelLevelPct();
         Instant now = current.eventTime() != null ? current.eventTime() : Instant.now();
         List<AlertEvent> events = new ArrayList<>();
-        var defaults=new com.trackpro.service.OperationalAlertPolicyService.FuelPolicy(true,thresholds.fuel().lowFuelPercent(),true,thresholds.fuel().drainageThresholdPercent(),thresholds.fuel().drainageWindowMinutes());
+        // Account rule thresholds replace the global defaults; an explicit fuel policy still has the final word.
+        var lowRule=context==null?java.util.OptionalDouble.empty():context.threshold(device,AlertType.LOW_FUEL,"percent");
+        var drainRule=context==null?java.util.OptionalDouble.empty():context.threshold(device,AlertType.FUEL_DRAINAGE,"percent");
+        double lowPercent=lowRule!=null&&lowRule.isPresent()?lowRule.getAsDouble():thresholds.fuel().lowFuelPercent();
+        double drainPercent=drainRule!=null&&drainRule.isPresent()?drainRule.getAsDouble():thresholds.fuel().drainageThresholdPercent();
+        var defaults=new com.trackpro.service.OperationalAlertPolicyService.FuelPolicy(true,lowPercent,true,drainPercent,thresholds.fuel().drainageWindowMinutes());
         var policy=alertPolicies==null?defaults:alertPolicies.fuel(device,defaults);
 
         // Low fuel

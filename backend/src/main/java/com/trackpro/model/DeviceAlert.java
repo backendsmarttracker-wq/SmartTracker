@@ -66,6 +66,12 @@ public class DeviceAlert {
     @Column(columnDefinition = "TEXT")
     private String metadata;
 
+    @Column(name = "alert_rule_id")
+    private UUID alertRuleId;
+
+    @Column(name = "alert_rule_name", length = 120)
+    private String alertRuleName;
+
     public UUID getId() { return id; }
     public DeviceEntity getDevice() { return device; }
     public void setDevice(DeviceEntity device) { this.device = device; }
@@ -97,4 +103,8 @@ public class DeviceAlert {
     public void setRelatedGeofence(GeofenceEntity relatedGeofence) { this.relatedGeofence = relatedGeofence; }
     public String getMetadata() { return metadata; }
     public void setMetadata(String metadata) { this.metadata = metadata; }
+    public UUID getAlertRuleId() { return alertRuleId; }
+    public void setAlertRuleId(UUID alertRuleId) { this.alertRuleId = alertRuleId; }
+    public String getAlertRuleName() { return alertRuleName; }
+    public void setAlertRuleName(String alertRuleName) { this.alertRuleName = alertRuleName; }
 }

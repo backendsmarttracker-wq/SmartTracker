@@ -47,6 +47,60 @@ public class AlertEmailOutbox {
             AND NOT EXISTS(SELECT 1 FROM alert_email_deliveries prior WHERE prior.alert_id=:alert AND prior.user_id=s.user_id)
           """,Map.of("alert",alert.getId(),"subject",subject,"text",text,"now",now,"key",key,"device",device.getId()));
     }
+    /** Extra recipients named on the matching alert rule; the account admin's rule is their opt-in. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void enqueueRuleRecipients(DeviceAlert alert,UUID rule,Collection<String> recipients){
+        if(recipients==null||recipients.isEmpty())return;
+        var device=alert.getDevice();String name=device.getVehiclePlate()==null?device.getName():device.getVehiclePlate();
+        String text="Vehicle: "+name+"\nEvent: "+alert.getAlertType()+"\nCaptured: "+alert.getAlertTime()+"\n"+Objects.toString(alert.getMessage(),"");
+        var now=Timestamp.from(Instant.now());
+        for(String recipient:new LinkedHashSet<>(recipients)){
+            if(recipient==null||recipient.isBlank()||recipient.length()>320)continue;
+            String to=recipient.trim().toLowerCase(Locale.ROOT);
+            jdbc.update("INSERT INTO alert_rule_email_deliveries(alert_id,recipient,rule_id,subject,message_text,status,attempts,next_attempt,created_at,updated_at)"
+                +" SELECT :alert,:recipient,:rule,:subject,:text,'PENDING',0,:now,:now,:now"
+                +" WHERE NOT EXISTS(SELECT 1 FROM alert_rule_email_deliveries prior WHERE prior.alert_id=:alert AND prior.recipient=:recipient)",
+                new MapSqlParameterSource("alert",alert.getId()).addValue("recipient",to).addValue("rule",rule).addValue("subject","Smart Tracker alert")
+                    .addValue("text",text).addValue("now",now));
+        }
+    }
+    private record RuleWork(UUID alert,String recipient,UUID rule,String subject,String text,int attempts,Instant created,UUID token){}
+    private MapSqlParameterSource ruleIds(RuleWork work){return new MapSqlParameterSource("alert",work.alert()).addValue("recipient",work.recipient());}
+    private RuleWork claimRule(){return tx.execute(status->{
+        var now=Timestamp.from(Instant.now());var token=UUID.randomUUID();
+        var rows=jdbc.query("SELECT * FROM alert_rule_email_deliveries WHERE (status IN ('PENDING','RETRY') AND next_attempt<=:now) OR (status='RUNNING' AND lease_until<=:now)"
+            +" ORDER BY created_at,alert_id,recipient LIMIT 1 FOR UPDATE SKIP LOCKED",Map.of("now",now),
+            (r,n)->new RuleWork(r.getObject("alert_id",UUID.class),r.getString("recipient"),r.getObject("rule_id",UUID.class),
+                r.getString("subject"),r.getString("message_text"),r.getInt("attempts")+1,r.getTimestamp("created_at").toInstant(),token));
+        if(rows.isEmpty())return null;var work=rows.get(0);
+        jdbc.update("UPDATE alert_rule_email_deliveries SET status='RUNNING',attempts=:attempts,lease_token=:token,lease_until=:lease,updated_at=:now WHERE alert_id=:alert AND recipient=:recipient",
+            ruleIds(work).addValue("attempts",work.attempts()).addValue("token",token).addValue("lease",Timestamp.from(Instant.now().plusSeconds(120))).addValue("now",now));
+        return work;
+    });}
+    /** The rule must still exist, be enabled, email-enabled and still name this recipient when the job runs. */
+    private boolean rulePermits(RuleWork work){return Boolean.TRUE.equals(tx.execute(status->{
+        var rows=jdbc.queryForList("SELECT enabled,notify_email,CAST(emails AS VARCHAR(8000)) AS emails FROM alert_rules WHERE id=:rule",Map.of("rule",work.rule()));
+        if(rows.isEmpty())return false;var row=rows.get(0);
+        return Boolean.TRUE.equals(row.get("enabled"))&&Boolean.TRUE.equals(row.get("notify_email"))
+            &&String.valueOf(row.get("emails")).toLowerCase(Locale.ROOT).contains("\""+work.recipient()+"\"");
+    }));}
+    private void finishRule(RuleWork work,String state,String provider,String error){tx.executeWithoutResult(status->jdbc.update(
+        "UPDATE alert_rule_email_deliveries SET status=:state,provider_id=:provider,last_error=:error,next_attempt=:next,lease_token=NULL,lease_until=NULL,updated_at=:now"
+        +" WHERE alert_id=:alert AND recipient=:recipient AND lease_token=:token AND status='RUNNING'",
+        ruleIds(work).addValue("state",state).addValue("provider",provider).addValue("error",error).addValue("token",work.token()).addValue("now",Timestamp.from(Instant.now()))
+        .addValue("next",state.equals("RETRY")?Timestamp.from(Instant.now().plusSeconds(Math.min(1800,30L<<Math.min(work.attempts(),5)))):null)));}
+    public boolean runOneRule(){
+        RuleWork work=claimRule();if(work==null)return false;
+        try{
+            if(work.attempts()>8||work.created().isBefore(Instant.now().minusSeconds(23*3600))){finishRule(work,"FAILED",null,"Delivery window or retry limit exceeded");return true;}
+            if(!rulePermits(work)){finishRule(work,"SKIPPED",null,"Rule or recipients changed");return true;}
+            String id=email.sendAlert(work.recipient(),work.subject(),"<pre>"+escape(work.text())+"</pre>",work.text(),"alert/"+work.alert()+"/rule/"+work.recipient());
+            finishRule(work,"ACCEPTED",id,null);
+        }catch(RuntimeException unavailable){
+            finishRule(work,work.attempts()>=8?"FAILED":"RETRY",null,"Email delivery unavailable");
+        }
+        return true;
+    }
     private record Work(UUID alert,UUID user,UUID setting,String recipient,String subject,String text,int attempts,Instant created,UUID token){}
     private Work claim(){return tx.execute(status->{
         var now=Timestamp.from(Instant.now());var token=UUID.randomUUID();
@@ -97,7 +151,7 @@ public class AlertEmailOutbox {
         jdbc.update("UPDATE alert_email_deliveries SET provider_state=(SELECT state FROM alert_email_provider_events WHERE provider_id=:provider) WHERE provider_id=:provider AND EXISTS(SELECT 1 FROM alert_email_provider_events WHERE provider_id=:provider)",Map.of("provider",provider));
     }
     @Scheduled(initialDelayString="${trackpro.alert-email.initial-delay-ms:10000}",fixedDelayString="${trackpro.alert-email.interval-ms:5000}")
-    public void drain(){for(int i=0;i<20;i++)if(!runOne())break;}
+    public void drain(){for(int i=0;i<20;i++)if(!runOne())break;for(int i=0;i<20;i++)if(!runOneRule())break;}
     public boolean runOne(){
         Work work=claim();if(work==null)return false;
         try{

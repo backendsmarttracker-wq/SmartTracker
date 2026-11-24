@@ -37,6 +37,9 @@ public class AlertService {
     @Autowired
     private com.trackpro.service.OperationalAlertPolicyService alertPolicies;
     @Autowired private AlertEmailOutbox emailOutbox;
+    /** Optional so hand-built services in tests keep the historical "every alert fires" behaviour. */
+    @Autowired(required = false) private AlertRuleConfig ruleConfig;
+    @Autowired(required = false) private AlertRuleStateStore ruleState;
 
     @Autowired
     public AlertService(
@@ -66,6 +69,14 @@ public class AlertService {
             if(!policy.enabled()||event.severity().ordinal()<policy.minimumSeverity().ordinal())return;
         }
 
+        // Account rules gate generation: no enabled matching rule, no alert. Devices without an account keep firing.
+        java.util.List<AlertRuleConfig.Rule> matched = java.util.List.of();
+        boolean gated = ruleConfig != null && device.getOrganisation() != null;
+        if (gated) {
+            matched = ruleConfig.matching(device, event);
+            if (matched.isEmpty()) return;
+        }
+
         // For overspeed during debounce: update the open alert's duration instead of creating a new one
         if (event.alertType() == com.trackpro.alert.AlertType.OVERSPEED) {
             Optional<DeviceAlert> openAlert = alertRepository
@@ -81,11 +92,19 @@ public class AlertService {
             }
         }
 
+        if (gated) {
+            matched = outsideCooldown(matched, device, event);
+            if (matched.isEmpty()) return;
+        }
+
         DeviceAlert alert = toEntity(event, device);
+        if (!matched.isEmpty()) { alert.setAlertRuleId(matched.get(0).id()); alert.setAlertRuleName(matched.get(0).name()); }
         alertRepository.save(alert);
-        if(emailOutbox!=null){alertRepository.flush();emailOutbox.enqueue(alert);}
+        if(emailOutbox!=null){alertRepository.flush();emailOutbox.enqueue(alert);
+            for (var rule : matched) if (rule.notifyEmail() && !rule.emails().isEmpty()) emailOutbox.enqueueRuleRecipients(alert, rule.id(), rule.emails());}
         log.info("Alert fired type={} device={} imei={}", event.alertType(), device.getId(), device.getImei());
-        broadcast(alert);
+        if (!gated || matched.stream().anyMatch(AlertRuleConfig.Rule::notifyWeb)) broadcast(alert);
+        else publishToMqtt(device.getId(), toDto(alert));
 
         if (driverScoreService.isDrivingBehaviour(event.alertType())) {
             driverScoreService.activeTripForDevice(device.getId()).ifPresent(tripId ->
@@ -93,6 +112,26 @@ public class AlertService {
                             event.relatedGeofenceId() != null));
         }
 
+    }
+
+    /** Per-rule cooldown keyed by (rule, device[, zone/place]); durable with the alert transaction. */
+    private java.util.List<AlertRuleConfig.Rule> outsideCooldown(java.util.List<AlertRuleConfig.Rule> rules, DeviceEntity device, AlertEvent event) {
+        if (ruleState == null) return rules;
+        java.time.Instant at = event.alertTime() == null ? java.time.Instant.now() : event.alertTime();
+        UUID scope = event.relatedGeofenceId() != null ? event.relatedGeofenceId() : event.relatedPlaceId();
+        var eligible = new java.util.ArrayList<AlertRuleConfig.Rule>();
+        for (var rule : rules) {
+            if (rule.cooldownMinutes() <= 0) { eligible.add(rule); continue; }
+            String key = "rule:" + device.getId() + ":" + rule.id() + (scope == null ? "" : ":" + scope);
+            String last = ruleState.get(key);
+            if (last != null) {
+                try { if (at.isBefore(java.time.Instant.parse(last).plus(Duration.ofMinutes(rule.cooldownMinutes())))) continue; }
+                catch (java.time.format.DateTimeParseException ignored) {}
+            }
+            ruleState.put(key, at.toString(), Duration.ofMinutes(rule.cooldownMinutes()).plusMinutes(1));
+            eligible.add(rule);
+        }
+        return eligible;
     }
 
     private void broadcast(DeviceAlert alert) {
