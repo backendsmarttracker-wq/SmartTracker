@@ -3,10 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { distanceM, type MapOverlay } from "../mapGeometry";
 import { type Coordinate, type Zone, zoneOutline } from "./geo";
 import styles from "./LiveMapTools.module.css";
+import { useZoneEditor, type ZonePanel } from "./LiveZoneEditor";
 type Vehicle = { id: string; name?: string; vehiclePlate?: string };
 type Fix = { latitude?: number; longitude?: number };
 type Place = { id: string; name: string; latitude: number; longitude: number; radiusM: number; color?: string; active: boolean };
-export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requestedZone, requestedPlace }: { vehicles: Vehicle[]; fixes: Record<string, Fix>; selected: string | null; onSelect: (id: string) => void; requestedZone: string | null; requestedPlace: string | null }) {
+export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requestedZone, requestedPlace, panel = null, openPanel = () => {} }: { vehicles: Vehicle[]; fixes: Record<string, Fix>; selected: string | null; onSelect: (id: string) => void; requestedZone: string | null; requestedPlace: string | null; panel?: ZonePanel | null; openPanel?: (panel: ZonePanel) => void }) {
+  const [layerRevision, setLayerRevision] = useState(0);
+  const editor = useZoneEditor({ panel, openPanel, onSaved: () => setLayerRevision((value) => value + 1) });
   const [zones, setZones] = useState<Zone[]>([]), [places, setPlaces] = useState<Place[]>([]), [error, setError] = useState("");
   const [showZones, setShowZones] = useState(!!requestedZone), [showPlaces, setShowPlaces] = useState(!!requestedPlace);
   const [focus, setFocus] = useState<string | null>(requestedZone ?? requestedPlace), [ruler, setRuler] = useState(false), [points, setPoints] = useState<Coordinate[]>([]);
@@ -21,10 +24,10 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
       if (failed.length) setError(`Could not load ${failed.join(" and ")}.`);
     }).catch(() => { if (!controller.signal.aborted) setError("Map layers could not be loaded."); });
     return () => controller.abort();
-  }, []);
+  }, [layerRevision]);
   const overlays = useMemo<MapOverlay[]>(() => [
     ...(showZones ? zones.filter((zone) => zone.active || zone.id === requestedZone).map((zone) => ({ ...zoneOutline(zone), id: zone.id, name: zone.name })) : []),
-    ...(showPlaces ? places.filter((place) => place.active || place.id === requestedPlace).map((place): MapOverlay => ({ id: place.id, name: place.name, kind: "CIRCLE", points: [[place.longitude, place.latitude]], radiusM: Math.max(5, place.radiusM), color: place.color || "var(--st-blue)" })) : []),
+    ...(showPlaces ? places.filter((place) => place.active || place.id === requestedPlace).map((place): MapOverlay => ({ id: place.id, name: place.name, kind: "CIRCLE", points: [[place.longitude, place.latitude]], radiusM: Math.max(5, place.radiusM), color: place.color || "var(--st-blue)", pin: true })) : []),
   ], [showZones, showPlaces, zones, places, requestedZone, requestedPlace]);
   const metres = points.reduce((sum, point, i) => sum + (i ? distanceM(points[i - 1], point) : 0), 0);
   const results = useMemo(() => !nearby || !origin ? [] : [
@@ -42,6 +45,13 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
   );
   const controls = <details className={styles.controls}><summary className="st-button">Map tools</summary><div className={styles.body}>
     {error && <p className={styles.notice} role="status">{error}</p>}
+    <section className={styles.section} aria-label="Draw">
+      <h3>Draw</h3>
+      <div className={styles.segmented}>
+        <button type="button" onClick={() => { setRuler(false); setNearby(false); editor.begin("zones", "POLYGON"); }}>New geofence</button>
+        <button type="button" onClick={() => { setRuler(false); setNearby(false); editor.begin("places", "PIN"); }}>New place</button>
+      </div>
+    </section>
     <section className={styles.section} aria-label="Layers">
       <h3>Layers</h3>
       {toggle("Geofences", zoneCount, showZones, setShowZones)}
@@ -69,5 +79,10 @@ export function useLiveMapTools({ vehicles, fixes, selected, onSelect, requested
       </div>}
     </section>
   </div></details>;
-  return { controls, nearbyActive: nearby, mapProps: { overlays, overlayFocus: focus, measurePoints: ruler ? points : [], onMapClick: ruler || nearby ? pick : undefined } };
+  // Layers toggled in Map tools plus whatever the geofence/place panel shows; the editor's draft replaces its saved shape.
+  const merged = [...editor.overlays, ...overlays.filter((overlay) => !editor.overlays.some((item) => item.id === overlay.id) && !(editor.drawing && overlay.id === editor.focus))];
+  return {
+    controls, nearbyActive: nearby, drawToolbar: editor.toolbar, zonePanel: editor.panelContent,
+    mapProps: { overlays: merged, overlayFocus: editor.focus ?? focus, measurePoints: ruler ? points : [], onMapClick: ruler || nearby ? pick : undefined, ...editor.mapProps },
+  };
 }

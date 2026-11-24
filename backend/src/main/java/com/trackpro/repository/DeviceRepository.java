@@ -89,4 +89,7 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     @Query("SELECT DISTINCT d FROM DeviceEntity d LEFT JOIN d.owner o LEFT JOIN d.assignedUsers au LEFT JOIN d.organisation org " +
             "WHERE lower(d.deviceType) = 'dashcam' AND (o.id = :userId OR au.id = :userId OR org.id = :orgId) ORDER BY d.name")
     List<DeviceEntity> findAccessibleDashcams(@Param("userId") UUID userId, @Param("orgId") UUID orgId);
+    /** Live (non-archived) devices per account, largest first: [accountId, accountName, count]. */
+    @Query("SELECT a.id, a.name, count(d) FROM DeviceEntity d JOIN d.organisation a GROUP BY a.id, a.name ORDER BY count(d) DESC")
+    java.util.List<Object[]> countPerOrganisation();
 }

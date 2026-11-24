@@ -65,7 +65,8 @@ export default function ResetHub() {
         setNotice("Sessions revoked. The user must sign in again.");
         if (userId === account.id) {
           await fetch("/api/admin/logout", { method: "POST" });
-          router.replace("/admin/login");
+          await fetch("/api/auth/logout", { method: "POST" });
+          router.replace("/login");
           router.refresh();
         }
       } else

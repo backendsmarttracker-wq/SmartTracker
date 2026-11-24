@@ -4,10 +4,7 @@ import com.trackpro.exception.NotFoundException;
 import com.trackpro.model.GeofenceEntity;
 import com.trackpro.model.GeofenceEntity.GeofenceSeverity;
 import com.trackpro.model.GeofenceEntity.GeofenceType;
-import com.trackpro.model.OrganisationEntity;
 import com.trackpro.repository.GeofenceRepository;
-import com.trackpro.repository.UserRepository;
-import com.trackpro.security.CurrentUser;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -26,35 +23,36 @@ import org.springframework.web.bind.annotation.*;
 public class GeofenceController {
 
     private final GeofenceRepository geofenceRepo;
-    private final UserRepository     userRepo;
     private final ObjectMapper mapper;
+    private final com.trackpro.security.ManagedAccounts managed;
+    private final com.trackpro.repository.OrganisationRepository accounts;
 
-    public GeofenceController(GeofenceRepository geofenceRepo, UserRepository userRepo, ObjectMapper mapper) {
+    public GeofenceController(GeofenceRepository geofenceRepo, ObjectMapper mapper, com.trackpro.security.ManagedAccounts managed,
+                              com.trackpro.repository.OrganisationRepository accounts) {
         this.geofenceRepo = geofenceRepo;
-        this.userRepo = userRepo;
         this.mapper = mapper;
+        this.managed = managed;
+        this.accounts = accounts;
     }
 
+    /** The caller's zones; platform administrators see every account's zones unless one account is selected. */
     @GetMapping
-    public List<GeofenceDto> list() {
-        UUID orgId = currentOrgId();
-        List<GeofenceEntity> entities = orgId != null
-                ? geofenceRepo.findByOrganisationIdOrderByCreatedAtDesc(orgId)
-                : List.of();
+    @Transactional
+    public List<GeofenceDto> list(@RequestParam(required = false) UUID organisationId) {
+        var ids = managed.forRead(organisationId);
+        List<GeofenceEntity> entities = ids == null ? geofenceRepo.findTop2000ByOrderByCreatedAtDesc()
+                : ids.isEmpty() ? List.of() : geofenceRepo.findTop2000ByOrganisationIdInOrderByCreatedAtDesc(ids);
         return entities.stream().map(GeofenceController::toDto).toList();
     }
 
+    /** Creates a zone in the selected account, else the caller's own, else (platform administrators) the default fleet account. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public GeofenceDto create(@Valid @RequestBody GeofenceRequest req) {
-        var user = userRepo.findById(CurrentUser.userId())
-                .orElseThrow(() -> new NotFoundException("User not found"));
-        OrganisationEntity org = user.getOrganisation();
-        if (org == null) throw new com.trackpro.exception.BadRequestException("User must belong to an organisation to create geofences");
-
+        UUID account = managed.forWrite(req.organisationId());
         var g = new GeofenceEntity();
-        g.setOrganisation(org);
+        g.setOrganisation(accounts.getReferenceById(account));
         apply(g, req);
         return toDto(geofenceRepo.save(g));
     }
@@ -63,6 +61,8 @@ public class GeofenceController {
     @Transactional
     public GeofenceDto update(@PathVariable UUID id, @Valid @RequestBody GeofenceRequest req) {
         var g = findMine(id);
+        if (req.organisationId() != null && g.getOrganisation() != null && !req.organisationId().equals(g.getOrganisation().getId()))
+            throw new com.trackpro.exception.BadRequestException("A zone cannot move to another account; create it in that account instead");
         apply(g, req);
         return toDto(geofenceRepo.save(g));
     }
@@ -116,18 +116,12 @@ public class GeofenceController {
         geofenceRepo.delete(findMine(id));
     }
 
-    private UUID currentOrgId() {
-        return userRepo.findById(CurrentUser.userId())
-                .map(u -> u.getOrganisation() != null ? u.getOrganisation().getId() : null)
-                .orElse(null);
-    }
-
+    /** A zone the caller may change (its account must be inside the caller's managed accounts). */
     private GeofenceEntity findMine(UUID id) {
-        UUID orgId = currentOrgId();
-        if (orgId == null) throw new NotFoundException("Geofence not found");
         var geofence = geofenceRepo.findById(id).orElseThrow(() -> new NotFoundException("Geofence not found"));
         UUID geofenceOrgId = geofence.getOrganisation() != null ? geofence.getOrganisation().getId() : null;
-        if (!orgId.equals(geofenceOrgId)) throw new NotFoundException("Geofence not found");
+        if (!managed.canRead(geofenceOrgId)) throw new NotFoundException("Geofence not found");
+        managed.requireWritable(geofenceOrgId);
         return geofence;
     }
 
@@ -137,7 +131,9 @@ public class GeofenceController {
                 g.getGeofenceType().name(), g.getSeverity().name(),
                 g.getGeometryJson(), g.getCenterLat(), g.getCenterLng(),
                 g.getRadiusM(), g.getLocation(), g.getCategory(), g.getTagsJson(),
-                g.isActive(), g.getCreatedAt(), g.getUpdatedAt(), g.getColor());
+                g.isActive(), g.getCreatedAt(), g.getUpdatedAt(), g.getColor(),
+                g.getOrganisation() == null ? null : g.getOrganisation().getId(),
+                g.getOrganisation() == null ? null : g.getOrganisation().getName());
     }
 
     private static String blankToNull(String value) {
@@ -152,11 +148,16 @@ public class GeofenceController {
             @Size(max = 150000) String geometryJson,
             Double centerLat, Double centerLng, Double radiusM,
             @Size(max = 500) String location, @Size(max = 120) String category, @Size(max = 10000) String tagsJson,
-            @Pattern(regexp = "#[a-fA-F0-9]{6}") String color, Boolean active) {}
+            @Pattern(regexp = "#[a-fA-F0-9]{6}") String color, Boolean active, UUID organisationId) {
+        public GeofenceRequest(String name, String geofenceType, String severity, String geometryJson, Double centerLat, Double centerLng, Double radiusM,
+                               String location, String category, String tagsJson, String color, Boolean active) {
+            this(name, geofenceType, severity, geometryJson, centerLat, centerLng, radiusM, location, category, tagsJson, color, active, null);
+        }
+    }
 
     public record GeofenceDto(
             UUID id, String name, String geofenceType, String severity,
             String geometryJson, Double centerLat, Double centerLng,
             Double radiusM, String location, String category, String tagsJson,
-            boolean active, Instant createdAt, Instant updatedAt, String color) {}
+            boolean active, Instant createdAt, Instant updatedAt, String color, UUID organisationId, String organisationName) {}
 }

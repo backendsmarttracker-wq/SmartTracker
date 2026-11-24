@@ -15,14 +15,14 @@ function StatCard({ icon: Icon, label, value, sub, iconColor, loading }: {
   icon: React.ElementType; label: string; value: string; sub: string; iconColor: string; loading?: boolean;
 }) {
   return (
-    <div className="rounded-2xl p-5 flex flex-col gap-3" style={CARD_STYLE}>
+    <div className="rounded-xl px-4 py-3 flex flex-col gap-1.5" style={CARD_STYLE}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold tracking-wide uppercase" style={{ color: "var(--st-muted)" }}>{label}</span>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${iconColor} 10%, transparent)` }}>
+        <span className="text-xs font-medium" style={{ color: "var(--st-muted)" }}>{label}</span>
+        <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${iconColor} 10%, transparent)` }}>
           <Icon size={15} style={{ color: iconColor }} />
         </div>
       </div>
-      <div className="text-2xl font-extrabold text-[var(--st-ink)]">
+      <div className="text-xl font-semibold leading-tight text-[var(--st-ink)]">
         {loading ? <span className="inline-block w-12 h-6 rounded animate-pulse" style={{ background: "var(--st-soft)" }} /> : value}
       </div>
       <div className="text-xs" style={{ color: "var(--st-muted)" }}>{sub}</div>
@@ -96,11 +96,9 @@ export default function AdminOverviewPage() {
   useEffect(() => { const initial = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(initial); }, []);
 
   // Derive chart data from real orgs
-  const vehiclesPerOrg = [...orgs]
-    .filter(o => (o.deviceCount ?? 0) > 0)
-    .sort((a, b) => (b.deviceCount ?? 0) - (a.deviceCount ?? 0))
+  const vehiclesPerOrg = (Array.isArray(stats?.devicesPerOrganisation) ? stats.devicesPerOrganisation : [])
     .slice(0, 8)
-    .map(o => ({ name: o.name?.split(" ").slice(0, 2).join(" "), devices: o.deviceCount ?? 0 }));
+    .map((o: OrgRow) => ({ name: String(o.name ?? "Account").split(" ").slice(0, 3).join(" "), devices: Number(o.devices ?? 0) }));
 
   // Alert severity breakdown from real alerts
   const severityMap: Record<string, number> = {};
@@ -129,7 +127,7 @@ export default function AdminOverviewPage() {
         <StatCard icon={FiCpu}           label="Devices"         value={String(stats?.totalDevices ?? "—")} sub={`${stats?.onlineDevices ?? "—"} online`}           iconColor="var(--st-muted)"  loading={loading} />
         <StatCard icon={FiUsers}         label="Users"           value={String(stats?.totalUsers ?? "—")}   sub="Platform-wide"                                     iconColor="var(--st-amber)"  loading={loading} />
         <StatCard icon={FiAlertTriangle} label="Total Alerts"    value={String(stats?.totalAlerts ?? "—")}  sub={`${stats?.unackedAlerts ?? "—"} unacknowledged`}   iconColor="var(--st-red)"  loading={loading} />
-        <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
+        <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(stats?.orgsWithDevices ?? vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
       </div>
 
       {/* Charts row */}
@@ -219,7 +217,7 @@ export default function AdminOverviewPage() {
                 <div key={a.id} className="flex items-center gap-3 py-2" style={{ borderBottom: "1px solid var(--st-line)" }}>
                   <SeverityDot severity={a.severity ?? a.alertType ?? "INFO"} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold text-[var(--st-ink)] truncate">{a.alertType ?? a.type ?? "Alert"} — {a.deviceImei ?? a.deviceId ?? "—"}</div>
+                    <div className="text-xs font-semibold text-[var(--st-ink)] truncate">{String(a.alertType ?? a.type ?? "Alert").replaceAll("_", " ").toLowerCase().replace(/^./, (c: string) => c.toUpperCase())} — {a.deviceName ?? a.deviceImei ?? "Unknown vehicle"}</div>
                     <div className="text-[10px] truncate" style={{ color: "var(--st-muted)" }}>{a.alertTime ? new Date(a.alertTime).toLocaleString() : "—"}</div>
                   </div>
                   <SeverityBadge severity={a.severity ?? a.alertType ?? "INFO"} />

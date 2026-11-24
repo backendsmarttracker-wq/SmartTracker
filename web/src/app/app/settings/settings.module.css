@@ -1,0 +1,28 @@
+.stack { display: grid; gap: 16px; min-width: 0; }
+.stack > section { scroll-margin-top: 16px; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 0 0 12px; }
+.facts div { display: grid; gap: 2px; min-width: 0; }
+.facts dt { color: var(--st-muted); font-size: 12px; }
+.facts dd { margin: 0; overflow: hidden; color: var(--st-ink); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--st-line); }
+.setting:first-child { padding-top: 0; }
+.setting > span { display: grid; gap: 2px; min-width: 0; }
+.setting strong { font-size: 14px; font-weight: 500; }
+.setting small { color: var(--st-muted); font-size: 12px; }
+.setting :global(.st-input) { width: 180px; min-height: 34px; }
+
+.segmented { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 2px; border-radius: 9px; background: var(--st-soft); }
+.segmented button { min-width: 84px; height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.segmented button[aria-pressed="true"] { background: var(--st-surface); color: var(--st-blue); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 0.12); }
+.segmented button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+
+.linkRow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--st-line); color: var(--st-ink); text-decoration: none; }
+.linkRow:last-child { border-bottom: 0; padding-bottom: 0; }
+.linkRow > span:nth-child(2) { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.linkRow strong { font-size: 14px; font-weight: 500; }
+.linkRow small { color: var(--st-muted); font-size: 12px; }
+.linkRow:hover strong { color: var(--st-blue); }
+.linkIcon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--st-blue-soft); color: var(--st-blue); }
+.chevron { color: var(--st-muted); font-size: 20px; line-height: 1; }

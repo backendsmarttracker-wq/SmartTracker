@@ -327,3 +327,9 @@
   }
 }
 
+
+/* Drawing on the live map: crosshair cursor and place pins. */
+.st-map-drawing, .st-map-drawing .leaflet-interactive { cursor: crosshair !important; }
+.st-place-pin { background: none; border: 0; }
+.st-place-pin span { position: relative; display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; background: var(--pin, #2563eb); transform: rotate(-45deg); box-shadow: 0 2px 6px rgb(15 23 42 / 0.35); border: 2px solid #fff; }
+.st-place-pin span::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #fff; }

@@ -27,13 +27,21 @@ public class AdminStatsController {
     }
 
     @GetMapping("/alerts")
-    public org.springframework.data.domain.Page<com.trackpro.dto.telemetry.DeviceAlertDto> alerts(
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<AdminAlertRow> alerts(
             @org.springframework.data.web.PageableDefault(size = 100) org.springframework.data.domain.Pageable pageable) {
-        return alertRepo.findAllByOrderByAlertTimeDesc(pageable)
-                .map(com.trackpro.telemetry.TelemetryService::toAlertDto);
+        return alertRepo.findAllByOrderByAlertTimeDesc(pageable).map(alert -> {
+            var device = alert.getDevice();
+            String label = device == null ? null : device.getVehiclePlate() != null && !device.getVehiclePlate().isBlank() ? device.getVehiclePlate() : device.getName();
+            return new AdminAlertRow(com.trackpro.telemetry.TelemetryService.toAlertDto(alert), label);
+        });
     }
 
+    /** An alert with the vehicle it belongs to, so the console never shows bare device ids. */
+    public record AdminAlertRow(@com.fasterxml.jackson.annotation.JsonUnwrapped com.trackpro.dto.telemetry.DeviceAlertDto alert, String deviceName) {}
+
     @GetMapping
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Map<String, Object> stats() {
         long totalOrgs    = orgRepo.count();
         long activeOrgs   = orgRepo.findByStatus("Active", org.springframework.data.domain.Pageable.unpaged()).getTotalElements();
@@ -42,6 +50,8 @@ public class AdminStatsController {
         long onlineDevices = deviceRepo.countByStatus("Online");
         long totalAlerts  = alertRepo.count();
         long unackedAlerts = alertRepo.countByAcknowledgedFalse();
+        var perAccount = deviceRepo.countPerOrganisation().stream()
+                .map(row -> Map.of("id", row[0], "name", row[1] == null ? "Unnamed account" : row[1], "devices", row[2])).toList();
 
         return Map.of(
             "totalOrgs",     totalOrgs,
@@ -50,7 +60,9 @@ public class AdminStatsController {
             "totalDevices",  totalDevices,
             "onlineDevices", onlineDevices,
             "totalAlerts",   totalAlerts,
-            "unackedAlerts", unackedAlerts
+            "unackedAlerts", unackedAlerts,
+            "orgsWithDevices", perAccount.size(),
+            "devicesPerOrganisation", perAccount
         );
     }
 }

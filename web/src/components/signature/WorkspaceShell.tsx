@@ -133,8 +133,11 @@ export default function WorkspaceShell({
     void loadSession()
       .then(async (response) => {
         if (admin && (response.status === 401 || response.status === 403)) {
-          clearSessionProfile();
-          router.replace("/admin/login");
+          // Signed out → normal sign-in; signed in without platform rights → back to the fleet workspace.
+          if (response.status === 401) {
+            clearSessionProfile();
+            router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+          } else router.replace("/app/dashboard");
           return;
         }
         if (
@@ -347,7 +350,8 @@ export default function WorkspaceShell({
   async function logout() {
     // The logout route always clears the session cookies, even when the server cannot confirm the token
     // revocation in time (503). Only a failed request (no response) leaves the session in place.
-    const response = await fetch(admin ? "/api/admin/logout" : "/api/auth/logout", {
+    if (admin) await fetch("/api/admin/logout", { method: "POST", signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const response = await fetch("/api/auth/logout", {
       method: "POST",
       signal: AbortSignal.timeout(8000),
     }).catch(() => null);
@@ -359,7 +363,7 @@ export default function WorkspaceShell({
     clearScopedReads();
     clearSessionProfile();
     // A full navigation drops every in-memory workspace state at once.
-    window.location.replace(admin ? "/admin/login" : "/login");
+    window.location.replace("/login");
   }
   const showHub = Boolean(hub && closedHub !== hub.id),
     rail = collapsed,

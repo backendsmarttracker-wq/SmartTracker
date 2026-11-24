@@ -1,0 +1,46 @@
+/* Floating shape toolbar centred over the live map while a geofence or place is being drawn. */
+.toolbar { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 540; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; max-width: min(720px, calc(100% - 32px)); padding: 4px; border: 1px solid var(--st-line); border-radius: 12px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
+.toolbar button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.toolbar button:hover:not(:disabled) { background: var(--st-soft); color: var(--st-ink); }
+.toolbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); font-weight: 600; }
+.toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
+.toolbar button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+.divider { width: 1px; height: 20px; margin: 0 4px; background: var(--st-line); }
+.hint { flex-basis: 100%; margin: 2px 6px 2px; color: var(--st-muted); font-size: 12px; text-align: center; }
+
+.panel { display: grid; gap: 10px; }
+.newBar { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--st-line); border-radius: 10px; }
+.newBar > span { color: var(--st-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.newBar > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.newBar :global(.st-button) { display: inline-flex; align-items: center; gap: 6px; }
+.notice { margin: 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--st-amber) 12%, transparent); font-size: 12px; }
+.success { margin: 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--st-green, #16a34a) 12%, transparent); font-size: 12px; }
+
+.editor { display: grid; gap: 10px; }
+.editor h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.field { display: grid; gap: 4px; color: var(--st-muted); font-size: 12px; }
+.field :global(.st-input) { min-height: 34px; font-size: 13px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.muted { margin: 0; color: var(--st-muted); font-size: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches button { width: 22px; height: 22px; padding: 0; border: 2px solid var(--st-surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--st-line); cursor: pointer; }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--st-ink); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.list { display: grid; gap: 6px; }
+.listHead { display: flex; gap: 6px; }
+.search { display: flex; flex: 1; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--st-line); border-radius: 8px; color: var(--st-muted); }
+.search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--st-ink); font: inherit; font-size: 13px; outline: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); }
+.focused { border-color: var(--st-blue); box-shadow: 0 0 0 1px var(--st-blue); }
+.rowMain { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px; border: 0; background: transparent; color: var(--st-ink); text-align: left; font: inherit; cursor: pointer; }
+.rowMain > span:last-child { display: grid; min-width: 0; }
+.rowMain strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rowMain small { overflow: hidden; color: var(--st-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.rowActions { display: flex; gap: 2px; }
+.rowActions button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--st-secondary); cursor: pointer; }
+.rowActions button:hover:not(:disabled) { background: var(--st-soft); color: var(--st-ink); }
+.rowActions button:disabled { opacity: 0.4; }
+.confirm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--st-red, #dc2626) 8%, transparent); font-size: 12px; }
+.confirm > span { flex: 1 1 100%; }

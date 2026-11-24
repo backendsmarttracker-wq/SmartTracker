@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { proxyUser } from "@/lib/userBackend";
 
-export async function GET() {
-  return proxyUser("/api/v1/geofences");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function GET(req: Request) {
+  const account = new URL(req.url).searchParams.get("organisationId");
+  if (account && !UUID.test(account)) return NextResponse.json({ message: "Invalid account" }, { status: 400 });
+  return proxyUser(`/api/v1/geofences${account ? `?organisationId=${account}` : ""}`);
 }
 
 export async function POST(req: Request) {

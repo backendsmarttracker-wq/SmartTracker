@@ -6,6 +6,7 @@ import type { Map as Leaflet, Marker, Polyline, LatLng } from "leaflet";
 import type { MapProps, MarkerData } from "./MapboxMap";
 import { normaliseObjectIcon } from "@/lib/objectIcons";
 import { overlayRing } from "./mapGeometry";
+import { renderOutline } from "./signature/outlineLayer";
 import { popupHtmlOf } from "./markerPopup";
 import { attachBasemap, type Basemap } from "./basemap";
 
@@ -132,6 +133,9 @@ export default function LeafletMap({
   overlays,
   overlayFocus,
   measurePoints,
+  draft,
+  onDraftChange,
+  drawing = false,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<Leaflet | null>(null),
@@ -161,7 +165,8 @@ export default function LeafletMap({
   const routeLayer = useRef<Polyline | null>(null),
     progressLayer = useRef<Polyline | null>(null),
     routeKey = useRef(""),
-    mapClick = useRef(onMapClick);
+    mapClick = useRef(onMapClick),
+    draftChange = useRef(onDraftChange);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
 
@@ -170,18 +175,21 @@ export default function LeafletMap({
     if (!ready || !L || !instance) return;
     const group = L.layerGroup().addTo(instance);
     const fallback = getComputedStyle(container.current!).getPropertyValue("--st-blue").trim();
-    (overlays ?? []).forEach((overlay) => {
-      const points = overlayRing(overlay).map(([lng, lat]) => L.latLng(lat, lng));
-      if (!points.length) return;
-      const polygon = L.polygon(points, { color: overlay.color.startsWith("var(") ? fallback : overlay.color, fillOpacity: 0.18 }).addTo(group);
-      if (overlay.name) polygon.bindTooltip(overlay.name);
-    });
+    (overlays ?? []).forEach((overlay) => renderOutline(L, group, instance, overlay, { name: overlay.name, pin: overlay.pin, container: container.current }));
+    if (draft) renderOutline(L, group, instance, draft, { editable: true, pin: draft.pin, container: container.current, onChange: (next) => draftChange.current?.(next) });
     if (measurePoints?.length) {
       L.polyline(measurePoints.map(([lng, lat]) => L.latLng(lat, lng)), { color: fallback, dashArray: "5 5" }).addTo(group);
       measurePoints.forEach(([lng, lat], index) => L.circleMarker([lat, lng], { radius: 5, color: fallback }).addTo(group).bindTooltip(String(index + 1)));
     }
     return () => { group.remove(); };
-  }, [ready, overlays, measurePoints]);
+  }, [ready, overlays, measurePoints, draft]);
+  useEffect(() => {
+    const element = map.current?.getContainer();
+    if (!ready || !element) return;
+    element.classList.toggle("st-map-drawing", drawing);
+    // Double-click finishes nothing while drawing; it must not zoom the map either.
+    if (drawing) map.current!.doubleClickZoom.disable(); else map.current!.doubleClickZoom.enable();
+  }, [ready, drawing]);
   useEffect(() => {
     if (!ready || !overlayFocus || !map.current) return;
     const overlay = overlays?.find((item) => item.id === overlayFocus);
@@ -193,7 +201,8 @@ export default function LeafletMap({
     click.current = onMarkerClick;
     hover.current = onMarkerHover;
     mapClick.current = onMapClick;
-  }, [onMarkerClick, onMarkerHover, onMapClick]);
+    draftChange.current = onDraftChange;
+  }, [onMarkerClick, onMarkerHover, onMapClick, onDraftChange]);
 
   useEffect(() => {
     let disposed = false;

@@ -1,5 +1,5 @@
 import { type Outline, type Coordinate } from "./signature/geo";
-export type MapOverlay = Outline & { id: string; name?: string };
+export type MapOverlay = Outline & { id: string; name?: string; pin?: boolean };
 export function distanceM(a: Coordinate, b: Coordinate) {
   const rad = Math.PI / 180, dLat = (b[1] - a[1]) * rad, dLng = (b[0] - a[0]) * rad;
   const value = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;

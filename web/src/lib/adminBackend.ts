@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serverBackendUrl } from './serverBackendUrl';
+import { userFetch } from "./userBackend";
 
 export function backendUrl() {
   return serverBackendUrl();
@@ -22,6 +23,16 @@ export async function adminFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
+  // The console runs inside the normal signed-in session (refreshed automatically); the backend enforces roles.
+  try {
+    return await userFetch(path, {
+      ...init,
+      headers: { "content-type": "application/json", ...(init.headers as Record<string, string> | undefined) },
+      cache: "no-store",
+    });
+  } catch (cause) {
+    if (!(cause instanceof Error) || cause.message !== "UNAUTHENTICATED") throw cause;
+  }
   const jwt = getAdminJwtFromRequest(req);
   if (!jwt) throw new Error("UNAUTHENTICATED");
 

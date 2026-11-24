@@ -1389,7 +1389,6 @@ function FleetPage() {
   const [pins, setPins] = useState<string[]>([]);
   const [fleetSort, setFleetSort] = useState("updated");
   const [sharing, setSharing] = useState<DeviceRow | null>(null);
-  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") });
   useEffect(() => {
     const timer = setTimeout(() => { try { const stored = JSON.parse(localStorage.getItem(`st-map-pins:${account.id}`) ?? "[]"); if (Array.isArray(stored)) setPins(stored.filter((id): id is string => typeof id === "string")); } catch { /* Browser preferences are optional. */ } }, 0);
     return () => clearTimeout(timer);
@@ -1413,6 +1412,7 @@ function FleetPage() {
     return () => clearTimeout(timer);
   }, [params]);
   const [activePanelTab, setActivePanelTab] = useState("Objects");
+  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); setVehiclePanelOpen(true); } });
   const drawerOpen = activePanelTab !== "Objects" || fuelOpen;
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
@@ -2027,6 +2027,7 @@ function FleetPage() {
           onMarkerClick={setSelected}
           onMarkerHover={setHoveredVehicleId}
         />
+        {tools.drawToolbar}
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
@@ -2428,6 +2429,8 @@ function FleetPage() {
                 deviceId={selectedDevice.id}
                 latest={fuelByVehicle[selectedDevice.id] ?? null}
               />
+            ) : activePanelTab === "Geofence" || activePanelTab === "Landmark" ? (
+              tools.zonePanel(activePanelTab === "Geofence" ? "zones" : "places")
             ) : (
               <LiveTabPanel
                 tab={activePanelTab}

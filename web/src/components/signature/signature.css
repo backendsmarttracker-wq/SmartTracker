@@ -172,11 +172,13 @@
 }
 .st-settings-nav a {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  padding: 12px;
+  padding: 8px 12px;
   border-radius: 8px;
   color: var(--st-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
 }
 .st-settings-nav a:hover,
 .st-settings-nav a[aria-current] {
@@ -3266,8 +3268,8 @@ dialog.st-dialog:not([open]) { display: none; }
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 76px;
-  padding: 14px 16px;
+  min-height: 64px;
+  padding: 10px 14px;
   border: 1px solid #ffffff26;
   border-radius: 12px;
   background: linear-gradient(150deg, #ffffff12, transparent 60%), var(--st-kpi-fill, #1d4ed8);
@@ -3279,9 +3281,9 @@ dialog.st-dialog:not([open]) { display: none; }
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: #ffffff26;
   color: #fff;
 }
@@ -3291,18 +3293,18 @@ dialog.st-dialog:not([open]) { display: none; }
   min-width: 0;
 }
 .st-kpi-card-text small {
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 600;
+  color: #ffffffe6;
+  font-size: 12px;
+  font-weight: 500;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.3;
 }
 .st-kpi-card-text strong {
   color: #fff;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.1;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -3322,10 +3324,10 @@ dialog.st-dialog:not([open]) { display: none; }
 }
 @media (max-width: 420px) {
   .st-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .st-kpi-card { padding: 12px; gap: 8px; min-height: 80px; }
-  .st-kpi-card-icon { width: 30px; height: 30px; }
+  .st-kpi-card { padding: 10px 12px; gap: 8px; min-height: 60px; }
+  .st-kpi-card-icon { width: 28px; height: 28px; }
   .st-kpi-card-text small { white-space: normal; line-height: 1.3; }
-  .st-kpi-card-text strong { font-size: 22px; }
+  .st-kpi-card-text strong { font-size: 18px; }
 }
 @media (max-width: 640px) {
   .st-kpi-strip:has(> :last-child:nth-child(odd)) > :first-child { grid-column: 1 / -1; }

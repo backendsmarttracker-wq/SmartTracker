@@ -64,4 +64,34 @@ class GeofenceIntegrationTest {
             assertEquals(radius >= 20 && radius <= 50000 ? 201 : 400, response.getStatus(), response.getContentAsString());
         }
     }
+
+    @Autowired com.trackpro.service.DefaultTenant defaultTenant;
+    String rootWithoutAccount() {
+        String id = UUID.randomUUID().toString();
+        var user = new UserEntity(); user.setEmail("root-" + id + "@example.test"); user.setDisplayName("Root"); user.setPasswordHash(encoder.encode(id)); user.setEnabled(true);
+        user.setRoles(new LinkedHashSet<>(List.of(roles.findByName(RoleName.PLATFORM_SUPER_ADMIN).orElseThrow()))); user = users.saveAndFlush(user);
+        return "Bearer " + jwt.createAccessToken(new TrackProUserPrincipal(user.getId(), user.getEmail(), "", true, PlatformRoles.effective(user)), Instant.now());
+    }
+    @Test void platformAdminWithoutAccountCreatesInDefaultOrSelectedAccount() throws Exception {
+        defaultTenant.ensure();
+        String root = rootWithoutAccount();
+        var created = http.perform(post("/api/v1/geofences").header("Authorization", root).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(polygon("[[[3,6],[4,6],[4,7],[3,7],[3,6]]]")))).andReturn().getResponse();
+        assertEquals(201, created.getStatus(), created.getContentAsString());
+        assertEquals(com.trackpro.service.DefaultTenant.ID.toString(), mapper.readTree(created.getContentAsString()).path("organisationId").asText());
+        var account = new OrganisationEntity(); String id = UUID.randomUUID().toString();
+        account.setName("Client " + id); account.setSlug("client-" + id); account.setAdminEmail(id + "@example.test"); account.setStatus("Active"); account.setVehicleLimit(5);
+        account = organisations.saveAndFlush(account);
+        var body = polygon("[[[3,6],[4,6],[4,7],[3,7],[3,6]]]"); body.put("organisationId", account.getId().toString());
+        var forClient = http.perform(post("/api/v1/geofences").header("Authorization", root).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse();
+        assertEquals(201, forClient.getStatus(), forClient.getContentAsString());
+        assertEquals(account.getId().toString(), mapper.readTree(forClient.getContentAsString()).path("organisationId").asText());
+        var place = http.perform(post("/api/v1/places").header("Authorization", root).contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("name", "Yard", "latitude", 6.5, "longitude", 3.35, "organisationId", account.getId().toString())))).andReturn().getResponse();
+        assertEquals(201, place.getStatus(), place.getContentAsString());
+        var listed = mapper.readTree(http.perform(get("/api/v1/places?organisationId=" + account.getId()).header("Authorization", root)).andReturn().getResponse().getContentAsString());
+        assertEquals(1, listed.size()); assertEquals(account.getName(), listed.get(0).path("organisationName").asText());
+        // A tenant admin cannot write into another account.
+        var foreign = http.perform(post("/api/v1/geofences").header("Authorization", admin()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse();
+        assertEquals(403, foreign.getStatus(), foreign.getContentAsString());
+    }
 }

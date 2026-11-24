@@ -3,7 +3,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import { useEffect, useRef, useCallback, useState } from "react";
 import { overlayRing, type MapOverlay } from "./mapGeometry";
-import type { Coordinate } from "./signature/geo";
+import type { Coordinate, Outline } from "./signature/geo";
 import LeafletMap from "./LeafletMap";
 import { popupHtmlOf } from "./markerPopup";
 import { objectIconSvg } from "@/lib/objectIcons";
@@ -53,6 +53,11 @@ export interface MapProps {
   overlays?: MapOverlay[];
   overlayFocus?: string | null;
   measurePoints?: Coordinate[];
+  /** Outline being drawn or edited on the map (vertex/radius handles report edits through onDraftChange). */
+  draft?: (Outline & { pin?: boolean }) | null;
+  onDraftChange?: (outline: Outline) => void;
+  /** Crosshair cursor while a drawing tool is active. */
+  drawing?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [3.3792, 6.5244];

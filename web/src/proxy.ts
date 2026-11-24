@@ -19,9 +19,15 @@ export function proxy(request: NextRequest) {
   } else if ((pathname === '/app' || pathname.startsWith('/app/')) && !request.cookies.has(USER_ACCESS_COOKIE) && !request.cookies.has(USER_REFRESH_COOKIE)) {
     const target = request.nextUrl.clone();target.pathname = '/login';target.searchParams.set('next', pathname);
     response = NextResponse.redirect(target);
-  } else if ((pathname === '/admin' || pathname.startsWith('/admin/')) && pathname !== '/admin/login' && !request.cookies.has('stt_admin_token')) {
-    const target = request.nextUrl.clone();target.pathname = '/admin/login';target.search = '';
-    response = NextResponse.redirect(target);
+  } else if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    // Administration opens inside the normal signed-in workspace; there is no separate console sign-in.
+    const signedIn = request.cookies.has(USER_ACCESS_COOKIE) || request.cookies.has(USER_REFRESH_COOKIE) || request.cookies.has('stt_admin_token');
+    if (!signedIn || pathname === '/admin/login') {
+      const target = request.nextUrl.clone();target.search = '';
+      if (signedIn) target.pathname = '/admin/overview';
+      else { target.pathname = '/login'; target.searchParams.set('next', pathname === '/admin/login' ? '/admin/overview' : pathname); }
+      response = NextResponse.redirect(target);
+    } else response = NextResponse.next({request: {headers: requestHeaders}});
   } else response = NextResponse.next({request: {headers: requestHeaders}});
   for (const [name,value] of Object.entries(security)) response.headers.set(name,value);
   if (!pathname.startsWith('/api/')) response.headers.set('Cache-Control','private, no-store');
