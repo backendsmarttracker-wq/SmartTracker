@@ -5,3 +5,4 @@
 .severity { display: inline-flex; padding: 3px 8px; border-radius: 20px; background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); }
 .severity[data-level=HIGH] { background: color-mix(in srgb, var(--st-red) 12%, transparent); color: var(--st-red); }
 .severity[data-level=MEDIUM] { background: color-mix(in srgb, var(--st-amber) 12%, transparent); color: var(--st-amber); }
+.type{display:inline-flex;align-items:center;gap:6px}.type>svg{flex:none;width:14px;height:14px;color:var(--st-blue)}
