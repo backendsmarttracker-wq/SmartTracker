@@ -325,8 +325,10 @@ export default function WorkspaceShell({
     };
   }, [query, palette, admin, account]);
   const pageTerm = query.trim().toLowerCase();
+  // Computed here (not from `root` further down) so opening search never reads it before initialisation.
+  const rootSearch = admin || !!account?.roles.includes("SUPER_ADMIN");
   const matchingPages = !palette || !account ? [] : [...pages, ...additionalPages]
-    .filter((item) => (!item.admin || root) && canOpenPage(account, item) && item.title.toLowerCase().includes(pageTerm))
+    .filter((item) => (!item.admin || rootSearch) && canOpenPage(account, item) && item.title.toLowerCase().includes(pageTerm))
     .slice(0, query.trim().length >= 2 ? 6 : 10);
   function rememberFrame(nextTheme = theme, nextCollapsed = collapsed, nextSidebar = sidebarColour) {
     try {

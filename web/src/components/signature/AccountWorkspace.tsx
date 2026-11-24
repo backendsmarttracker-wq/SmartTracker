@@ -32,7 +32,7 @@ export default function AccountWorkspace({ id }: { id?: string }) {
     { key: "slug", label: "Slug" }, { key: "adminEmail", label: "Contact", sortable: false },
     { key: "parentId", label: "Hierarchy", sortable: false, render: (row) => row.platformDefault ? "Default fleet" : row.parentId ? "Subaccount" : "Tenant" },
     { key: "plan", label: "Plan", render: (row) => plans.includes(String(row.plan)) ? String(row.plan) : "Plan review required" },
-    { key: "status", label: "Status" }, { key: "vehicleLimit", label: "Vehicle limit", numeric: true },
+    { key: "status", label: "Status" }, { key: "vehicleLimit", label: "Vehicle limit", numeric: true, render: row => row.platformDefault ? "Unlimited" : row.vehicleLimit == null ? "—" : Number(row.vehicleLimit).toLocaleString() },
     { key: "trialExpiresAt", label: "Trial ends", render: row => row.trialExpiresAt ? new Date(String(row.trialExpiresAt)).toLocaleString() : "—" },
     { key: "userLimit", label: "User limit", render: row => row.userLimit == null ? "—" : String(row.userLimit) },
   ], [route]);
