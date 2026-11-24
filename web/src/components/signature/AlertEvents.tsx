@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import DataTable, { type Column } from "./DataTable";
 import PageHeader from "./PageHeader";
 import { pageById } from "./navigation";
@@ -9,7 +10,8 @@ import { type DataRow } from "./data";
 import DevicePicker from "./DevicePicker";
 import styles from "./AlertEvents.module.css";
 import { alertLabel, severityLabel } from "@/lib/alertLabel";
-const ALERT_TYPES = ["OVERSPEED", "HARSH_BRAKE", "HARSH_ACCEL", "HARSH_CORNERING", "CRASH", "IMPACT", "GEOFENCE_ENTER", "GEOFENCE_EXIT", "IDLE_EXCEEDED", "IGNITION_ON", "IGNITION_OFF", "IGNITION_ANOMALY", "UNEXPECTED_MOVEMENT", "VIBRATION_SHOCK", "SOS", "DOOR_OPEN", "POWER_CUT", "LOW_EXTERNAL_BATTERY", "LOW_INTERNAL_BATTERY", "GPS_SIGNAL_LOSS", "LOW_GPS_SIGNAL", "DASHCAM_ALERT", "ANTENNA_CUT", "SERVICE_DUE", "TEMPERATURE_ALERT", "WEIGHT_LOAD_CHANGE", "DEVICE_OFFLINE", "LOW_FUEL"];
+import { alertIcon } from "@/lib/alertIcon";
+const ALERT_TYPES = ["OVERSPEED", "HARSH_BRAKE", "HARSH_ACCEL", "HARSH_CORNERING", "CRASH", "IMPACT", "GEOFENCE_ENTER", "GEOFENCE_EXIT", "IDLE_EXCEEDED", "IGNITION_ON", "IGNITION_OFF", "IGNITION_ANOMALY", "UNEXPECTED_MOVEMENT", "VIBRATION_SHOCK", "SOS", "DOOR_OPEN", "POWER_CUT", "LOW_EXTERNAL_BATTERY", "LOW_INTERNAL_BATTERY", "GPS_SIGNAL_LOSS", "LOW_GPS_SIGNAL", "DASHCAM_ALERT", "ANTENNA_CUT", "SERVICE_DUE", "TEMPERATURE_ALERT", "WEIGHT_LOAD_CHANGE", "DEVICE_OFFLINE", "LOW_FUEL", "FUEL_DRAINAGE", "POI_ENTER", "POI_EXIT", "DEVICE_TAMPER", "TOWING", "GPS_JAMMING", "POWER_RESTORED"];
 /** ISO instants (e.g. the Today card's local midnight) shown in the browser's own time in datetime-local inputs. */
 function localInput(value: string) {
   if (!value || !/[zZ]|[+-]\d\d:?\d\d$/.test(value)) return value;
@@ -17,7 +19,7 @@ function localInput(value: string) {
   return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 type Summary = { total: number; today: number; unacknowledged: number; critical: number; types: Record<string, number> };
-const columns: Column[] = [{ key: "vehicle", label: "Vehicle" }, { key: "alertTime", label: "Time", render: (row) => new Date(String(row.alertTime)).toLocaleString() }, { key: "alertType", label: "Type", render: (row) => alertLabel(row.alertType) }, { key: "severity", label: "Severity", render: (row) => <span className={styles.severity} data-level={row.severity}>{severityLabel(row.severity)}</span> }, { key: "message", label: "Message", sortable: false }, { key: "acknowledged", label: "Status", render: (row) => row.acknowledged ? "Acknowledged" : "Unacknowledged" }];
+const columns: Column[] = [{ key: "vehicle", label: "Vehicle" }, { key: "alertTime", label: "Time", render: (row) => new Date(String(row.alertTime)).toLocaleString() }, { key: "alertType", label: "Type", render: (row) => <span className={styles.type}>{createElement(alertIcon(row.alertType), { "aria-hidden": true })}{alertLabel(row.alertType)}</span> }, { key: "severity", label: "Severity", render: (row) => <span className={styles.severity} data-level={row.severity}>{severityLabel(row.severity)}</span> }, { key: "message", label: "Message", sortable: false }, { key: "acknowledged", label: "Status", render: (row) => row.acknowledged ? "Acknowledged" : "Unacknowledged" }];
 export default function AlertEvents({ onSettings, admin = false }: { onSettings?: () => void; admin?: boolean }) {
   const endpoint = admin ? "/api/admin/alert-feed" : "/api/alert-feed";
   const { scope } = useWorkspace(); const [filters, setFilters] = useState({ from: "", to: "", type: "", severity: "", deviceId: "", acknowledged: "" });
@@ -50,7 +52,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
     { key: "critical", label: "Critical", value: summary?.critical, accent: "red", active: filters.severity === "HIGH,CRITICAL", click: () => setFilters((old) => ({ ...old, severity: old.severity === "HIGH,CRITICAL" ? "" : "HIGH,CRITICAL" })) },
     // The two most frequent types keep the strip on one row; every type stays available in the Type filter.
     ...Object.entries(summary?.types ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([type, value]) => ({ key: type, label: alertLabel(type), value, accent: "violet", active: filters.type === type, click: () => setFilters((old) => ({ ...old, type: old.type === type ? "" : type })) }))];
-  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <button className="st-button" onClick={onSettings}>Notification settings</button> : undefined} />
+  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <><Link className="st-button" href="/app/control/alert-rules">Configure alerts</Link><button className="st-button" onClick={onSettings}>My notification preferences</button></> : undefined} />
     {error && <p className="st-error" role="alert">{error}</p>}
     <section className="st-kpi-strip" style={{ "--kpi-count": cards.length } as React.CSSProperties}>{cards.map((card) => <button className="st-kpi-card" key={card.key} data-accent={card.accent} aria-pressed={card.active} onClick={card.click}><span className="st-kpi-card-text"><small>{card.label}</small><strong>{card.value?.toLocaleString() ?? "—"}</strong></span></button>)}</section>
     <section className={styles.filters} aria-label="Alert filters">

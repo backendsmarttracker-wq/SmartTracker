@@ -21,6 +21,7 @@ const ReportWorkspace = dynamic(() => import("./ReportWorkspace"), { loading: Lo
 const ResetHub = dynamic(() => import("./ResetHub"), { loading: LoadingPage });
 const ScheduledReports = dynamic(() => import("./ScheduledReports"), { loading: LoadingPage });
 const FleetRegister = dynamic(() => import("./FleetRegister"), { loading: LoadingPage });
+const AlertRulesWorkspace = dynamic(() => import("./AlertRulesWorkspace"), { loading: LoadingPage });
 const deviceColumns: Column[] = [
   {
     key: "vehiclePlate",
@@ -70,24 +71,6 @@ const placeColumns: Column[] = [
     key: "active",
     label: "Status",
     render: (row) => (row.active === true ? "Active" : "Inactive"),
-  },
-];
-const ruleColumns: Column[] = [
-  { key: "alertKey", label: "Rule" },
-  {
-    key: "enabled",
-    label: "Status",
-    render: (row) => (row.enabled === true ? "Enabled" : "Disabled"),
-  },
-  {
-    key: "emailEnabled",
-    label: "Email",
-    render: (row) => (row.emailEnabled === true ? "On" : "Off"),
-  },
-  {
-    key: "smsEnabled",
-    label: "SMS",
-    render: (row) => (row.smsEnabled === true ? "On" : "Off"),
   },
 ];
 const maintenanceColumns: Column[] = [
@@ -160,10 +143,6 @@ const configs: Record<
     deviceRows: true,
   },
   pois: { endpoint: "/api/live-tracking?tab=landmark", columns: placeColumns },
-  "alert-rules": {
-    endpoint: "/api/telemetry/alert-settings",
-    columns: ruleColumns,
-  },
   "service-history": {
     endpoint: "/api/maintenance",
     columns: maintenanceColumns,
@@ -188,6 +167,9 @@ export default function RecordsPage({ id }: { id: string }) {
   if (id === "licence-consumption") return <LicenceWorkspace mode="consumption" />;
   if (id === "licence-catalogue") return <LicenceWorkspace mode="catalogue" />;
   if(id==="reset")return <ResetHub/>;
+  if (id === "alert-rules") return <AlertRulesWorkspace />;
+  if (id === "fuel-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Fuel & sensors" />;
+  if (id === "video-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Video" />;
   if(id==="maintenance-delivery")return <ScheduledReports maintenance/>;
   if (isOperationsPage(id)) return <OperationsPage id={id} />;
   if (isReportWorkspace(id)) return <ReportWorkspace id={id} />;
@@ -209,11 +191,7 @@ export default function RecordsPage({ id }: { id: string }) {
           importEndpoint={(id === "vehicles" || id === "devices") && !page.admin ? "/api/devices/import" : undefined}
           {...config}
           actions={
-            id === "alert-rules" ? (
-              <Link href="/app/alerts" className="st-button">
-                Configure alerts
-              </Link>
-            ) : (id === "vehicles" || id === "devices") && admin ? (
+            (id === "vehicles" || id === "devices") && admin ? (
               <Link href="/admin/devices" className="st-button">
                 Manage devices
               </Link>

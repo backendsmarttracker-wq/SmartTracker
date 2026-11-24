@@ -93,7 +93,7 @@ export const pages: PageDefinition[] = [
     hub: "control",
     group: "Alerts",
     icon: "sliders",
-    api: "/api/telemetry/alert-settings",
+    api: "/api/alert-rules",
   },
   {
     id: "geofences",

@@ -1,10 +1,11 @@
 "use client";
 import { realtimeSession, subscribeFrames } from "@/lib/realtimeTicket";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FiBell, FiCheck, FiMapPin, FiSettings, FiVolume2, FiVolumeX } from "react-icons/fi";
 import { alertLabel } from "@/lib/alertLabel";
+import { alertIcon } from "@/lib/alertIcon";
 import { redirectIfUnauthorized } from "@/lib/clientSession";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12,33 +13,44 @@ type AlertRow = Record<string, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SettingRow = Record<string, any>;
 
+/**
+ * Alert type → notification-preference key. Keys match the server's AlertPreferenceKey; aliases cover older
+ * device-reported names. Tamper alerts share the antenna/tamper preference.
+ */
 const TYPE_TO_SETTING: Record<string, string> = {
   IGNITION_ANOMALY: "ignition",
   IGNITION_ON: "ignition",
   IGNITION_OFF: "ignition",
   VIBRATION_SHOCK: "vibrationShock",
   SHOCK: "vibrationShock",
+  SOS: "sos",
   PANIC: "sos",
   DOOR_OPEN: "doorIntrusion",
   INTRUSION: "doorIntrusion",
   CRASH: "crash",
   COLLISION: "crash",
   IMPACT: "crash",
-  DEVICE_BATTERY_LIMIT: "vehicleBatteryLimit",
   LOW_EXTERNAL_BATTERY: "vehicleBatteryLimit",
+  VEHICLE_BATTERY_LIMIT: "vehicleBatteryLimit",
+  DEVICE_BATTERY_LIMIT: "vehicleBatteryLimit",
   LOW_INTERNAL_BATTERY: "deviceLowBattery",
-  GPS_SIGNAL_LOSS: "gpsSignalLoss",
-  ANTENNA_CUT: "antennaTamper",
-  POWER_CUT: "powerCut",
-  EXTERNAL_POWER_DISCONNECTED: "deviceRemoval",
-  DEVICE_REMOVAL: "deviceRemoval",
-  DEVICE_DISASSEMBLE: "deviceDisassemble",
-  TAMPER: "deviceDisassemble",
-  GEOFENCE_ENTER: "geofence",
-  GEOFENCE_EXIT: "geofence",
   LOW_BATTERY: "deviceLowBattery",
   DEVICE_LOW_BATTERY: "deviceLowBattery",
+  GPS_SIGNAL_LOSS: "gpsSignalLoss",
+  LOW_GPS_SIGNAL: "gpsSignalLoss",
+  GPS_JAMMING: "gpsSignalLoss",
+  ANTENNA_CUT: "antennaTamper",
+  DEVICE_TAMPER: "antennaTamper",
+  TAMPER: "antennaTamper",
+  POWER_CUT: "powerCut",
+  POWER_RESTORED: "powerCut",
+  EXTERNAL_POWER_DISCONNECTED: "powerCut",
+  GEOFENCE_ENTER: "geofence",
+  GEOFENCE_EXIT: "geofence",
+  POI_ENTER: "geofence",
+  POI_EXIT: "geofence",
   UNEXPECTED_MOVEMENT: "unexpectedMovement",
+  TOWING: "unexpectedMovement",
   OVERSPEED: "overspeed",
   LOW_FUEL: "fuelTheft",
   FUEL_DRAINAGE: "fuelTheft",
@@ -46,31 +58,19 @@ const TYPE_TO_SETTING: Record<string, string> = {
   SERVICE_DUE: "serviceDue",
   TEMPERATURE_ALERT: "temperature",
   WEIGHT_LOAD_CHANGE: "weightLoad",
-  POWER_OFF: "powerOff",
-  POWER_ON: "powerOn",
-  REFUELLING: "refuelling",
-  RFID_TAP: "rfidTap",
-  ROUTE_DEVIATION: "routeDeviation",
-  SHARP_TURN: "cornering",
-  SHUTDOWN: "shutdown",
-  SOS: "sos",
-  STOPPAGE: "stoppage",
-  STOPPAGE_IN_GEOFENCE: "stoppageGeofence",
   HARSH_ACCEL: "acceleration",
   SUDDEN_ACCELERATION: "acceleration",
   HARSH_BRAKE: "braking",
   SUDDEN_BRAKING: "braking",
   HARSH_CORNERING: "cornering",
-  TRIP: "trip",
-  TRIP_DELAY: "tripDelay",
-  TRIP_UPDATE: "tripUpdates",
-  VEHICLE_ARRIVAL: "arrival",
-  DTC_FAULT: "dtc",
-  VEHICLE_DTC_FAULT: "dtc",
+  SHARP_TURN: "cornering",
   IDLE_EXCEEDED: "idling",
   VEHICLE_IDLING: "idling",
-  VEHICLE_BATTERY_LIMIT: "vehicleBatteryLimit",
 };
+
+function AlertTypeIcon({ type }: { type: unknown }) {
+  return createElement(alertIcon(type), { "aria-hidden": true });
+}
 
 function alertId(alert: AlertRow) {
   return String(
@@ -257,8 +257,8 @@ export default function AlertWatcher({
     const key = alertSettingKey(alert);
     const setting = key ? activeSettings.get(key) : null;
     const webEnabled = setting?.webNotifications !== false;
-    // Sound follows the bell's preference (on by default); an alert type set to silent in its settings stays silent.
-    const soundEnabled = setting?.sound !== false || setting?.webNotifications === undefined;
+    // Sound follows the bell's preference (on by default); only an alert type explicitly set to silent stays silent.
+    const soundEnabled = setting?.sound !== false;
 
     if (webEnabled && "Notification" in window) {
       if (Notification.permission === "granted") {
@@ -464,7 +464,7 @@ export default function AlertWatcher({
                   <i className={severe ? "is-severe" : undefined} aria-hidden="true" />
                   <div>
                     <p className="st-notification-top">
-                      <strong>{alertLabel(alert.alertType, "Fleet alert")}</strong>
+                      <strong><AlertTypeIcon type={alert.alertType} /> {alertLabel(alert.alertType, "Fleet alert")}</strong>
                       <time dateTime={String(alert.alertTime ?? "")}>{relativeTime(alert.alertTime)}</time>
                     </p>
                     <p className="st-notification-vehicle">{String(alert.vehicle ?? alert.deviceName ?? "Vehicle")}</p>
