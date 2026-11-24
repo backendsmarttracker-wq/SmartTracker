@@ -62,7 +62,17 @@ public class GlobalExceptionHandler {
             fields.put(fieldError.getField(), fieldError.getDefaultMessage());
         }
         details.put("fields", fields);
-        return error(HttpStatus.BAD_REQUEST, "Validation failed", req.getRequestURI(), details);
+        // Name the offending fields so every form shows what to correct, not a bare "Validation failed".
+        StringBuilder message = new StringBuilder();
+        fields.forEach((field, problem) -> {
+            if (message.length() > 0) message.append("; ");
+            message.append(humanField(field)).append(": ").append(problem == null ? "is invalid" : problem);
+        });
+        ex.getBindingResult().getGlobalErrors().forEach(global -> {
+            if (message.length() > 0) message.append("; ");
+            message.append(global.getDefaultMessage());
+        });
+        return error(HttpStatus.BAD_REQUEST, message.length() == 0 ? "Validation failed" : message.toString(), req.getRequestURI(), details);
     }
 
     @ExceptionHandler({org.springframework.transaction.CannotCreateTransactionException.class,
@@ -78,6 +88,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> unknown(Exception ex, HttpServletRequest req) {
         log.error("Unhandled request failure for {}", req.getRequestURI(), ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error", req.getRequestURI(), null);
+    }
+
+    /** "vehicleLimit" → "Vehicle limit", "registrationDetails.driverName" → "Driver name". */
+    static String humanField(String field) {
+        String leaf = field.substring(field.lastIndexOf('.') + 1).replaceAll("\\[\\d+]", "");
+        String spaced = leaf.replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(java.util.Locale.ROOT);
+        return spaced.isEmpty() ? field : Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String message, String path, Map<String, Object> details) {

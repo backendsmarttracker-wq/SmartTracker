@@ -36,6 +36,21 @@ public class DeviceEntity {
     private com.trackpro.dto.device.DeviceRegistrationDetails registrationDetails;
     public com.trackpro.dto.device.DeviceRegistrationDetails getRegistrationDetails(){return registrationDetails;}
     public void setRegistrationDetails(com.trackpro.dto.device.DeviceRegistrationDetails value){registrationDetails=value;}
+    @Column(name="odometer_source",length=8) private String odometerSource;
+    @Column(name="gps_odometer_m") private Long gpsOdometerM;
+    @Column(name="gps_odometer_lat") private Double gpsOdometerLat;
+    @Column(name="gps_odometer_lon") private Double gpsOdometerLon;
+    @Column(name="gps_odometer_at") private Instant gpsOdometerAt;
+    public String getOdometerSource(){return odometerSource;}
+    public void setOdometerSource(String value){odometerSource=value;}
+    public Long getGpsOdometerM(){return gpsOdometerM;}
+    public void setGpsOdometerM(Long value){gpsOdometerM=value;}
+    public Double getGpsOdometerLat(){return gpsOdometerLat;}
+    public Double getGpsOdometerLon(){return gpsOdometerLon;}
+    public Instant getGpsOdometerAt(){return gpsOdometerAt;}
+    public void setGpsOdometerAnchor(Double lat,Double lon,Instant at){gpsOdometerLat=lat;gpsOdometerLon=lon;gpsOdometerAt=at;}
+    /** True when mileage comes from the tracker's own odometer rather than accumulated GPS distance. */
+    public boolean hasHardwareOdometer(){return "HARDWARE".equals(odometerSource);}
     @Column(name = "protocol", length = 24)
     private String protocol;
     @Column(name = "odometer_offset_m")

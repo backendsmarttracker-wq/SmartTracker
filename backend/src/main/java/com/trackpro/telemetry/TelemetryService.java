@@ -165,7 +165,14 @@ public class TelemetryService {
         event.setVoltageMv(frame.voltageMv());
         event.setGsmSignal(frame.gsmSignal());
         event.setOdometerM(frame.odometerM());
+        if(frame.odometerM()!=null&&!device.hasHardwareOdometer()){
+            // The tracker started reporting its own odometer: keep a GPS-based calibration continuous.
+            if(!device.isOdometerCalibrationPending()&&device.getOdometerOffsetM()!=null&&device.getGpsOdometerM()!=null)
+                device.setOdometerOffsetM(device.getGpsOdometerM()+device.getOdometerOffsetM()-frame.odometerM());
+            device.setOdometerSource("HARDWARE");
+        }
         if(device.isOdometerCalibrationPending()&&frame.odometerM()!=null){device.setOdometerOffsetM(device.getOdometerOffsetM()-frame.odometerM());device.setOdometerCalibrationPending(false);}
+        if(frame.odometerM()==null&&!device.hasHardwareOdometer())advanceGpsOdometer(device,frame.latitude(),frame.longitude(),frame.speedKph(),frame.gpsFix(),event.getEventTime());
         event.setRawPayload(frame.rawPayload());
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());
@@ -511,7 +518,31 @@ public class TelemetryService {
         }
     }
 
+    /** GPS distance between successive valid fixes: parked drift (<25 m while slower than 5 km/h) and jumps implying more than 250 km/h are ignored. */
+    static void advanceGpsOdometer(DeviceEntity device, Double lat, Double lon, Double speedKph, Boolean gpsFix, Instant at) {
+        if (lat == null || lon == null || at == null || Boolean.FALSE.equals(gpsFix) || (lat == 0d && lon == 0d)
+                || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+        if (device.getGpsOdometerAt() == null || device.getGpsOdometerLat() == null || device.getGpsOdometerLon() == null) {
+            if (device.getGpsOdometerM() == null) device.setGpsOdometerM(0L);
+            device.setGpsOdometerAnchor(lat, lon, at);
+            return;
+        }
+        if (!at.isAfter(device.getGpsOdometerAt())) return;
+        double metres = haversineMetres(device.getGpsOdometerLat(), device.getGpsOdometerLon(), lat, lon);
+        double seconds = Math.max(1d, Duration.between(device.getGpsOdometerAt(), at).toMillis() / 1000d);
+        if (metres < 25 && (speedKph == null || speedKph < 5)) return;
+        if (metres / seconds * 3.6 <= 250) device.setGpsOdometerM((device.getGpsOdometerM() == null ? 0L : device.getGpsOdometerM()) + Math.round(metres));
+        device.setGpsOdometerAnchor(lat, lon, at);
+    }
+
+    static double haversineMetres(double lat1, double lon1, double lat2, double lon2) {
+        double dLat = Math.toRadians(lat2 - lat1), dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 6_371_000d * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
     private static Long calibratedOdometer(DeviceEntity device, Long raw) {
+        if (raw == null && device != null && !device.hasHardwareOdometer() && device.getGpsOdometerM() != null) raw = device.getGpsOdometerM();
         if (raw == null) return null;
         return Math.max(0L, raw + (device.getOdometerOffsetM() == null ? 0L : device.getOdometerOffsetM()));
     }

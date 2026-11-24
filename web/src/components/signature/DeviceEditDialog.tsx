@@ -89,7 +89,7 @@ export default function DeviceEditDialog({ row, onClose, onSaved }: { row: DataR
               <EditableSelect label="Carrier" maxLength={40} value={form.mobileCarrier} disabled={busy} options={CARRIERS.filter(carrier=>carrier!=="Other")} onChange={set("mobileCarrier")}/>
             </div>
           </section>
-          <label className="st-field"><span>Calibrate odometer (km)</span><input className="st-input" type="number" min="0" max="10000000" step="0.001" placeholder="Leave blank to keep current reading" value={odometerKm} disabled={busy} onChange={e => setOdometerKm(e.target.value)} /><small>Enter the dashboard mileage. Requires a tracker odometer reading. Future live readings include this correction; recorded history is preserved.</small></label>
+          <label className="st-field"><span>Calibrate odometer (km)</span><input className="st-input" type="number" min="0" max="10000000" step="0.001" placeholder="Leave blank to keep current reading" value={odometerKm} disabled={busy} onChange={e => setOdometerKm(e.target.value)} /><small>Enter the dashboard mileage. Trackers without their own odometer count GPS distance from this reading. Future live readings include this correction; recorded history is preserved.</small></label>
           <label className="st-field"><span>Notes</span><textarea className="st-input" rows={3} value={form.notes} maxLength={1000} onChange={(e) => set("notes")(e.target.value)} disabled={busy} /></label>
         </div>
         <footer className={styles.foot}>

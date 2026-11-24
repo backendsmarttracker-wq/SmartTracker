@@ -92,12 +92,22 @@ public class DeviceService {
         if(req.registrationDetails()!=null)device.setRegistrationDetails(req.registrationDetails());
         if(req.protocol()!=null)device.setProtocol(req.protocol());
         if (req.odometerKm() != null) {
-            var latest = telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(id)
-                    .orElseThrow(() -> new BadRequestException("An odometer reading from the tracker is required before calibration."));
-            if (latest.getOdometerM() == null) throw new BadRequestException("This tracker has not reported an odometer reading. Configure its mileage reporting first.");
             long desired = req.odometerKm().multiply(java.math.BigDecimal.valueOf(1000)).longValueExact();
-            device.setOdometerOffsetM(desired - latest.getOdometerM());
-            device.setOdometerCalibrationPending(false);
+            Long hardware = device.hasHardwareOdometer()
+                    ? telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(id).map(com.trackpro.model.TelemetryEvent::getOdometerM).orElse(null)
+                    : null;
+            if (hardware != null) {
+                device.setOdometerOffsetM(desired - hardware);
+                device.setOdometerCalibrationPending(false);
+            } else if (device.hasHardwareOdometer()) {
+                // Applied against the tracker's next odometer reading.
+                device.setOdometerOffsetM(desired);
+                device.setOdometerCalibrationPending(true);
+            } else {
+                // GPS-derived odometer: the dashboard reading becomes the base for accumulated GPS distance.
+                device.setOdometerOffsetM(desired - (device.getGpsOdometerM() == null ? 0L : device.getGpsOdometerM()));
+                device.setOdometerCalibrationPending(false);
+            }
         }
         if (req.vehiclePlate() != null) device.setVehiclePlate(blankToNull(req.vehiclePlate()));
         if (req.simNumber() != null) device.setSimNumber(blankToNull(req.simNumber()));
