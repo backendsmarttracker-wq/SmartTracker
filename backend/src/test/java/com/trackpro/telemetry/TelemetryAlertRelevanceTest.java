@@ -29,6 +29,15 @@ class TelemetryAlertRelevanceTest {
         assertTrue(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).satellites(0).build(),()->false));
     }
 
+    @Test void heartbeatsThatCanChangeAnAlarmStateAreQueued(){
+        java.util.function.Supplier<Boolean> off=()->false,none=()->null,on=()->true;
+        assertTrue(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).alarm(DeviceAlarm.SOS).build(),off,none,none));
+        assertTrue(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).lowInternalBattery(true).build(),off,none,none));
+        assertTrue(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).build(),off,on,none),"power restored after a cut");
+        assertTrue(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).lowInternalBattery(false).build(),off,off,on),"battery recovered");
+        assertFalse(TelemetryService.canTriggerAlertRules(heartbeat().ignition(false).lowInternalBattery(false).build(),off,off,off));
+    }
+
     @Test void historyRowsOfATrackerThatNeverReportedVoltageSearchPayloadsOnceAndATransferInvalidatesTheCache(){
         var telemetry=mock(TelemetryEventRepository.class);
         var service=new TelemetryService(mock(DeviceRepository.class),telemetry,mock(FuelReadingRepository.class),null,null,null,Optional.empty(),Optional.empty(),null,null,Optional.empty(),null,null);

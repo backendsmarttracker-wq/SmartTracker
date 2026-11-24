@@ -58,7 +58,7 @@ class HardwareAlertsFlowTest {
   var props=new TelemetryProperties(new TelemetryProperties.Tcp(0,0,false),new TelemetryProperties.Mqtt("","","","","trackpro/devices",false));
   websocket=mock(SimpMessagingTemplate.class); alertService=new AlertService(alerts,devices,websocket,props,new ObjectMapper(),Optional.empty(),mock(DriverScoreService.class));
   var context=mock(AlertRuleContext.class);
-  var evaluator=new AlertRuleEvaluator(List.of(new PowerHardwareRule()),context,alertService,telemetry,null);
+  var evaluator=new AlertRuleEvaluator(List.of(new PowerHardwareRule(),new SecurityTheftRule()),context,alertService,telemetry,null);
   jobs=new com.trackpro.telemetry.TelemetryAlertJobs(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(testDataSource),telemetry,evaluator,testManager);
   var service=new TelemetryService(devices,telemetry,fuels,websocket,props,new ObjectMapper(),Optional.empty(),Optional.empty(),evaluator,alertService,Optional.empty(),mock(TripDetectionService.class),mock(com.trackpro.telemetry.TelemetryIngestGuard.class));org.springframework.test.util.ReflectionTestUtils.setField(service,"alertJobs",alertJobs);
   var broker=mock(IMqttClient.class);
@@ -79,6 +79,14 @@ class HardwareAlertsFlowTest {
   }
   mvc.perform(get("/api/v1/telemetry/alerts").param("deviceId",gateway.getId().toString()).param("unacknowledgedOnly","true")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
   verify(websocket,times(2)).convertAndSend(eq("/topic/alerts"),any(Object.class));
+ }
+ @Test void lateAlarmRecordStillRaisesItsAlarmButNoPositionAlerts() throws Exception {
+  var now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+  packet(gateway.getImei(),"{\"ts\":\""+now+"\",\"lat\":6.5,\"lon\":3.4,\"sats\":9,\"gps_fix\":true,\"ign\":true}");
+  // Arrives after the newer fix: historical. It still raises SOS once; its low satellite count raises nothing.
+  packet(gateway.getImei(),"{\"ts\":\""+now.minusSeconds(600)+"\",\"lat\":6.4,\"lon\":3.3,\"sats\":2,\"gps_fix\":true,\"alarm\":\"sos\"}");
+  var saved=alerts.findByDeviceIdOrderByAlertTimeDesc(gateway.getId(),org.springframework.data.domain.Pageable.unpaged()).getContent();
+  assertThat(saved).extracting(DeviceAlert::getAlertType).containsExactly(AlertType.SOS);
  }
  @Test void missingTelemetryDoesNotCreateHardwareAlerts() throws Exception {
   packet(gateway.getImei(),"{\"ign\":false,\"sats\":null,\"power_cut\":false}");

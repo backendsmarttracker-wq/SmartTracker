@@ -32,6 +32,10 @@ public class TelemetryEvent {
     public String getIngestKey(){return ingestKey;}public void setIngestKey(String key){ingestKey=key;}
     @Column(name="power_cut") private Boolean powerCut;
     @Column(name="gps_fix") private Boolean gpsFix;
+    @Column(name="alarm",length=128) private String alarm;
+    @Column(name="low_internal_battery") private Boolean lowInternalBattery;
+    public String getAlarm(){return alarm;}public void setAlarm(String value){alarm=value;}
+    public Boolean getLowInternalBattery(){return lowInternalBattery;}public void setLowInternalBattery(Boolean value){lowInternalBattery=value;}
     @Column(name="reported_fuel_pct") private Double reportedFuelPct;
     @Column(name="ingest_account_id") private UUID ingestAccountId;
     public Double getReportedFuelPct(){return reportedFuelPct;}public void setReportedFuelPct(Double value){reportedFuelPct=value;}

@@ -101,6 +101,7 @@ public class MqttInboundListener {
         DeviceFrame frame = DeviceFrame.builder()
                 .imei(imei)
                 .powerCut(HardwareSignals.powerCut(json))
+                .alarm(HardwareSignals.alarm(json))
                 .gpsFix(HardwareSignals.gpsFix(json))
                 .eventTime(eventTime)
                 .latitude(latitude)

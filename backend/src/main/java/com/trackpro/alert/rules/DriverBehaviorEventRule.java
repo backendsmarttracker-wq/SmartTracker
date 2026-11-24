@@ -5,12 +5,12 @@ import com.trackpro.alert.AlertType;
 import com.trackpro.alert.dto.AlertEvent;
 import com.trackpro.alert.service.AlertRuleCache;
 import com.trackpro.model.DeviceEntity;
+import com.trackpro.telemetry.DeviceAlarm;
 import com.trackpro.telemetry.DeviceFrame;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -40,16 +40,20 @@ public class DriverBehaviorEventRule implements AlertRule {
                     "Harsh cornering detected"));
         }
 
-        String raw = normalize(current.rawPayload());
-        if (matches(raw, "crash", "collision", "accident") && canFire(device, AlertType.CRASH, current, context)) {
+        // Crash comes only from the typed alarm the tracker protocol decoded; raw payload text is never matched.
+        if (current.hasAlarm(DeviceAlarm.CRASH) && canFire(device, AlertType.CRASH, current, context)) {
             events.add(event(current, device, AlertType.CRASH, AlertSeverity.CRITICAL,
                     "Crash / impact alert triggered"));
-        } else if (matches(raw, "impact", "high g", "high-g", "gforce", "g-force") && canFire(device, AlertType.IMPACT, current, context)) {
-            events.add(event(current, device, AlertType.IMPACT, AlertSeverity.HIGH,
-                    "Impact alert triggered"));
         }
 
         return events;
+    }
+
+    /** A crash reported by a late record still raises one alert; harsh cornering needs live order and is skipped. */
+    @Override
+    public List<AlertEvent> evaluateLateAlarms(DeviceFrame current, DeviceEntity device, AlertRuleContext context) {
+        if (current == null || !current.hasAlarm(DeviceAlarm.CRASH) || !canFire(device, AlertType.CRASH, current, context)) return List.of();
+        return List.of(event(current, device, AlertType.CRASH, AlertSeverity.CRITICAL, "Crash / impact alert triggered (delayed tracker record)"));
     }
 
     private boolean isHarshCornering(DeviceFrame current, DeviceFrame previous) {
@@ -99,17 +103,5 @@ public class DriverBehaviorEventRule implements AlertRule {
     private double headingDelta(double a, double b) {
         double diff = Math.abs(a - b) % 360.0;
         return diff > 180.0 ? 360.0 - diff : diff;
-    }
-
-    private String normalize(String rawPayload) {
-        return rawPayload == null ? "" : rawPayload.toLowerCase(Locale.ROOT);
-    }
-
-    private boolean matches(String raw, String... needles) {
-        if (raw.isBlank()) return false;
-        for (String needle : needles) {
-            if (raw.contains(needle)) return true;
-        }
-        return false;
     }
 }

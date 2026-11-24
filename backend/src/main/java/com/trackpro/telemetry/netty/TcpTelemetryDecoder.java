@@ -1,5 +1,6 @@
 package com.trackpro.telemetry.netty;
 
+import com.trackpro.telemetry.DeviceAlarm;
 import com.trackpro.telemetry.DeviceFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
@@ -101,12 +102,17 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
             case 0x21 -> handleGt06CommandReply(ctx, data, true);
             case 0x10, 0x12, 0x22 -> handleGt06Gps(ctx, data, out, false, protocolNum);
             case 0x13 -> handleGt06Heartbeat(ctx, data, serialNo, out);
-            case 0x16 -> {
+            // GPS + LBS + status alarm records (0x16 standard, 0x26/0x27 extended variants). Acknowledged after storage.
+            case 0x16, 0x26, 0x27 -> {
                 var decoded=new java.util.ArrayList<Object>();
                 handleGt06Gps(ctx, data, decoded, true, protocolNum);
-                if(!decoded.isEmpty())out.add(new TelemetryPacket(List.of((DeviceFrame)decoded.get(0)),gt06Response((byte)0x16,serialNo)));
-                log.warn("GT06 alarm frame from IMEI={}", ctx.channel().attr(IMEI_KEY).get());
+                if(!decoded.isEmpty()){
+                    DeviceFrame frame=(DeviceFrame)decoded.get(0);
+                    out.add(new TelemetryPacket(List.of(frame),gt06Response((byte)protocolNum,serialNo)));
+                    log.info("GT06 alarm 0x{} from IMEI={} alarm={}", Integer.toHexString(protocolNum), frame.imei(), frame.alarm());
+                }
             }
+            case 0x19 -> handleGt06LbsAlarm(ctx, data, serialNo, out);
             default -> log.debug("GT06 unknown protocol 0x{} length={}", Integer.toHexString(protocolNum), dataLen);
         }}catch(java.time.DateTimeException|IndexOutOfBoundsException malformed){ProtocolChecks.bad(ctx);}
         return true;
@@ -148,13 +154,15 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         Boolean ignition = (terminalInfo & 0x02) != 0;
         ctx.channel().attr(GT06_ACC_KEY).set(ignition);
         Integer gsmSignal = data.length > 2 ? data[2] & 0xFF : null;
+        Integer voltageLevel = data.length > 1 ? data[1] & 0xFF : null;
 
         // Heartbeats carry no device clock. Leaving the time unset stamps server receipt time without an ingest
         // identity; being position-less, the frame never makes a later real fix look historical.
         out.add(new TelemetryPacket(List.of(DeviceFrame.builder()
                 .imei(imei)
                 .ignition(ignition)
-                .powerCut(((terminalInfo >> 3) & 0x07) == 2)
+                .powerCut(gt06PowerCut(terminalInfo, 0))
+                .lowInternalBattery(gt06LowBattery(terminalInfo, voltageLevel, 0))
                 .gsmSignal(gsmSignal)
                 .rawPayload(HexFormat.of().formatHex(data))
                 .build()),gt06Response((byte)0x13,serialNo)));
@@ -191,18 +199,26 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         if ((flags & 0x0800) != 0) lon = -lon;
 
         Boolean powerCut = null;
+        Boolean lowBattery = null;
+        DeviceAlarm alarmType = null;
+        Integer gsmSignal = null;
         // GPS (0x10) and GPS+LBS (0x12) records carry no ACC field; course word bit 15 is reserved, not ignition.
         // Only GPS+LBS 2 (0x22, ACC byte after the 8-byte cell block) and alarm status bytes report ACC directly;
         // otherwise the unit's last reported ACC state is carried forward.
         Boolean acc = null;
         if (protocol == 0x22 && data.length >= 27) acc = data[26] != 0;
         if (alarm && data.length > 18) {
+            // The LBS block starts with its own length (including the length byte); 0 means no cell data.
             int lbsLength = data[18] & 0xFF;
-            int statusOffset = 18 + lbsLength;
-            if (lbsLength == 9 && data.length >= statusOffset + 5) {
+            int statusOffset = lbsLength == 0 ? 19 : 18 + lbsLength;
+            if (data.length >= statusOffset + 4) {
                 int terminal = data[statusOffset] & 0xFF;
+                int voltageLevel = data[statusOffset + 1] & 0xFF;
+                gsmSignal = data[statusOffset + 2] & 0xFF;
                 int alarmCode = data[statusOffset + 3] & 0xFF;
-                powerCut = ((terminal >> 3) & 0x07) == 2 || alarmCode == 2;
+                alarmType = gt06Alarm(alarmCode);
+                powerCut = gt06PowerCut(terminal, alarmCode);
+                lowBattery = gt06LowBattery(terminal, voltageLevel, alarmCode);
                 acc = (terminal & 0x02) != 0;
             }
         }
@@ -213,6 +229,9 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         out.add(DeviceFrame.builder()
                 .imei(imei)
                 .powerCut(powerCut)
+                .lowInternalBattery(lowBattery)
+                .alarm(alarmType)
+                .gsmSignal(gsmSignal)
                 .gpsFix(gt06Positioned(flags))
                 .eventTime(eventTime)
                 .latitude(lat)
@@ -223,6 +242,77 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .ignition(ignition)
                 .rawPayload(HexFormat.of().formatHex(data))
                 .build());
+    }
+
+    /**
+     * LBS alarm (0x19): cell block (MCC 2, MNC 1, LAC 2, cell 3, optionally preceded by a 6-byte date) followed by
+     * the 5-byte status block (terminal info, voltage level, GSM signal, alarm, language). No position; stamped at
+     * receipt. Acknowledged like the other alarm records.
+     */
+    private void handleGt06LbsAlarm(ChannelHandlerContext ctx, byte[] data, int serialNo, List<Object> out) {
+        String imei = ctx.channel().attr(IMEI_KEY).get();
+        if (imei == null || data.length < 13) return;
+        int status = data.length - 5;
+        int terminal = data[status] & 0xFF;
+        int voltageLevel = data[status + 1] & 0xFF;
+        int alarmCode = data[status + 3] & 0xFF;
+        boolean acc = (terminal & 0x02) != 0;
+        ctx.channel().attr(GT06_ACC_KEY).set(acc);
+        DeviceFrame frame = DeviceFrame.builder()
+                .imei(imei)
+                .ignition(acc)
+                .powerCut(gt06PowerCut(terminal, alarmCode))
+                .lowInternalBattery(gt06LowBattery(terminal, voltageLevel, alarmCode))
+                .alarm(gt06Alarm(alarmCode))
+                .gsmSignal(data[status + 2] & 0xFF)
+                .rawPayload(HexFormat.of().formatHex(data))
+                .build();
+        out.add(new TelemetryPacket(List.of(frame), gt06Response((byte) 0x19, serialNo)));
+        log.info("GT06 LBS alarm from IMEI={} alarm={}", imei, frame.alarm());
+    }
+
+    /**
+     * GT06 alarm byte (status block byte 4). Model-specific overlays are not applied: 0x09 means towing only on a few
+     * models and vibration on the rest, so it is reported as shock; harsh-driving codes differ per model and are
+     * ignored.
+     */
+    static DeviceAlarm gt06Alarm(int code) {
+        return switch (code) {
+            case 0x01 -> DeviceAlarm.SOS;
+            case 0x02 -> DeviceAlarm.POWER_CUT;
+            case 0x03, 0x09 -> DeviceAlarm.SHOCK;
+            case 0x04 -> DeviceAlarm.GEOFENCE_ENTER;
+            case 0x05 -> DeviceAlarm.GEOFENCE_EXIT;
+            case 0x06 -> DeviceAlarm.OVERSPEED;
+            case 0x0E, 0x0F, 0x19 -> DeviceAlarm.LOW_BATTERY;
+            case 0x11 -> DeviceAlarm.POWER_OFF;
+            case 0x0C, 0x13, 0x25 -> DeviceAlarm.TAMPER;
+            case 0x14 -> DeviceAlarm.DOOR;
+            case 0x30 -> DeviceAlarm.JAMMING;
+            default -> null;
+        };
+    }
+
+    /**
+     * External power state from terminal info bits 3-5 (0 normal, 1 shock, 2 power cut, 3 low battery, 4 SOS) and
+     * the alarm byte. While another alarm occupies those bits the power state is unknown unless the unit is charging.
+     */
+    static Boolean gt06PowerCut(int terminalInfo, int alarmCode) {
+        int status = (terminalInfo >> 3) & 0x07;
+        if (alarmCode == 0x02 || status == 2) return true;
+        if (status == 0 || (terminalInfo & 0x04) != 0) return false;
+        return null;
+    }
+
+    /**
+     * Internal battery from the voltage level byte (0 no power, 1 extremely low, 2 very low / low-battery alarm,
+     * 3 low, 4 medium, 5 high, 6 very high), the low-battery terminal status and low-battery alarm codes.
+     * Level 0 is unknown: several firmwares never fill it.
+     */
+    static Boolean gt06LowBattery(int terminalInfo, Integer voltageLevel, int alarmCode) {
+        if (((terminalInfo >> 3) & 0x07) == 3 || alarmCode == 0x0E || alarmCode == 0x0F) return true;
+        if (voltageLevel == null || voltageLevel == 0 || voltageLevel > 6) return null;
+        return voltageLevel <= 2;
     }
 
     /** Course/status word bit 12 (0x1000): the receiver had a position fix when the sample was taken. */
@@ -372,6 +462,9 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 .gpsFix(teltonikaFix(satellites, latRaw, lonRaw))
                 .ignition(io.ignition())
                 .voltageMv(io.voltageMv())
+                .powerCut(io.unplugged())
+                .lowInternalBattery(teltonikaLowBattery(io.internalBatteryMv()))
+                .alarm(DeviceAlarm.join(teltonikaAlarms(io)))
                 .gsmSignal(io.gsmSignal())
                 .odometerM(io.odometerM() != null ? io.odometerM() : io.tripOdometerM())
                 .rawPayload(teltonikaRawPayload(codec, io))
@@ -387,9 +480,10 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
         Boolean movement = null;
         Integer internalBatteryMv = null;
         Integer speedKph = null;
+        Boolean unplugged = null;
         Map<Long, Long> values = new LinkedHashMap<>();
 
-        readUnsignedIoId(in, codec);
+        long eventIoId = readUnsignedIoId(in, codec);
         long total = readUnsignedIoCount(in, codec);
         long observed=0;
         int[] widths = {1, 2, 4, 8};
@@ -405,6 +499,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
                 if (id == 240) movement = value == 1;
                 if (id == 66) voltageMv = (int) value;
                 if (id == 67) internalBatteryMv = (int) value;
+                if (id == 252) unplugged = value == 1 ? Boolean.TRUE : value == 0 ? Boolean.FALSE : null;
                 if (id == 21) gsmSignal = (int) value;
                 if (id == 16) odometerM = value;
                 if (id == 199) tripOdometerM = value;
@@ -428,7 +523,7 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
             ignition = ignition == null ? false : ignition;
         }
         return new TeltonikaIo(ignition, movement, voltageMv, internalBatteryMv, gsmSignal,
-                odometerM, tripOdometerM, speedKph, values);
+                odometerM, tripOdometerM, speedKph, unplugged, eventIoId, values);
     }
 
     private String teltonikaRawPayload(int codec, TeltonikaIo io) {
@@ -572,6 +667,35 @@ public class TcpTelemetryDecoder extends ByteToMessageDecoder {
             Long odometerM,
             Long tripOdometerM,
             Integer speedKph,
+            Boolean unplugged,
+            long eventIoId,
             Map<Long, Long> values
     ) {}
+
+    /** Below 3.5 V the backup cell is low; at 3.7 V or more it is healthy; in between the state is left unknown. */
+    static Boolean teltonikaLowBattery(Integer internalBatteryMv) {
+        if (internalBatteryMv == null || internalBatteryMv <= 0) return null;
+        if (internalBatteryMv < 3500) return true;
+        return internalBatteryMv >= 3700 ? Boolean.FALSE : null;
+    }
+
+    /**
+     * Teltonika sends towing (246), crash (247), jamming (249) and alarm (236) elements in every periodic record when
+     * enabled, so a value alone is a status. Only the record whose event IO id names the element is the event.
+     */
+    static java.util.Set<DeviceAlarm> teltonikaAlarms(long eventIoId, Map<Long, Long> values) {
+        var alarms = java.util.EnumSet.noneOf(DeviceAlarm.class);
+        Long value = values.get(eventIoId);
+        if (value == null || value <= 0) return alarms;
+        if (eventIoId == 246) alarms.add(DeviceAlarm.TOWING);
+        if (eventIoId == 247) alarms.add(DeviceAlarm.CRASH);
+        if (eventIoId == 249) alarms.add(DeviceAlarm.JAMMING);
+        if (eventIoId == 236) alarms.add(DeviceAlarm.SOS);
+        if (eventIoId == 252 && value == 1) alarms.add(DeviceAlarm.POWER_CUT);
+        return alarms;
+    }
+
+    private static java.util.Set<DeviceAlarm> teltonikaAlarms(TeltonikaIo io) {
+        return teltonikaAlarms(io.eventIoId(), io.values());
+    }
 }

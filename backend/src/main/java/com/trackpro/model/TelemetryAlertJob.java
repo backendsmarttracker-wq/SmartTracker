@@ -16,11 +16,15 @@ public class TelemetryAlertJob {
     @Column(name="attempts",nullable=false) private int attempts;
     @Column(name="next_attempt") private Instant nextAttempt;
     @Column(name="last_error",length=100) private String lastError;
+    /** Late (historical) record: only its device alarms are evaluated, never position-derived rules. */
+    @Column(name="alarm_only",nullable=false) private boolean alarmOnly;
 
     protected TelemetryAlertJob(){}
     public TelemetryAlertJob(TelemetryEvent event){
         eventId=event.getId();deviceId=event.getDevice().getId();receivedAt=event.getReceivedAt();eventTime=event.getEventTime();nextAttempt=receivedAt;
     }
+    public TelemetryAlertJob(TelemetryEvent event,boolean alarmOnly){this(event);this.alarmOnly=alarmOnly;}
+    public boolean isAlarmOnly(){return alarmOnly;}
     public UUID getEventId(){return eventId;}
     public UUID getDeviceId(){return deviceId;}
     public String getStatus(){return status;}

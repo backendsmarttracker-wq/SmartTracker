@@ -13,7 +13,8 @@ public final class AlertPreferenceKey {
         case CRASH,IMPACT->"crash";case UNEXPECTED_MOVEMENT->"unexpectedMovement";case SOS->"sos";
         case SERVICE_DUE->"serviceDue";case TEMPERATURE_ALERT->"temperature";case WEIGHT_LOAD_CHANGE->"weightLoad";
         case IDLE_EXCEEDED->"idling";case IGNITION_ON,IGNITION_OFF,IGNITION_ANOMALY->"ignition";
-        case VIBRATION_SHOCK->"vibrationShock";case DOOR_OPEN->"doorIntrusion";default->null;
+        case VIBRATION_SHOCK->"vibrationShock";case DOOR_OPEN->"doorIntrusion";
+        case DEVICE_TAMPER->"deviceDisassemble";case TOWING->"unexpectedMovement";case GPS_JAMMING->"gpsSignalLoss";case POWER_RESTORED->"powerCut";default->null;
     };}
     public static String module(AlertType type){return switch(type){case LOW_FUEL,FUEL_DRAINAGE->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
 }

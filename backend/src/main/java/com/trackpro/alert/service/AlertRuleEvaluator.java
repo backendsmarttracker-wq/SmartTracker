@@ -60,6 +60,14 @@ public class AlertRuleEvaluator {
         if(cache!=null){cache.setLastSeen(device.getId(),payload.eventTime()==null?Instant.now():payload.eventTime());cache.setLastLocation(device.getId(),toDto(payload,device));}
     }
 
+    /**
+     * A record that arrived after a newer position: only its device alarms (SOS, power cut, tamper, towing, crash...)
+     * are raised. Position-derived rules, the previous-frame lookup and the cached last location are left alone.
+     */
+    public void evaluateAlarmsCommitted(DeviceFrame payload,DeviceEntity device){
+        for(AlertRule rule:rules)for(AlertEvent event:rule.evaluateLateAlarms(payload,device,context))alertService.fire(event);
+    }
+
     private DeviceFrame loadPreviousFrame(UUID deviceId,DeviceFrame current){
         Instant at=current.eventTime()==null?Instant.now():current.eventTime();
         if(cache!=null){var cached=cache.getLastLocation(deviceId).map(this::toFrame).orElse(null);

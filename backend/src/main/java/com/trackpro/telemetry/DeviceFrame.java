@@ -23,8 +23,16 @@ public record DeviceFrame(
         Double fuelLevelPct,
         String rawPayload,
         Boolean powerCut,
-        Boolean gpsFix
+        Boolean gpsFix,
+        /** Comma-separated {@link DeviceAlarm} names the tracker reported for this record; null when none. */
+        String alarm,
+        /** Tracker's own (internal/backup) battery is low; null when the record does not say. */
+        Boolean lowInternalBattery
 ) {
+    /** Typed view of {@link #alarm()}. */
+    public java.util.Set<DeviceAlarm> alarms() { return DeviceAlarm.parse(alarm); }
+    public boolean hasAlarm(DeviceAlarm value) { return alarms().contains(value); }
+
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {
@@ -45,6 +53,8 @@ public record DeviceFrame(
         private String rawPayload;
         private Boolean powerCut;
         private Boolean gpsFix;
+        private String alarm;
+        private Boolean lowInternalBattery;
 
         public Builder imei(String v)         { this.imei = v; return this; }
         public Builder eventTime(Instant v)   { this.eventTime = v; return this; }
@@ -64,11 +74,14 @@ public record DeviceFrame(
 
         public Builder powerCut(Boolean v) { this.powerCut = v; return this; }
         public Builder gpsFix(Boolean v) { this.gpsFix = v; return this; }
+        public Builder alarm(String v) { this.alarm = v == null || v.isBlank() ? null : v; return this; }
+        public Builder alarm(DeviceAlarm... v) { this.alarm = DeviceAlarm.of(v); return this; }
+        public Builder lowInternalBattery(Boolean v) { this.lowInternalBattery = v; return this; }
 
         public DeviceFrame build() {
             return new DeviceFrame(imei, eventTime, latitude, longitude, altitudeM,
                     speedKph, headingDeg, accuracyM, satellites, ignition,
-                    voltageMv, gsmSignal, odometerM, fuelLevelPct, rawPayload, powerCut, gpsFix);
+                    voltageMv, gsmSignal, odometerM, fuelLevelPct, rawPayload, powerCut, gpsFix, alarm, lowInternalBattery);
         }
     }
 }

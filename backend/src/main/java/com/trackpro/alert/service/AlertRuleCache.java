@@ -107,6 +107,15 @@ public class AlertRuleCache {
         catch (Exception e) { return Optional.empty(); }
     }
 
+    /** Small per-tracker rule state (e.g. a latched power-cut episode); expires after 48 h without a refresh. */
+    public void setDeviceState(UUID deviceId, String name, String value) {
+        state.put(key("vehicle", deviceId, "state", name), value, DEFAULT_TTL);
+    }
+
+    public Optional<String> getDeviceState(UUID deviceId, String name) {
+        return Optional.ofNullable(state.get(key("vehicle", deviceId, "state", name)));
+    }
+
     public void setCounter(UUID deviceId, String name, long value) {
         state.put(key("vehicle", deviceId, "counter", name), Long.toString(value), DEFAULT_TTL);
     }

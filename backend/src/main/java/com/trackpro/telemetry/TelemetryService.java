@@ -175,6 +175,7 @@ public class TelemetryService {
         if(frame.odometerM()==null&&!device.hasHardwareOdometer())advanceGpsOdometer(device,frame.latitude(),frame.longitude(),frame.speedKph(),frame.gpsFix(),event.getEventTime());
         event.setRawPayload(frame.rawPayload());
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
+        event.setAlarm(frame.alarm());event.setLowInternalBattery(frame.lowInternalBattery());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());
         telemetryRepository.save(event);
         if(latestState!=null)latestState.record(event);
@@ -185,8 +186,15 @@ public class TelemetryService {
         if (frame.fuelLevelPct() != null) {
             persistFuelReading(device, frame.fuelLevelPct(), null, null, null, null, null, null,event.getEventTime(),!historical);
         }
-        if(historical)return toDto(event);
-        if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event)))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event));
+        if(historical){
+            // A late alarm record (a newer position already exists) still raises its alarm once; position-derived
+            // rules are skipped for it. Records from before an ownership transfer never alert.
+            boolean visible=device.getDataVisibleFrom()==null||!event.getEventTime().isBefore(device.getDataVisibleFrom());
+            if(visible&&DeviceAlarm.hasIncident(frame.alarm()))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event,true));
+            return toDto(event);
+        }
+        if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event),()->previousFlag(telemetryRepository.findPreviousPowerCut(device.getId(),event.getEventTime(),event.getId(),org.springframework.data.domain.PageRequest.of(0,1))),
+                ()->previousFlag(telemetryRepository.findPreviousLowInternalBattery(device.getId(),event.getEventTime(),event.getId(),org.springframework.data.domain.PageRequest.of(0,1)))))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event));
         else{Instant seen=event.getEventTime();alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),seen)));}
 
         device.setStatus("Online");
@@ -488,13 +496,31 @@ public class TelemetryService {
      * because stationary idling may only be reported through heartbeats.
      */
     static boolean canTriggerAlertRules(DeviceFrame f, java.util.function.Supplier<Boolean> previousIgnition) {
+        return canTriggerAlertRules(f, previousIgnition, () -> null, () -> null);
+    }
+
+    /**
+     * Position-less status frames (heartbeats) only need evaluation when they can change an alert state: an alarm,
+     * power cut or low battery, a restored supply or recovered battery after a reported cut or low battery, or an
+     * ignition change.
+     */
+    static boolean canTriggerAlertRules(DeviceFrame f, java.util.function.Supplier<Boolean> previousIgnition,
+                                        java.util.function.Supplier<Boolean> previousPowerCut,
+                                        java.util.function.Supplier<Boolean> previousLowInternalBattery) {
         if (f.latitude() != null || f.longitude() != null || f.speedKph() != null || f.headingDeg() != null || f.odometerM() != null
                 || f.fuelLevelPct() != null || f.voltageMv() != null || f.satellites() != null) return true;
         if (Boolean.TRUE.equals(f.powerCut()) || Boolean.FALSE.equals(f.gpsFix())) return true;
+        if (f.alarm() != null || Boolean.TRUE.equals(f.lowInternalBattery())) return true;
+        if (Boolean.FALSE.equals(f.powerCut()) && Boolean.TRUE.equals(previousPowerCut.get())) return true;
+        if (Boolean.FALSE.equals(f.lowInternalBattery()) && Boolean.TRUE.equals(previousLowInternalBattery.get())) return true;
         if (f.rawPayload() != null && !HEX_ONLY.matcher(f.rawPayload()).matches()) return true;
         if (f.ignition() == null) return false;
         if (f.ignition()) return true;
         return !Boolean.FALSE.equals(previousIgnition.get());
+    }
+
+    private static Boolean previousFlag(java.util.List<Boolean> rows) {
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private Boolean previousIgnition(UUID deviceId, TelemetryEvent current) {

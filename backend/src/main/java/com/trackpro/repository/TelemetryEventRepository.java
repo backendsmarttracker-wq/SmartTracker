@@ -24,6 +24,12 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
   @Query("select t.ignition from TelemetryEvent t where t.device.id=:device and t.eventTime<=:at and t.id<>:id and t.ignition is not null"
       + " order by t.eventTime desc,t.receivedAt desc,t.id desc")
   List<Boolean> findPreviousIgnition(@Param("device") UUID deviceId,@Param("at") Instant eventTime,@Param("id") UUID id,Pageable page);
+  @Query("select t.powerCut from TelemetryEvent t where t.device.id=:device and t.eventTime<=:at and t.id<>:id and t.powerCut is not null"
+      + " order by t.eventTime desc,t.receivedAt desc,t.id desc")
+  List<Boolean> findPreviousPowerCut(@Param("device") UUID deviceId,@Param("at") Instant eventTime,@Param("id") UUID id,Pageable page);
+  @Query("select t.lowInternalBattery from TelemetryEvent t where t.device.id=:device and t.eventTime<=:at and t.id<>:id and t.lowInternalBattery is not null"
+      + " order by t.eventTime desc,t.receivedAt desc,t.id desc")
+  List<Boolean> findPreviousLowInternalBattery(@Param("device") UUID deviceId,@Param("at") Instant eventTime,@Param("id") UUID id,Pageable page);
   /** Newest report by device event time; receipt time and id only break ties. */
   Optional<TelemetryEvent> findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(UUID deviceId);
   Page<TelemetryEvent> findByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(UUID deviceId,Pageable pageable);

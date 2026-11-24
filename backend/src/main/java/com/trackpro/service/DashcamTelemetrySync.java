@@ -50,6 +50,7 @@ public class DashcamTelemetrySync {
                 telemetryService.ingestTelemetry(DeviceFrame.builder()
                         .imei(device.getImei())
                         .powerCut(com.trackpro.telemetry.HardwareSignals.powerCut(attributes))
+                        .alarm(com.trackpro.telemetry.HardwareSignals.alarm(attributes))
                         .gpsFix(com.trackpro.telemetry.HardwareSignals.gpsFix(position))
                         .eventTime(fixTime)
                         .latitude(nullableDouble(position, "latitude"))

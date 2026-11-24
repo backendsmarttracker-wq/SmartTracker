@@ -22,7 +22,7 @@ class TelemetryAlertJobsTest {
     TelemetryAlertJobsTest(){
         jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,data_visible_from TIMESTAMP)");
         // Deliberately no telemetry_events table: claiming and ordering must never read the telemetry history.
-        jdbc.execute("CREATE TABLE telemetry_alert_jobs(event_id UUID PRIMARY KEY,device_id UUID NOT NULL,received_at TIMESTAMP NOT NULL,event_time TIMESTAMP NOT NULL,status VARCHAR(16) NOT NULL,attempts INTEGER NOT NULL,next_attempt TIMESTAMP,last_error VARCHAR(100))");
+        jdbc.execute("CREATE TABLE telemetry_alert_jobs(event_id UUID PRIMARY KEY,device_id UUID NOT NULL,received_at TIMESTAMP NOT NULL,event_time TIMESTAMP NOT NULL,status VARCHAR(16) NOT NULL,attempts INTEGER NOT NULL,next_attempt TIMESTAMP,last_error VARCHAR(100),alarm_only BOOLEAN DEFAULT FALSE NOT NULL)");
         jdbc.execute("CREATE TABLE probe_effects(id UUID PRIMARY KEY)");device.setId(UUID.randomUUID());device.setImei("990000000000001");jdbc.update("INSERT INTO devices(id) VALUES(?)",device.getId());
     }
     UUID pending(Instant at){

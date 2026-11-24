@@ -5,17 +5,18 @@ import com.trackpro.alert.AlertType;
 import com.trackpro.alert.dto.AlertEvent;
 import com.trackpro.alert.service.AlertRuleCache;
 import com.trackpro.model.DeviceEntity;
+import com.trackpro.telemetry.DeviceAlarm;
 import com.trackpro.telemetry.DeviceFrame;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * Security alerts that come from normalized telemetry and device event payloads.
+ * Security alerts: movement with the ignition off, and SOS, tamper, towing, door and shock alarms decoded by the
+ * tracker protocol. Alarms come only from typed decoder fields, never from text found in the raw payload.
  */
 @Component
 public class SecurityTheftRule implements AlertRule {
@@ -23,6 +24,8 @@ public class SecurityTheftRule implements AlertRule {
     private static final double MOVING_SPEED_KMH = 5.0;
     private static final double MOVEMENT_DISTANCE_M = 30.0;
     private static final Duration EVENT_COOLDOWN = Duration.ofMinutes(2);
+    private static final Duration ALARM_EPISODE_GAP = Duration.ofMinutes(10);
+    private final DeviceAlarmState state = new DeviceAlarmState();
 
     @Override
     public AlertType getType() {
@@ -39,22 +42,40 @@ public class SecurityTheftRule implements AlertRule {
                     "Vehicle movement detected while ignition is OFF"));
         }
 
-        String raw = normalize(current.rawPayload());
-        if (matches(raw, "sos", "panic", "emergency") && canFire(device, AlertType.SOS, current, context)) {
-            events.add(event(current, device, AlertType.SOS, AlertSeverity.CRITICAL,
-                    "SOS / panic button alert triggered"));
-        }
-        if (matches(raw, "shock", "vibration", "vibrate", "impact", "tamper") && canFire(device, AlertType.VIBRATION_SHOCK, current, context)) {
-            events.add(event(current, device, AlertType.VIBRATION_SHOCK, AlertSeverity.HIGH,
-                    "Vibration / shock detected while parked"));
-        }
-        if (matches(raw, "door_open", "dooropen", "door opened", "intrusion") && canFire(device, AlertType.DOOR_OPEN, current, context)) {
-            events.add(event(current, device, AlertType.DOOR_OPEN, AlertSeverity.HIGH,
-                    "Door open / intrusion alert triggered"));
-        }
-
+        events.addAll(alarms(current, device, context, false));
         return events;
     }
+
+    /** Late record: its SOS, tamper, towing and door alarms still raise one alert each; movement is not inferred. */
+    @Override
+    public List<AlertEvent> evaluateLateAlarms(DeviceFrame current, DeviceEntity device, AlertRuleContext context) {
+        return current == null ? List.of() : alarms(current, device, context, true);
+    }
+
+    /**
+     * Typed alarms decoded from the tracker protocol. Trackers repeat held alarms on every report while they last,
+     * so each alarm raises one alert per episode (not seen within {@link #ALARM_EPISODE_GAP}).
+     */
+    private List<AlertEvent> alarms(DeviceFrame current, DeviceEntity device, AlertRuleContext context, boolean late) {
+        List<AlertEvent> events = new ArrayList<>();
+        var reported = current.alarms();
+        if (reported.isEmpty()) return events;
+        Instant at = alertTime(current);
+        for (var alarm : ALARMS) {
+            if (!reported.contains(alarm.alarm()) || (late && !alarm.alarm().incident())) continue;
+            if (!state.newEpisode(device, alarm.alarm().name(), at, ALARM_EPISODE_GAP, context)) continue;
+            events.add(event(current, device, alarm.type(), alarm.severity(), late ? alarm.message() + " (delayed tracker record)" : alarm.message()));
+        }
+        return events;
+    }
+
+    private record AlarmAlert(DeviceAlarm alarm, AlertType type, AlertSeverity severity, String message) {}
+    private static final List<AlarmAlert> ALARMS = List.of(
+            new AlarmAlert(DeviceAlarm.SOS, AlertType.SOS, AlertSeverity.CRITICAL, "SOS / panic button alert triggered"),
+            new AlarmAlert(DeviceAlarm.TAMPER, AlertType.DEVICE_TAMPER, AlertSeverity.HIGH, "Tracker tamper / removal detected"),
+            new AlarmAlert(DeviceAlarm.TOWING, AlertType.TOWING, AlertSeverity.HIGH, "Towing detected: vehicle moved with ignition off"),
+            new AlarmAlert(DeviceAlarm.DOOR, AlertType.DOOR_OPEN, AlertSeverity.HIGH, "Door open / intrusion alert triggered"),
+            new AlarmAlert(DeviceAlarm.SHOCK, AlertType.VIBRATION_SHOCK, AlertSeverity.MEDIUM, "Vibration / shock detected"));
 
     private boolean isTowMovement(DeviceFrame current, DeviceFrame previous) {
         if (!Boolean.FALSE.equals(current.ignition())) return false;
@@ -96,18 +117,6 @@ public class SecurityTheftRule implements AlertRule {
 
     private Instant alertTime(DeviceFrame current) {
         return current.eventTime() != null ? current.eventTime() : Instant.now();
-    }
-
-    private String normalize(String rawPayload) {
-        return rawPayload == null ? "" : rawPayload.toLowerCase(Locale.ROOT);
-    }
-
-    private boolean matches(String raw, String... needles) {
-        if (raw.isBlank()) return false;
-        for (String needle : needles) {
-            if (raw.contains(needle)) return true;
-        }
-        return false;
     }
 
     private double distanceMeters(double lat1, double lon1, double lat2, double lon2) {

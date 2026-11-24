@@ -37,7 +37,7 @@ public class TelemetryAlertJobs {
     public TelemetryAlertJobs(NamedParameterJdbcTemplate jdbc,TelemetryEventRepository events,AlertRuleEvaluator rules,PlatformTransactionManager manager){
         this.jdbc=jdbc;this.events=events;this.rules=rules;tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);tx.setTimeout(20);
     }
-    private record Candidate(UUID id,int attempts,UUID device,Instant eventTime){}
+    private record Candidate(UUID id,int attempts,UUID device,Instant eventTime,boolean alarmOnly){}
     /** Read model for later metrics: ready-or-leased work, terminal failures and the age of the oldest open job. */
     public record Backlog(long pending,long dead,Duration oldestPendingAge){}
 
@@ -71,13 +71,13 @@ public class TelemetryAlertJobs {
         Instant now=Instant.now();
         List<Candidate> rows=tx.execute(status->{
             var ready=jdbc.query("""
-                SELECT j.event_id,j.attempts,j.device_id,j.event_time FROM telemetry_alert_jobs j
+                SELECT j.event_id,j.attempts,j.device_id,j.event_time,j.alarm_only FROM telemetry_alert_jobs j
                 WHERE j.status IN ('PENDING','RETRY') AND j.next_attempt<=:now AND j.attempts<:max
                 AND NOT EXISTS(SELECT 1 FROM telemetry_alert_jobs prior WHERE prior.device_id=j.device_id AND prior.status IN ('PENDING','RETRY')
                     AND (prior.received_at<j.received_at OR (prior.received_at=j.received_at AND prior.event_id<j.event_id)))
                 ORDER BY j.received_at,j.event_id LIMIT :limit FOR UPDATE SKIP LOCKED
                 """,Map.of("now",Timestamp.from(now),"max",MAX_ATTEMPTS,"limit",limit),
-                (r,n)->new Candidate(r.getObject("event_id",UUID.class),r.getInt("attempts")+1,r.getObject("device_id",UUID.class),r.getTimestamp("event_time").toInstant()));
+                (r,n)->new Candidate(r.getObject("event_id",UUID.class),r.getInt("attempts")+1,r.getObject("device_id",UUID.class),r.getTimestamp("event_time").toInstant(),r.getBoolean("alarm_only")));
             if(!ready.isEmpty())jdbc.update("UPDATE telemetry_alert_jobs SET attempts=attempts+1,next_attempt=:lease WHERE event_id IN (:ids)",
                 Map.of("lease",Timestamp.from(now.plus(LEASE)),"ids",ready.stream().map(Candidate::id).toList()));
             return ready;
@@ -94,8 +94,8 @@ public class TelemetryAlertJobs {
             var frame=DeviceFrame.builder().imei(device.getImei()).eventTime(event.getEventTime()).latitude(event.getLatitude()).longitude(event.getLongitude())
                 .altitudeM(event.getAltitudeM()).speedKph(event.getSpeedKph()).headingDeg(event.getHeadingDeg()).accuracyM(event.getAccuracyM()).satellites(event.getSatellites())
                 .ignition(event.getIgnition()).voltageMv(event.getVoltageMv()).gsmSignal(event.getGsmSignal()).odometerM(event.getOdometerM())
-                .powerCut(event.getPowerCut()).gpsFix(event.getGpsFix()).fuelLevelPct(event.getReportedFuelPct()).rawPayload(event.getRawPayload()).build();
-            rules.evaluateCommitted(frame,device);
+                .powerCut(event.getPowerCut()).gpsFix(event.getGpsFix()).alarm(event.getAlarm()).lowInternalBattery(event.getLowInternalBattery()).fuelLevelPct(event.getReportedFuelPct()).rawPayload(event.getRawPayload()).build();
+            if(job.alarmOnly())rules.evaluateAlarmsCommitted(frame,device);else rules.evaluateCommitted(frame,device);
             finish(job);
         });}catch(RuntimeException failure){
             String error=failure.getClass().getSimpleName();if(error.length()>100)error=error.substring(0,100);
