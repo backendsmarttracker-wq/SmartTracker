@@ -103,7 +103,7 @@ export default function AdminOverviewPage() {
   // Alert severity breakdown from real alerts
   const severityMap: Record<string, number> = {};
   alerts.forEach(a => { const k = a.severity ?? a.alertType ?? "INFO"; severityMap[k] = (severityMap[k] ?? 0) + 1; });
-  const severityColors: Record<string, string> = { CRITICAL: "var(--st-red)", WARNING: "var(--st-amber)", INFO: "var(--st-green)", High: "var(--st-amber)", Medium: "var(--st-amber)", Low: "var(--st-green)", Critical: "var(--st-red)" };
+  const severityColors: Record<string, string> = { CRITICAL: "var(--st-red)", HIGH: "#ea580c", MEDIUM: "var(--st-amber)", LOW: "var(--st-blue)", WARNING: "var(--st-amber)", INFO: "var(--st-green)", High: "var(--st-amber)", Medium: "var(--st-amber)", Low: "var(--st-green)", Critical: "var(--st-red)" };
   const alertSeverityData = Object.entries(severityMap).map(([name, value]) => ({ name, value, color: severityColors[name] ?? "var(--st-muted)" }));
 
   const recentOrgs = [...orgs].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).slice(0, 5);
@@ -146,7 +146,7 @@ export default function AdminOverviewPage() {
                 <XAxis type="number" tick={{ fill: "var(--st-muted)", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
                 <YAxis type="category" dataKey="name" tick={{ fill: "var(--st-muted)", fontSize: 10 }} axisLine={false} tickLine={false} width={90} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="devices" fill="var(--st-surface)" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="devices" fill="var(--st-blue)" radius={[0, 4, 4, 0]} barSize={18} />
               </BarChart>
             </ResponsiveContainer>
           )}

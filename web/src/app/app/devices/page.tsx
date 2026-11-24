@@ -23,6 +23,7 @@ import {
   FiLayers,
   FiLock,
   FiMapPin,
+  FiHexagon,
   FiNavigation,
   FiPlay,
   FiRefreshCw,
@@ -1414,6 +1415,17 @@ function FleetPage() {
   const [activePanelTab, setActivePanelTab] = useState("Objects");
   const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); setVehiclePanelOpen(true); } });
   const drawerOpen = activePanelTab !== "Objects" || fuelOpen;
+  // A side panel and the fleet list together crowd the map on laptop screens: fold the list away while a panel
+  // (or a drawing) is open and bring it back when it closes, unless the user reopened it meanwhile.
+  const autoFolded = useRef(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const crowded = drawerOpen && window.innerWidth < 1600;
+      if (crowded && vehiclePanelOpen && !autoFolded.current) { autoFolded.current = true; setVehiclePanelOpen(false); }
+      else if (!drawerOpen && autoFolded.current) { autoFolded.current = false; setVehiclePanelOpen(true); }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [drawerOpen, vehiclePanelOpen]);
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
   // One continuous list: batches of 100 are appended as the user scrolls; refresh reloads every batch shown.
@@ -2283,7 +2295,7 @@ function FleetPage() {
           }}
           aria-pressed={activePanelTab === "Geofence"}
         >
-          <FiMapPin />
+          <FiHexagon />
           <span>Geofences</span>
         </button>
         <button
@@ -2295,7 +2307,7 @@ function FleetPage() {
           }}
           aria-pressed={activePanelTab === "Landmark"}
         >
-          <FiNavigation />
+          <FiMapPin />
           <span>POIs</span>
         </button>
         <button
@@ -2395,7 +2407,7 @@ function FleetPage() {
         >
           <header className="st-drawer-head">
             <span className="st-drawer-icon" aria-hidden="true">
-              {fuelOpen ? <FiDroplet /> : activePanelTab === "Geofence" ? <FiNavigation /> : activePanelTab === "Landmark" ? <FiMapPin /> : activePanelTab === "Trips" ? <FiActivity /> : <FiAlertTriangle />}
+              {fuelOpen ? <FiDroplet /> : activePanelTab === "Geofence" ? <FiHexagon /> : activePanelTab === "Landmark" ? <FiMapPin /> : activePanelTab === "Trips" ? <FiActivity /> : <FiAlertTriangle />}
             </span>
             <span className="st-drawer-titles">
               <strong>

@@ -70,10 +70,16 @@ export default function AlertRulesWorkspace({ pageId = "alert-rules", initialCat
 
   const columns = useMemo<Column[]>(() => {
     const isOn = (rule: AlertRule) => enabled[rule.id] ?? rule.enabled === true;
+    // On/off first so it is always visible without scrolling; category is a filter, so it sits last.
     const list: Column[] = [
+      { key: "enabled", label: "On", render: (row) => {
+        const rule = asRule(row), on = isOn(rule);
+        return <button type="button" role="switch" className={styles.switch} aria-checked={on} aria-label={`${on ? "Disable" : "Enable"} ${rule.name}`}
+          title={canWrite ? undefined : "Only account administrators and fleet managers can change rules"}
+          disabled={!canWrite || toggling.includes(rule.id)} onClick={() => void toggle(rule, !on)} />;
+      } },
       { key: "name", label: "Name", render: (row) => <strong>{textOf(row.name)}</strong> },
       { key: "type", label: "Type", render: (row) => typeMap.get(String(row.type))?.label ?? alertLabel(row.type) },
-      { key: "category", label: "Category", sortable: false, render: (row) => typeMap.get(String(row.type))?.category ?? "—" },
     ];
     if (multiAccount) list.push({ key: "organisationName", label: "Account" });
     list.push(
@@ -82,12 +88,7 @@ export default function AlertRulesWorkspace({ pageId = "alert-rules", initialCat
       { key: "conditions", label: "Threshold", sortable: false, render: (row) => thresholdText(asRule(row)) },
       { key: "channels", label: "Channels", sortable: false, render: (row) => channelsText(asRule(row)) },
       { key: "cooldownMinutes", label: "Cooldown", numeric: true, render: (row) => Number(row.cooldownMinutes) > 0 ? `${Number(row.cooldownMinutes)} min` : "None" },
-      { key: "enabled", label: "Enabled", render: (row) => {
-        const rule = asRule(row), on = isOn(rule);
-        return <button type="button" role="switch" className={styles.switch} aria-checked={on} aria-label={`${on ? "Disable" : "Enable"} ${rule.name}`}
-          title={canWrite ? undefined : "Only account administrators and fleet managers can change rules"}
-          disabled={!canWrite || toggling.includes(rule.id)} onClick={() => void toggle(rule, !on)} />;
-      } },
+      { key: "category", label: "Category", sortable: false, render: (row) => typeMap.get(String(row.type))?.category ?? "—" },
     );
     return list;
   }, [typeMap, multiAccount, enabled, toggling, canWrite, toggle]);

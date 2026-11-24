@@ -58,6 +58,9 @@ export interface MapProps {
   onDraftChange?: (outline: Outline) => void;
   /** Crosshair cursor while a drawing tool is active. */
   drawing?: boolean;
+  /** Freehand tracing: press and drag traces an outline (map panning is paused); the simplified ring is reported. */
+  freehand?: boolean;
+  onFreehand?: (points: Coordinate[]) => void;
 }
 
 const DEFAULT_CENTER: [number, number] = [3.3792, 6.5244];

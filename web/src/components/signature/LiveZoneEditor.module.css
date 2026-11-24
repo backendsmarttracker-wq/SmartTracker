@@ -1,32 +1,69 @@
-/* Floating shape toolbar centred over the live map while a geofence or place is being drawn. */
-.toolbar { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 540; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; max-width: min(720px, calc(100% - 32px)); padding: 4px; border: 1px solid var(--st-line); border-radius: 12px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
-.toolbar button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
-.toolbar button:hover:not(:disabled) { background: var(--st-soft); color: var(--st-ink); }
-.toolbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); font-weight: 600; }
-.toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
-.toolbar button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
-.divider { width: 1px; height: 20px; margin: 0 4px; background: var(--st-line); }
-.hint { flex-basis: 100%; margin: 2px 6px 2px; color: var(--st-muted); font-size: 12px; text-align: center; }
+/* Compact instruction bar at the bottom of the map while a geofence or place is drawn. */
+.status { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 540; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 6px 6px 6px 10px; border: 1px solid var(--st-line); border-radius: 12px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); }
+.statusIcon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--st-blue) 12%, transparent); color: var(--st-blue); }
+.statusText { display: grid; min-width: 0; }
+.statusText strong { font-size: 12.5px; font-weight: 600; }
+.statusText small { overflow: hidden; color: var(--st-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.statusActions { display: flex; flex: none; gap: 2px; }
+.statusActions button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--st-secondary); cursor: pointer; }
+.statusActions button:hover:not(:disabled) { background: var(--st-soft); color: var(--st-ink); }
+.statusActions button:disabled { opacity: 0.35; cursor: not-allowed; }
+.statusActions button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
 
 .panel { display: grid; gap: 10px; }
-.newBar { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--st-line); border-radius: 10px; }
-.newBar > span { color: var(--st-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.newBar > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.newBar :global(.st-button) { display: inline-flex; align-items: center; gap: 6px; }
+.newButton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
 .notice { margin: 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--st-amber) 12%, transparent); font-size: 12px; }
 .success { margin: 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--st-green, #16a34a) 12%, transparent); font-size: 12px; }
 
-.editor { display: grid; gap: 10px; }
-.editor h3 { margin: 0; font-size: 14px; font-weight: 600; }
+/* Editor: head, scrolling body and a footer that stays in view. */
+.editor { display: flex; flex-direction: column; min-height: 100%; margin: -4px 0; }
+.editorHead { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
+.editorHead h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.back { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--st-secondary); cursor: pointer; }
+.back:hover:not(:disabled) { background: var(--st-soft); color: var(--st-ink); }
+.scroll { display: grid; flex: 1; gap: 14px; align-content: start; }
+.group { display: grid; gap: 10px; }
+.groupLabel { color: var(--st-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.tiles button { display: grid; justify-items: center; gap: 4px; padding: 8px 2px 6px; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); color: var(--st-secondary); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; }
+.tiles button svg { width: 18px; height: 18px; }
+.tiles button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--st-blue) 40%, var(--st-line)); color: var(--st-ink); }
+.tiles button[aria-checked="true"] { border-color: var(--st-blue); background: color-mix(in srgb, var(--st-blue) 8%, var(--st-surface)); color: var(--st-blue); font-weight: 600; }
+.tiles button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+
+.drawCard { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: var(--st-soft); }
+.drawCard > div:first-child { display: grid; gap: 2px; }
+.drawCard strong { font-size: 13px; font-weight: 600; }
+.drawCard small { color: var(--st-muted); font-size: 12px; }
+.drawActions { display: flex; gap: 6px; }
+.drawActions :global(.st-button) { display: inline-flex; align-items: center; gap: 5px; }
+
 .field { display: grid; gap: 4px; color: var(--st-muted); font-size: 12px; }
 .field :global(.st-input) { min-height: 34px; font-size: 13px; }
-.check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.muted { margin: 0; color: var(--st-muted); font-size: 12px; }
+.unit { display: flex; align-items: center; gap: 6px; }
+.unit :global(.st-input) { flex: 1; }
+.unit em { color: var(--st-muted); font-style: normal; }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--st-soft); }
+.segmented button { height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.segmented button[aria-checked="true"] { background: var(--st-surface); color: var(--st-blue); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 0.12); }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .swatches button { width: 22px; height: 22px; padding: 0; border: 2px solid var(--st-surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--st-line); cursor: pointer; }
 .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--st-ink); }
-.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.switch > span { display: grid; }
+.switch strong { font-size: 13px; font-weight: 500; }
+.switch small { color: var(--st-muted); font-size: 12px; }
+.switch input { appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 999px; background: var(--st-line); cursor: pointer; transition: background 0.15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s; }
+.switch input:checked { background: var(--st-blue); }
+.switch input:checked::after { transform: translateX(14px); }
+.switch input:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
 
+.footer { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 14px -12px -12px; padding: 10px 12px; border-top: 1px solid var(--st-line); background: var(--st-surface); }
+.footer small { flex: 1 1 100%; color: var(--st-muted); font-size: 12px; text-align: right; }
+
+/* List */
 .list { display: grid; gap: 6px; }
 .listHead { display: flex; gap: 6px; }
 .search { display: flex; flex: 1; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--st-line); border-radius: 8px; color: var(--st-muted); }

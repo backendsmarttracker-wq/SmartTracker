@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { FiCircle, FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiEye, FiHexagon, FiMapPin, FiPlus, FiSearch, FiSquare, FiTrash2, FiTriangle, FiX } from "react-icons/fi";
+import { FiChevronLeft, FiCircle, FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiEdit3, FiEye, FiHexagon, FiMapPin, FiPlus, FiRotateCcw, FiSearch, FiSquare, FiTrash2, FiTriangle, FiX } from "react-icons/fi";
 import { distanceM, type MapOverlay } from "../mapGeometry";
 import AccountPicker from "./AccountPicker";
 import { geoRequest, outlineJson, zoneOutline, type Coordinate, type Outline, type Zone } from "./geo";
-import { drawClick, drawHint, outlineComplete, type DrawTool } from "./outlineLayer";
+import { drawClick, drawHint, formatArea, outlineAreaM2, outlineComplete, type DrawTool } from "./outlineLayer";
 import { useWorkspace } from "./WorkspaceContext";
 import styles from "./LiveZoneEditor.module.css";
 
@@ -15,11 +15,12 @@ export type ZonePanel = "zones" | "places";
 
 const COLOURS = ["#2563eb", "#16a34a", "#dc2626", "#f59e0b", "#7c3aed", "#0891b2", "#db2777", "#475569"];
 const PLACE_CATEGORIES = ["general", "depot", "customer", "fuel station", "workshop", "parking", "office", "warehouse", "site"];
-const ZONE_TOOLS: { tool: DrawTool; label: string; icon: ReactNode }[] = [
-  { tool: "POLYGON", label: "Polygon", icon: <FiHexagon /> },
-  { tool: "RECTANGLE", label: "Rectangle", icon: <FiSquare /> },
-  { tool: "CIRCLE", label: "Circle", icon: <FiCircle /> },
-  { tool: "TRIANGLE", label: "Triangle", icon: <FiTriangle /> },
+const ZONE_TOOLS: { tool: DrawTool; label: string; icon: ReactNode; description: string }[] = [
+  { tool: "POLYGON", label: "Polygon", icon: <FiHexagon />, description: "Click each corner" },
+  { tool: "FREEHAND", label: "Freehand", icon: <FiEdit3 />, description: "Press and drag to trace any custom shape" },
+  { tool: "RECTANGLE", label: "Rectangle", icon: <FiSquare />, description: "Click two opposite corners" },
+  { tool: "CIRCLE", label: "Circle", icon: <FiCircle />, description: "Click the centre, then the edge" },
+  { tool: "TRIANGLE", label: "Triangle", icon: <FiTriangle />, description: "Click three corners" },
 ];
 
 type Draft = { panel: ZonePanel; tool: DrawTool; id?: string; outline: Outline; past: Outline[]; future: Outline[] };
@@ -145,16 +146,22 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     ...(panel === "places" || draft?.panel === "places" ? places.filter((p) => p.id !== editingId && (p.active || p.id === focus)).map((p): MapOverlay => ({ id: p.id, name: p.name, kind: "CIRCLE", points: [[p.longitude, p.latitude]], radiusM: Math.max(5, p.radiusM), color: p.color || "var(--st-blue)", pin: true })) : []),
   ], [panel, draft?.panel, zones, places, editingId, focus]);
 
+  const missing = !draft || !form ? "" : !outlineComplete(draft.tool, draft.outline) ? (draft.panel === "places" ? "Place the pin on the map" : "Finish drawing the shape on the map") : !form.name.trim() ? "Add a name" : "";
+  const area = draft && draft.panel === "zones" ? outlineAreaM2(draft.outline) : 0;
+  const measure = !draft ? "" : draft.outline.kind === "CIRCLE" && draft.outline.points.length
+    ? `Radius ${formatRadius(draft.outline.radiusM)}${draft.panel === "zones" ? ` · ${formatArea(area)}` : ""}`
+    : draft.outline.points.length >= 3 ? `${draft.outline.points.length} vertices · ${formatArea(area)}` : draft.outline.points.length ? `${draft.outline.points.length} vertex${draft.outline.points.length === 1 ? "" : "es"}` : "";
+
+  // One compact instruction bar on the map, where the user is looking while drawing.
   const toolbar = draft ? (
-    <div className={styles.toolbar} role="toolbar" aria-label="Geofence and POI drawing tools">
-      {draft.panel === "zones" ? ZONE_TOOLS.map((item) => (
-        <button key={item.tool} type="button" aria-pressed={draft.tool === item.tool} title={item.label} aria-label={item.label} onClick={() => chooseTool(item.tool)}>{item.icon}<span>{item.label}</span></button>
-      )) : <button type="button" aria-pressed="true" title="Place pin"><FiMapPin /><span>Pin</span></button>}
-      <span className={styles.divider} aria-hidden="true" />
-      <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!draft.past.length} onClick={undo}><FiCornerUpLeft /></button>
-      <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!draft.future.length} onClick={redo}><FiCornerUpRight /></button>
-      <button type="button" title="Cancel (Esc)" aria-label="Cancel drawing" onClick={cancel}><FiX /></button>
-      <p className={styles.hint} role="status">{drawHint(draft.tool, draft.outline)}{draft.outline.kind === "CIRCLE" && draft.outline.points.length ? ` · ${formatRadius(draft.outline.radiusM)}` : ""}</p>
+    <div className={styles.status} role="status" aria-live="polite">
+      <span className={styles.statusIcon} aria-hidden="true">{draft.panel === "places" ? <FiMapPin /> : (ZONE_TOOLS.find((item) => item.tool === draft.tool)?.icon ?? <FiHexagon />)}</span>
+      <span className={styles.statusText}><strong>{draft.id ? "Editing" : "Drawing"} {draft.panel === "places" ? "place" : (ZONE_TOOLS.find((item) => item.tool === draft.tool)?.label ?? "shape").toLowerCase()}</strong><small>{drawHint(draft.tool, draft.outline)}{measure ? ` · ${measure}` : ""}</small></span>
+      <span className={styles.statusActions}>
+        <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!draft.past.length} onClick={undo}><FiCornerUpLeft /></button>
+        <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!draft.future.length} onClick={redo}><FiCornerUpRight /></button>
+        <button type="button" title="Cancel (Esc)" aria-label="Cancel drawing" onClick={cancel}><FiX /></button>
+      </span>
     </div>
   ) : null;
 
@@ -162,18 +169,42 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     if (!draft || !form) return null;
     const zone = draft.panel === "zones";
     return <form className={styles.editor} onSubmit={save}>
-      <h3>{draft.id ? `Edit ${zone ? "geofence" : "place"}` : `New ${zone ? "geofence" : "place"}`}</h3>
-      {error && <p role="alert" className="st-error">{error}</p>}
-      <label className={styles.field}><span>Name</span><input className="st-input" required maxLength={200} value={form.name} disabled={busy} autoFocus onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-      {!draft.id && multiAccount && <div className={styles.field}><span>Account</span><AccountPicker compact endpoint="/api/accounts" label="Account" emptyLabel={account.organisationId ? "My account" : "Default platform account (SmartTracker)"} value={form.organisationId} disabled={busy} onChange={(id) => setForm({ ...form, organisationId: id })} /></div>}
-      {zone ? <label className={styles.field}><span>Priority</span><select className="st-input" value={form.severity} disabled={busy} onChange={(e) => setForm({ ...form, severity: e.target.value })}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select></label>
-        : <label className={styles.field}><span>Category</span><select className="st-input" value={form.category} disabled={busy} onChange={(e) => setForm({ ...form, category: e.target.value })}>{PLACE_CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}</select></label>}
-      {draft.outline.kind === "CIRCLE" && <label className={styles.field}><span>{zone ? "Radius (20 m – 50 km)" : "Arrival radius (5 m – 50 km)"}</span><input className="st-input" type="number" min={zone ? 20 : 5} max={50000} step={1} required value={Math.round(draft.outline.radiusM)} disabled={busy} onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value)) apply({ ...draft.outline, radiusM: value }); }} /></label>}
-      <div className={styles.field}><span>Colour</span><div className={styles.swatches}>{COLOURS.map((c) => <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={form.color === c} style={{ background: c }} disabled={busy} onClick={() => { setForm({ ...form, color: c }); setDraft({ ...draft, outline: { ...draft.outline, color: c } }); }} />)}</div></div>
-      {!zone && <label className={styles.field}><span>Notes</span><textarea className="st-input" rows={2} maxLength={5000} value={form.notes} disabled={busy} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>}
-      <label className={styles.check}><input type="checkbox" checked={form.active} disabled={busy} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Active (used for alerts and reports)</label>
-      <p className={styles.muted}>{drawHint(draft.tool, draft.outline)}</p>
-      <div className={styles.actions}><button type="button" className="st-button" disabled={busy} onClick={cancel}>Cancel</button><button className="st-button st-primary" disabled={busy || !outlineComplete(draft.tool, draft.outline)}>{busy ? "Saving…" : draft.id ? "Save changes" : "Save"}</button></div>
+      <div className={styles.editorHead}>
+        <button type="button" className={styles.back} aria-label="Back to list" title="Back to list (Esc)" disabled={busy} onClick={cancel}><FiChevronLeft /></button>
+        <h3>{draft.id ? `Edit ${zone ? "geofence" : "place"}` : `New ${zone ? "geofence" : "place"}`}</h3>
+      </div>
+      <div className={styles.scroll}>
+        {zone && <div className={styles.group}>
+          <span className={styles.groupLabel}>Shape</span>
+          <div className={styles.tiles} role="radiogroup" aria-label="Shape">
+            {ZONE_TOOLS.map((item) => <button key={item.tool} type="button" role="radio" aria-checked={draft.tool === item.tool} title={item.description} disabled={busy} onClick={() => chooseTool(item.tool)}>{item.icon}<span>{item.label}</span></button>)}
+          </div>
+        </div>}
+        <div className={styles.drawCard}>
+          <div><strong>{measure || (zone ? "Nothing drawn yet" : "No pin yet")}</strong><small>{drawHint(draft.tool, draft.outline)}</small></div>
+          <div className={styles.drawActions}>
+            <button type="button" className="st-button st-small" disabled={!draft.past.length || busy} onClick={undo}><FiCornerUpLeft />Undo</button>
+            <button type="button" className="st-button st-small" disabled={!draft.outline.points.length || busy} onClick={() => apply({ ...draft.outline, kind: emptyOutline(draft.outline.color, draft.tool).kind, points: [] })}><FiRotateCcw />Clear</button>
+          </div>
+        </div>
+        {error && <p role="alert" className="st-error">{error}</p>}
+        <div className={styles.group}>
+          <span className={styles.groupLabel}>Details</span>
+          <label className={styles.field}><span>Name</span><input className="st-input" required maxLength={200} placeholder={zone ? "e.g. Apapa depot" : "e.g. Ikeja fuel station"} value={form.name} disabled={busy} autoFocus onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          {!draft.id && multiAccount && <div className={styles.field}><span>Account</span><AccountPicker compact endpoint="/api/accounts" label="Account" emptyLabel={account.organisationId ? "My account" : "SmartTracker (default)"} value={form.organisationId} disabled={busy} onChange={(id) => setForm({ ...form, organisationId: id })} /></div>}
+          {zone ? <div className={styles.field}><span>Priority</span><div className={styles.segmented} role="radiogroup" aria-label="Priority">{(["LOW", "MEDIUM", "HIGH"] as const).map((level) => <button key={level} type="button" role="radio" aria-checked={form.severity === level} disabled={busy} onClick={() => setForm({ ...form, severity: level })}>{level.charAt(0) + level.slice(1).toLowerCase()}</button>)}</div></div>
+            : <label className={styles.field}><span>Category</span><select className="st-input" value={form.category} disabled={busy} onChange={(e) => setForm({ ...form, category: e.target.value })}>{PLACE_CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}</select></label>}
+          {draft.outline.kind === "CIRCLE" && draft.outline.points.length > 0 && <label className={styles.field}><span>{zone ? "Radius" : "Arrival radius"}</span><div className={styles.unit}><input className="st-input" type="number" min={zone ? 20 : 5} max={50000} step={1} required value={Math.round(draft.outline.radiusM)} disabled={busy} onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value) && value > 0) apply({ ...draft.outline, radiusM: Math.min(50000, value) }); }} /><em>m</em></div></label>}
+          <div className={styles.field}><span>Colour</span><div className={styles.swatches}>{COLOURS.map((c) => <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={form.color === c} style={{ background: c }} disabled={busy} onClick={() => { setForm({ ...form, color: c }); setDraft({ ...draft, outline: { ...draft.outline, color: c } }); }} />)}</div></div>
+          {!zone && <label className={styles.field}><span>Notes</span><textarea className="st-input" rows={2} maxLength={5000} value={form.notes} disabled={busy} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>}
+          <label className={styles.switch}><span><strong>Active</strong><small>Used for alerts and reports</small></span><input type="checkbox" role="switch" checked={form.active} disabled={busy} onChange={(e) => setForm({ ...form, active: e.target.checked })} /></label>
+        </div>
+      </div>
+      <footer className={styles.footer}>
+        <small>{missing || (draft.id ? "Ready to save changes" : "Ready to save")}</small>
+        <button type="button" className="st-button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button className="st-button st-primary" disabled={busy || !!missing}>{busy ? "Saving…" : draft.id ? "Save changes" : "Save"}</button>
+      </footer>
     </form>;
   }
 
@@ -185,7 +216,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
       <div className={styles.listHead}>
         <label className={styles.search}><FiSearch aria-hidden="true" /><input placeholder={zone ? "Search geofences" : "Search places"} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       </div>
-      {!loaded ? [0, 1, 2].map((i) => <div key={i} className="st-zone-skeleton" />) : rows.length === 0 ? <div className="st-zone-empty"><FiMapPin aria-hidden="true" /><strong>{total ? "No matches" : zone ? "No geofences yet" : "No points of interest yet"}</strong><p>{zone ? "Pick a shape above and draw on the map. You get entry and exit alerts once saved." : "Click New place, then click the map where it is."}</p></div>
+      {!loaded ? [0, 1, 2].map((i) => <div key={i} className="st-zone-skeleton" />) : rows.length === 0 ? <div className="st-zone-empty"><FiMapPin aria-hidden="true" /><strong>{total ? "No matches" : zone ? "No geofences yet" : "No points of interest yet"}</strong><p>{zone ? "Draw zones around depots, sites or routes. Entry and exit alerts start once saved." : "Save depots, customers and fuel stations to see arrivals and departures."}</p></div>
         : <>
           <p className="st-zone-count">{rows.length} {zone ? (rows.length === 1 ? "geofence" : "geofences") : (rows.length === 1 ? "place" : "places")}</p>
           {rows.map((row) => {
@@ -224,8 +255,7 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
       {loadError && <p className={styles.notice} role="status">{loadError}</p>}
       {notice && !draft && <p className={styles.success} role="status">{notice}</p>}
       {draft?.panel === target ? editor() : <>
-        {zone ? <div className={styles.newBar}><span>New geofence</span><div>{ZONE_TOOLS.map((item) => <button key={item.tool} type="button" className="st-button st-small" title={`Draw a ${item.label.toLowerCase()}`} onClick={() => begin("zones", item.tool)}>{item.icon}{item.label}</button>)}</div></div>
-          : <div className={styles.newBar}><span>New point of interest</span><div><button type="button" className="st-button st-primary st-small" onClick={() => begin("places", "PIN")}><FiPlus />New place</button></div></div>}
+        <button type="button" className={`st-button st-primary ${styles.newButton}`} onClick={() => begin(target, zone ? "POLYGON" : "PIN")}><FiPlus />{zone ? "New geofence" : "New place"}</button>
         {error && <p role="alert" className="st-error">{error}</p>}
         {list(target)}
       </>}
@@ -241,6 +271,10 @@ export function useZoneEditor({ panel, openPanel, onSaved }: { panel: ZonePanel 
     focus,
     zonesCount: zones.filter((z) => z.active).length,
     placesCount: places.filter((p) => p.active).length,
-    mapProps: draft ? { draft: { ...draft.outline, pin: draft.panel === "places" }, onDraftChange: apply, onMapClick: mapClick, drawing: true } : {},
+    mapProps: draft ? {
+      draft: { ...draft.outline, pin: draft.panel === "places" }, onDraftChange: apply, onMapClick: mapClick, drawing: true,
+      freehand: draft.tool === "FREEHAND" && draft.outline.points.length === 0,
+      onFreehand: (points: Coordinate[]) => apply({ ...draft.outline, kind: "POLYGON", points }),
+    } : {},
   };
 }

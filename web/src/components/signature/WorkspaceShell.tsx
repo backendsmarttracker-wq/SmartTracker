@@ -553,7 +553,7 @@ export default function WorkspaceShell({
                   <strong>{account?.displayName ?? "Account"}</strong>
                   <small>
                     {admin
-                      ? "Root superadmin"
+                      ? account?.roles.includes("PLATFORM_SUPER_ADMIN") ? "Platform superadmin" : "Root superadmin"
                       : account?.demo
                         ? "Demo"
                         : (account?.roles[0]

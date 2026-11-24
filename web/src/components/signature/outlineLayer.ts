@@ -4,11 +4,13 @@ import type { Coordinate, Outline } from "./geo";
 type L = typeof import("leaflet");
 
 /** Drawing tools shared by the live map and the zone/place registers. TRIANGLE is a three-vertex polygon; PIN is a place. */
-export type DrawTool = "POLYGON" | "RECTANGLE" | "TRIANGLE" | "CIRCLE" | "PIN";
+export type DrawTool = "POLYGON" | "FREEHAND" | "RECTANGLE" | "TRIANGLE" | "CIRCLE" | "PIN";
 
 /** Applies one map click of the active tool to the outline being drawn. */
 export function drawClick(tool: DrawTool, outline: Outline, point: Coordinate, distance: (a: Coordinate, b: Coordinate) => number): Outline {
   if (tool === "PIN") return { ...outline, kind: "CIRCLE", points: [point] };
+  // Freehand shapes are traced by dragging; a click never adds a vertex.
+  if (tool === "FREEHAND") return outline;
   if (tool === "CIRCLE") {
     if (!outline.points.length || outline.kind !== "CIRCLE") return { ...outline, kind: "CIRCLE", points: [point] };
     return { ...outline, radiusM: Math.min(50000, Math.max(20, Math.round(distance(outline.points[0], point)))) };
@@ -37,6 +39,7 @@ export function drawHint(tool: DrawTool, outline: Outline) {
     case "CIRCLE": return n ? "Click the edge to set the radius, or drag the handles." : "Click the centre of the circle.";
     case "RECTANGLE": return n === 4 ? "Drag any corner to adjust." : n ? "Click the opposite corner." : "Click the first corner.";
     case "TRIANGLE": return n >= 3 ? "Drag a vertex to adjust." : `Click vertex ${n + 1} of 3.`;
+    case "FREEHAND": return n >= 3 ? "Drag the handles to refine, or Clear to trace again." : "Press and drag on the map to trace any shape.";
     default: return n >= 3 ? "Keep clicking to add vertices, drag handles to adjust, right-click a vertex to remove it." : `Click to add vertices (${n}/3 minimum).`;
   }
 }
@@ -99,4 +102,20 @@ export function renderOutline(Lf: L, group: LayerGroup, map: MapInstance, outlin
     handle.bindTooltip(`Radius ${outline.radiusM >= 1000 ? `${(outline.radiusM / 1000).toFixed(2)} km` : `${outline.radiusM} m`} — drag to resize`);
     handle.on("dragend", () => onChange?.({ ...outline, radiusM: Math.min(50000, Math.max(20, Math.round(map.distance(centre, handle.getLatLng())))) }));
   }
+}
+
+/** Approximate area of an outline in square metres (local equirectangular projection; fine for zones up to ~100 km). */
+export function outlineAreaM2(outline: Outline) {
+  if (outline.kind === "CIRCLE") return outline.points.length ? Math.PI * outline.radiusM ** 2 : 0;
+  if (outline.points.length < 3) return 0;
+  const lat0 = outline.points.reduce((sum, p) => sum + p[1], 0) / outline.points.length;
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+  let twice = 0;
+  outline.points.forEach((p, i) => { const q = outline.points[(i + 1) % outline.points.length]; twice += p[0] * kx * q[1] * ky - q[0] * kx * p[1] * ky; });
+  return Math.abs(twice) / 2;
+}
+export function formatArea(m2: number) {
+  if (m2 >= 1_000_000) return `${(m2 / 1_000_000).toFixed(m2 >= 10_000_000 ? 0 : 2)} km²`;
+  if (m2 >= 10_000) return `${(m2 / 10_000).toFixed(1)} ha`;
+  return `${Math.round(m2).toLocaleString()} m²`;
 }

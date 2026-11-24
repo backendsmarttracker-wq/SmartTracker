@@ -136,6 +136,8 @@ export default function LeafletMap({
   draft,
   onDraftChange,
   drawing = false,
+  freehand = false,
+  onFreehand,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<Leaflet | null>(null),
@@ -166,7 +168,8 @@ export default function LeafletMap({
     progressLayer = useRef<Polyline | null>(null),
     routeKey = useRef(""),
     mapClick = useRef(onMapClick),
-    draftChange = useRef(onDraftChange);
+    draftChange = useRef(onDraftChange),
+    freehandDone = useRef(onFreehand);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
 
@@ -202,7 +205,53 @@ export default function LeafletMap({
     hover.current = onMarkerHover;
     mapClick.current = onMapClick;
     draftChange.current = onDraftChange;
-  }, [onMarkerClick, onMarkerHover, onMapClick, onDraftChange]);
+    freehandDone.current = onFreehand;
+  }, [onMarkerClick, onMarkerHover, onMapClick, onDraftChange, onFreehand]);
+  useEffect(() => {
+    const L = library.current, instance = map.current;
+    if (!ready || !freehand || !L || !instance) return;
+    // Press and drag traces the outline; panning pauses until the trace is finished.
+    const element = instance.getContainer(), colour = getComputedStyle(element).getPropertyValue("--st-blue").trim() || "#2563eb";
+    instance.dragging.disable();
+    const previousTouch = element.style.touchAction;
+    element.style.touchAction = "none";
+    let trace: LatLng[] = [], line: Polyline | null = null, pointer: number | null = null;
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || (event.target as HTMLElement).closest(".leaflet-control, .leaflet-marker-icon")) return;
+      pointer = event.pointerId; element.setPointerCapture(event.pointerId);
+      trace = [instance.mouseEventToLatLng(event)];
+      line = L.polyline(trace, { color: colour, weight: 3, dashArray: "6 5", interactive: false }).addTo(instance);
+      event.preventDefault();
+    };
+    const move = (event: PointerEvent) => {
+      if (pointer !== event.pointerId || !line) return;
+      const point = instance.mouseEventToLatLng(event), last = trace[trace.length - 1];
+      if (instance.latLngToContainerPoint(last).distanceTo(instance.latLngToContainerPoint(point)) < 5) return;
+      trace.push(point); line.addLatLng(point);
+    };
+    const up = (event: PointerEvent) => {
+      if (pointer !== event.pointerId) return;
+      pointer = null; line?.remove(); line = null;
+      if (trace.length < 3) return;
+      const simplified = L.LineUtil.simplify(trace.map((p) => instance.latLngToContainerPoint(p)), 3).map((p) => instance.containerPointToLatLng(p));
+      const step = Math.max(1, Math.ceil(simplified.length / 200));
+      const ring = simplified.filter((_, index) => index % step === 0);
+      if (ring.length >= 3) freehandDone.current?.(ring.map((p) => [p.lng, p.lat]));
+    };
+    element.addEventListener("pointerdown", down);
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerup", up);
+    element.addEventListener("pointercancel", up);
+    return () => {
+      element.removeEventListener("pointerdown", down);
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerup", up);
+      element.removeEventListener("pointercancel", up);
+      element.style.touchAction = previousTouch;
+      line?.remove();
+      instance.dragging.enable();
+    };
+  }, [ready, freehand]);
 
   useEffect(() => {
     let disposed = false;

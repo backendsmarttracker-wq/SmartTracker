@@ -38,7 +38,9 @@ export default function SettingsPage() {
     return () => observer.disconnect();
   }, [sections]);
   const chooseSound = (value: string) => { setSound(value); try { localStorage.setItem("st_alert_sound", value); } catch { /* storage unavailable */ } };
-  const roleLabel = roles.map((role) => ROLE_LABELS[role] ?? role).filter((v, i, all) => all.indexOf(v) === i).join(", ") || "User";
+  // Platform super administrators carry the effective SUPER_ADMIN authority; only the protected root is "Root".
+  const shownRoles = roles.includes("PLATFORM_SUPER_ADMIN") ? roles.filter((role) => role !== "SUPER_ADMIN") : roles;
+  const roleLabel = shownRoles.map((role) => ROLE_LABELS[role] ?? role).filter((v, i, all) => all.indexOf(v) === i).join(", ") || "User";
 
   const linkRow = (href: string, icon: string, title: string, description: string) => (
     <Link className={styles.linkRow} href={href}>
