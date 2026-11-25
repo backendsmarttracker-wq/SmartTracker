@@ -2168,6 +2168,11 @@ dialog.st-dialog:not([open]) { display: none; }
   font-weight: 500;
   box-shadow: var(--st-float);
 }
+/* Zoom sits bottom-right, centred under the tools dock (right 12px, 64px wide). */
+.st-live-layout .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+  margin-right: 27px;
+  margin-bottom: 16px;
+}
 .st-map-dock {
   position: absolute;
   right: 12px;
@@ -2181,7 +2186,8 @@ dialog.st-dialog:not([open]) { display: none; }
   border: 1px solid var(--st-line);
   border-radius: 14px;
   box-shadow: var(--st-float);
-  max-height: calc(100% - 24px);
+  /* Leaves room for the zoom buttons beneath it. */
+  max-height: calc(100% - 120px);
   overflow: auto;
   scrollbar-width: none;
 }
@@ -2312,7 +2318,8 @@ dialog.st-dialog:not([open]) { display: none; }
     max-width: 160px;
     white-space: nowrap;
   }
-  .st-live-layout .leaflet-control-zoom {
+  .st-live-layout .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+    margin-right: 23px;
     margin-bottom: calc(48dvh + 16px);
   }
 }

@@ -54,7 +54,7 @@ function cssColour(container: HTMLElement | null, colour: string) {
  * handles for polygons and a radius handle for circles; every edit reports the new outline through onChange.
  */
 export function renderOutline(Lf: L, group: LayerGroup, map: MapInstance, outline: Outline, options: {
-  editable?: boolean; name?: string; pin?: boolean; container?: HTMLElement | null; onChange?: (outline: Outline) => void;
+  editable?: boolean; name?: string; pin?: boolean; badge?: string; container?: HTMLElement | null; onChange?: (outline: Outline) => void;
 } = {}) {
   const points = outline.points.map(([lng, lat]) => Lf.latLng(lat, lng));
   if (!points.length) return;
@@ -64,6 +64,24 @@ export function renderOutline(Lf: L, group: LayerGroup, map: MapInstance, outlin
     : points.length >= 3 ? Lf.polygon(points, { color, fillOpacity: 0.18, weight: 2 }) : Lf.polyline(points, { color, weight: 2, dashArray: "6 6" });
   shape.addTo(group);
   if (options.name) shape.bindTooltip(options.name, { sticky: true });
+  // Zoomed out, a zone shrinks to a dot that reads like a ring; a lettered badge marks it until it is big enough to see.
+  if (options.badge && !editable && points.length) {
+    const bounds = shape.getBounds(), centre = outline.kind === "CIRCLE" ? points[0] : bounds.getCenter();
+    const badge = Lf.marker(centre, {
+      keyboard: false, zIndexOffset: -100,
+      icon: Lf.divIcon({ className: "st-zone-badge", html: `<span style="--zone:${color}">${options.badge}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }),
+    });
+    badge.bindTooltip(options.name ? `Geofence: ${options.name}` : "Geofence", { direction: "top", offset: [0, -12] });
+    badge.on("click", (event) => { Lf.DomEvent.stopPropagation(event); map.fitBounds(bounds, { padding: [80, 80], maxZoom: 16 }); });
+    const sync = () => {
+      const a = map.latLngToContainerPoint(bounds.getNorthWest()), b = map.latLngToContainerPoint(bounds.getSouthEast());
+      const small = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) < 56;
+      if (small && !group.hasLayer(badge)) badge.addTo(group); else if (!small && group.hasLayer(badge)) group.removeLayer(badge);
+    };
+    sync();
+    map.on("zoomend", sync);
+    group.once("remove", () => map.off("zoomend", sync));
+  }
   if (options.pin) {
     const pin = Lf.marker(points[0], {
       draggable: !!editable, keyboard: false,

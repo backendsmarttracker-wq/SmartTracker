@@ -179,7 +179,7 @@ export default function LeafletMap({
     if (!ready || !L || !instance) return;
     const group = L.layerGroup().addTo(instance);
     const fallback = getComputedStyle(container.current!).getPropertyValue("--st-blue").trim();
-    (overlays ?? []).forEach((overlay) => renderOutline(L, group, instance, overlay, { name: overlay.name, pin: overlay.pin, container: container.current }));
+    (overlays ?? []).forEach((overlay) => renderOutline(L, group, instance, overlay, { name: overlay.name, pin: overlay.pin, badge: overlay.pin ? undefined : "G", container: container.current }));
     if (draft) renderOutline(L, group, instance, draft, { editable: true, pin: draft.pin, container: container.current, onChange: (next) => draftChange.current?.(next) });
     if (measurePoints?.length) {
       L.polyline(measurePoints.map(([lng, lat]) => L.latLng(lat, lng)), { color: fallback, dashArray: "5 5" }).addTo(group);
@@ -281,7 +281,7 @@ export default function LeafletMap({
           [options.center[1], options.center[0]],
           options.zoom,
         );
-        L.control.zoom({ position: "bottomleft" }).addTo(map.current);
+        L.control.zoom({ position: "bottomright" }).addTo(map.current);
         map.current.on("click", (event) => mapClick.current?.([event.latlng.lng, event.latlng.lat]));
         // Dragging hands the camera to the user: follow turns off, edge-follow still keeps the vehicle in view.
         map.current.on("dragstart", () => { follow.current = false; dragging.current = true; });
