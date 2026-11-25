@@ -2186,8 +2186,8 @@ dialog.st-dialog:not([open]) { display: none; }
   border: 1px solid var(--st-line);
   border-radius: 14px;
   box-shadow: var(--st-float);
-  /* Leaves room for the zoom buttons beneath it. */
-  max-height: calc(100% - 120px);
+  /* Leaves room for the zoom buttons + attribution beneath it (≈110px) plus a gap. */
+  max-height: calc(100% - 170px);
   overflow: auto;
   scrollbar-width: none;
 }
