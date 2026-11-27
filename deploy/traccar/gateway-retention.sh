@@ -42,7 +42,7 @@ if [ "$(st_env TRACKPRO_GATEWAY_ENABLED)" = true ]; then
     while :; do
         inventory=$(psql_gateway "SELECT p.id||','||p.deviceid||','||floor(extract(epoch FROM p.servertime))::bigint FROM tc_positions p WHERE p.fixtime<now()-interval '$DAYS days' AND p.servertime<now()-interval '$DAYS days' AND NOT EXISTS(SELECT 1 FROM tc_devices dv WHERE dv.positionid=p.id) ORDER BY p.id LIMIT 1000") || { rc=1; break; }
         [ -n "$inventory" ] || break
-        values= count=0
+        values='' count=0
         while IFS=, read -r position provider epoch; do
             [[ "$position,$provider,$epoch" =~ ^[0-9]+,[0-9]+,[0-9]+$ ]] || { note "invalid source inventory; refusing retention"; exit 1; }
             values+="${values:+,}($position,$provider,to_timestamp($epoch))"; count=$((count+1))
