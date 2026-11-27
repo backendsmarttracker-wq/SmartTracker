@@ -17,7 +17,7 @@ public class TraccarDashcamClient {
 
     public TraccarDashcamClient(DashcamStreamingProperties properties) {
         this.properties = properties;
-        this.client = RestClient.builder()
+        this.client = RestClient.builder().messageConverters(list->list.add(0,new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter()))
                 .baseUrl(properties.baseUrl())
                 .defaultHeaders(headers -> headers.setBasicAuth(properties.username(), properties.password()))
                 .build();

@@ -46,7 +46,7 @@ public class TrackingGatewayService {
             DeviceLicenceGate licences,GatewayHistoryReader history,ObjectMapper mapper,DashcamStreamingProperties props,FleetCapacity capacity){
         this.directory=directory;this.devices=devices;this.jdbc=jdbc;this.licences=licences;this.history=history;this.mapper=mapper;this.capacity=capacity;
         var factory=new SimpleClientHttpRequestFactory();factory.setConnectTimeout(3000);factory.setReadTimeout(5000);
-        client=RestClient.builder().baseUrl(props.baseUrl()).requestFactory(factory)
+        client=RestClient.builder().messageConverters(list->list.add(0,new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter())).baseUrl(props.baseUrl()).requestFactory(factory)
             .defaultHeaders(h->h.setBasicAuth(props.username()==null?"":props.username(),props.password()==null?"":props.password())).build();
     }
     public Map<String,Object> status(UUID id){
@@ -70,17 +70,17 @@ public class TrackingGatewayService {
         licences.require(id,"control");
         var protocol=protocols.stream().filter(p->p.id().equals(request.protocol())).findFirst().orElseThrow(()->new BadRequestException("Choose a configured gateway protocol"));
         // Enrolment is idempotent in the gateway. Only the scoped local tracker's IMEI may be provisioned.
-        JsonNode found=client.get().uri(uri->uri.path("/api/devices").queryParam("uniqueId",device.getImei()).build()).retrieve().body(JsonNode.class);
+        JsonNode found=json(client.get().uri(uri->uri.path("/api/devices").queryParam("uniqueId",device.getImei()).build()).retrieve().body(String.class));
         Long remote=null;
         if(found!=null&&found.isArray())for(var row:found)if(device.getImei().equals(row.path("uniqueId").asText()))remote=row.path("id").asLong();
         if(remote==null){
-            JsonNode created=client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"model",Objects.toString(device.getModel(),""),"attributes",Map.of())).retrieve().body(JsonNode.class);
+            JsonNode created=json(client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"model",Objects.toString(device.getModel(),""),"attributes",Map.of())).retrieve().body(String.class));
             if(created==null||created.path("id").asLong()<=0)throw new BadRequestException("The gateway could not register the tracker");
             remote=created.get("id").asLong();
         }else if(device.getModel()!=null&&found!=null){
             for(var row:found)if(row.path("id").asLong()==remote&&!device.getModel().equals(row.path("model").asText())){
                 var updated=((com.fasterxml.jackson.databind.node.ObjectNode)row).deepCopy();updated.put("model",device.getModel());
-                client.put().uri("/api/devices/{id}",remote).body(updated).retrieve().toBodilessEntity();
+                client.put().uri("/api/devices/{id}",remote).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(updated.toString()).retrieve().toBodilessEntity();
             }
         }
         int connected=jdbc.update("""
@@ -110,15 +110,18 @@ public class TrackingGatewayService {
         for(var source:sources){
             JsonNode curve=null;try{if(source.get("fuel_calibration_json")!=null)curve=mapper.readTree((String)source.get("fuel_calibration_json"));}catch(java.io.IOException ignored){}
             var value=FuelConversion.convert(attributes,(String)source.get("attribute_key"),(String)source.get("unit"),((Number)source.get("scale")).doubleValue(),((Number)source.get("value_offset")).doubleValue(),source.get("tank_capacity_liters")==null?null:((Number)source.get("tank_capacity_liters")).doubleValue(),curve);
-            var item=new LinkedHashMap<String,Object>(source);item.remove("fuel_calibration_json");item.put("calibration",curve);item.put("state",value.state());item.put("liters",value.liters());item.put("percent",value.percent());item.put("raw",value.raw());diagnostics.add(item);
+            var item=new LinkedHashMap<String,Object>(source);item.remove("fuel_calibration_json");item.put("calibration",plain(curve));item.put("state",value.state());item.put("liters",value.liters());item.put("percent",value.percent());item.put("raw",value.raw());diagnostics.add(item);
         }
-        result.put("sources",diagnostics);result.put("attributes",attributes);result.put("sampleTime",at);
+        result.put("sources",diagnostics);result.put("attributes",plain(attributes));result.put("sampleTime",at);
         result.put("stale",at==null||at.isBefore(Instant.now().minusSeconds(300)));
         result.put("nextAction",sources.isEmpty()?"Add a fuel input from an observed tracker attribute":at==null?"Wait for tracker telemetry":"Check each input's signal and calibration status");
         return result;
     }
     public record Source(UUID sensorId,String name,String sourceType,String attributeKey,String unit,double scale,double offset,
-                         Double capacity,JsonNode calibration){}
+                         Double capacity,Object calibration){}
+    /** The web layer and RestClient use a different JSON library generation; exchange text and plain values with them. */
+    private JsonNode json(String body){try{return body==null||body.isBlank()?null:mapper.readTree(body);}catch(java.io.IOException invalid){throw new IllegalStateException("The gateway returned invalid JSON");}}
+    private Object plain(JsonNode node){return node==null||node.isNull()?null:mapper.convertValue(node,Object.class);}
     @Transactional
     public Map<String,Object> saveSource(UUID id,Source request){
         var tracker=directory.require(id,PlatformCapability.DEVICE_MANAGE);licences.require(id,"fuel");
@@ -140,7 +143,7 @@ public class TrackingGatewayService {
             sensor=directory.require(request.sensorId(),PlatformCapability.DEVICE_MANAGE);
             if(!"fuel sensor".equalsIgnoreCase(sensor.getDeviceType())||sensor.getGatewayDevice()==null||!id.equals(sensor.getGatewayDevice().getId())||sensor.getOrganisation()==null||!tracker.getOrganisation().getId().equals(sensor.getOrganisation().getId()))throw new BadRequestException("Fuel input is not linked to this tracker and account");
         }
-        JsonNode curve=request.calibration();
+        JsonNode curve=request.calibration()==null?null:mapper.valueToTree(request.calibration());
         if("raw".equals(request.unit())&&curve!=null&&!curve.isNull()){
             if(!curve.isArray()||curve.size()<2||curve.size()>256)throw new BadRequestException("Use 2–256 calibration points");
             double previous=-1,liters=-1;

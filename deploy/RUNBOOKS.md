@@ -100,6 +100,17 @@ Switch back to `offsite` once remote storage is available. This command does not
 5. Pending V45/V46/V48 on a large `telemetry_events` (default > 500 000 rows) are refused. Schedule a window,
    announce it, then `sudo deploy/deploy.sh <sha> --allow-maintenance-migrations`. These builds lock ingest.
 
+### 2.1 Releasing without hosted CI runners
+
+Hosted CI runners are not used. Verify on a workstation before pushing (full backend test suite, web
+type check, lint and production build), push to `main`, then on the server:
+
+1. `cd /var/www/smarttracker && sudo git fetch --prune && sudo git merge --ff-only origin/main`
+2. `sudo bash deploy/build-on-server.sh` builds both images for HEAD with the registry names and full-SHA tags.
+   When only the API changed since the running release, `--reuse-web <running-sha>` re-tags the existing web image.
+3. `sudo bash deploy/deploy.sh "$(git rev-parse HEAD)"`. Images found locally are used without a registry pull;
+   every other step (backups, migrations, health checks, automatic rollback) is unchanged.
+
 Migrations are forward-only and never auto-repaired. A failed migration leaves running services unchanged;
 investigate with `docker compose run --rm migrate` output and the `flyway_schema_history` table. Never run
 Flyway repair or edit history without a reviewed plan (see `backend/docs/DATABASE_ROLES.md`, V13 note).

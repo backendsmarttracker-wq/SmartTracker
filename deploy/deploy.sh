@@ -287,6 +287,11 @@ refresh_services() {
     smoke_checks
 }
 
+local_release_images() {
+    local repo; repo=$(env_value GHCR_REPOSITORY)
+    docker image inspect "ghcr.io/$repo/backend:$1" "ghcr.io/$repo/web:$1" >/dev/null 2>&1
+}
+
 release() {
     local tag=$1 allow=$2 previous
     [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || die "image tag must be a full 40-character git SHA"
@@ -295,7 +300,12 @@ release() {
     previous=$(state_get current)
     export IMAGE_TAG=$tag
     log "release $tag (previous: ${previous:-none})"
-    COMPOSE_PROFILES=$(profiles) compose --profile release pull --quiet || die "image pull failed (check the read-only registry token)"
+    if local_release_images "$tag"; then
+        # Built on this server by deploy/build-on-server.sh: nothing to pull for the application images.
+        log "using application images built on this server for $tag"
+    else
+        COMPOSE_PROFILES=$(profiles) compose --profile release pull --quiet || die "image pull failed (check the read-only registry token)"
+    fi
     compose up -d postgres redis
     wait_healthy postgres || die "postgres is not healthy"
     wait_healthy redis || die "redis is not healthy"
@@ -324,7 +334,7 @@ rollback() {
     [ -n "$previous" ] || die "no previous release recorded"
     export IMAGE_TAG=$previous
     log "manual rollback from ${current:-unknown} to $previous (no database changes)"
-    compose pull --quiet backend web
+    local_release_images "$previous" || compose pull --quiet backend web
     refresh_services || die "rollback target is unhealthy"
     state_set "$previous" "$current"
 }
