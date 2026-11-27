@@ -53,7 +53,7 @@ public class OfflineDeviceScheduler {
         int defaultThresholdMinutes = thresholds.deviceOffline().thresholdMinutes();
         int escalationMinutes = thresholds.deviceOffline().escalationMinutes();
 
-        List<DeviceEntity> activeDevices = deviceRepository.findByStatusNot("Offline");
+        List<DeviceEntity> activeDevices = deviceRepository.findAll().stream().filter(device->!"fuel sensor".equalsIgnoreCase(device.getDeviceType())).toList();
         for (DeviceEntity device : activeDevices) {
             UUID deviceId = device.getId();
             // Accounts choose the offline threshold per rule; no enabled rule means no offline alert for this vehicle.
@@ -63,7 +63,7 @@ public class OfflineDeviceScheduler {
                 var rule = ruleConfig.threshold(device, AlertType.DEVICE_OFFLINE, "minutes");
                 if (rule.isPresent()) thresholdMinutes = (int) Math.ceil(rule.getAsDouble());
             }
-            Instant lastSeen = c.getLastSeen(deviceId).orElse(device.getCreatedAt());
+            Instant lastSeen = device.getLastCommunicationAt()!=null?device.getLastCommunicationAt():c.getLastSeen(deviceId).orElse(device.getCreatedAt());
             long offlineMinutes = Duration.between(lastSeen, now).toMinutes();
 
             if (offlineMinutes > thresholdMinutes) {

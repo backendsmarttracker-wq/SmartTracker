@@ -34,7 +34,8 @@ public class DeviceConnectivitySweep {
         return jdbc.update("""
             UPDATE devices SET status = 'Offline'
              WHERE status = 'Online'
+               AND (last_communication_at IS NULL OR last_communication_at < ?)
                AND NOT EXISTS (SELECT 1 FROM device_latest_state s WHERE s.device_id = devices.id AND s.received_at >= ?)
-            """, cutoff);
+            """, cutoff,cutoff);
     }
 }

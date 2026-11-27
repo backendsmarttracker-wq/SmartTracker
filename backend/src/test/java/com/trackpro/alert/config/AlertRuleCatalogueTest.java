@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 /** The SQL seed for existing accounts and the code seed for new accounts must agree. */
 class AlertRuleCatalogueTest {
     @Test void migrationSeedMatchesTheCatalogue() throws Exception {
-        String sql = Files.readString(Path.of("src/main/resources/db/migration/V75__alert_rules.sql"));
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V75__alert_rules.sql"))
+                + Files.readString(Path.of("src/main/resources/db/migration/V79__fuel_history_reconciliation.sql"));
         var row = Pattern.compile("[(]'([^']+)', '([A-Z_]+)', (true|false), '([^']*)'[)]").matcher(sql);
         var seeded = new LinkedHashMap<String, Boolean>();
         while (row.find()) {

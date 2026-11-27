@@ -16,6 +16,8 @@ const STATUS: Record<string, { label: string; tone: string }> = {
   REPLIED: { label: "Replied", tone: "good" },
   NO_REPLY: { label: "No reply yet", tone: "neutral" },
   FAILED: { label: "Failed", tone: "bad" },
+  ACCEPTED: { label: "Accepted by gateway; device reply not confirmed", tone: "warn" },
+  UNCONFIRMED: { label: "Submission unconfirmed — check before retrying", tone: "warn" },
 };
 const GT06_CHIPS = ["STATUS#", "PARAM#", "WHERE#", "SERVER#", "VERSION#", "TIMER,10,300#", "GMT#"];
 const HOST = "gps.smarttracker.cloud";

@@ -18,7 +18,7 @@ public record DeviceUpdateRequest(
         @Size(max = 1000) String notes,
         @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.DecimalMax("10000000") @jakarta.validation.constraints.Digits(integer=8,fraction=3) java.math.BigDecimal odometerKm,
         @jakarta.validation.Valid DeviceRegistrationDetails registrationDetails,
-        @Pattern(regexp="^(gt06|teltonika|jt808|jt1078|mettax)$") String protocol
+        @Pattern(regexp="^[a-z][a-z0-9]{1,23}$") String protocol
 ) {
     public DeviceUpdateRequest(String name, String vehiclePlate, String simNumber, String mobileCarrier, String objectIcon, String notes) { this(name, vehiclePlate, simNumber, mobileCarrier, objectIcon, notes, null,null,null); }
     public DeviceUpdateRequest(String name) { this(name, null, null, null, null, null); }

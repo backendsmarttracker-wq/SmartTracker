@@ -57,7 +57,7 @@ public class AlertRuleEvaluator {
     public void evaluateCommitted(DeviceFrame payload,DeviceEntity device){
         DeviceFrame previous=loadPreviousFrame(device.getId(),payload);
         for(AlertRule rule:rules)for(AlertEvent event:rule.evaluate(payload,previous,device,context))alertService.fire(event);
-        if(cache!=null){cache.setLastSeen(device.getId(),payload.eventTime()==null?Instant.now():payload.eventTime());cache.setLastLocation(device.getId(),toDto(payload,device));}
+        if(cache!=null){cache.setLastSeen(device.getId(),device.getLastCommunicationAt()==null?(payload.eventTime()==null?Instant.now():payload.eventTime()):device.getLastCommunicationAt());cache.setLastLocation(device.getId(),toDto(payload,device));}
     }
 
     /**

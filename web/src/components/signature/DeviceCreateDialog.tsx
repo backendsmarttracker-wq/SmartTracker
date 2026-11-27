@@ -1,48 +1,89 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
-import { FiChevronDown, FiChevronUp, FiX } from "react-icons/fi";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { FiX } from "react-icons/fi";
 import Modal from "./Modal";
 import AccountPicker from "./AccountPicker";
+import SearchableSelect, { EditableSelect } from "./SearchableSelect";
 import { useWorkspace } from "./WorkspaceContext";
-import { OBJECT_ICON_OPTIONS } from "@/lib/objectIcons";
 import { geoRequest } from "./geo";
 import styles from "./RegistrationForms.module.css";
-import { EditableSelect } from "./SearchableSelect";
-type Pack = { id:string; planName:string; available:number; revoked:boolean; durationDays:number };
-const protocols=[{id:"gt06",name:"GT06 / Concox",models:["GT06N"]},{id:"teltonika",name:"Teltonika Codec 8 / 8E",models:["FMB920","FMC130"]},{id:"jt808",name:"JT/T 808",models:[]},{id:"jt1078",name:"JT/T 1078 video",models:[]},{id:"mettax",name:"MettaX",models:["MC202P"]}];
-export default function DeviceCreateDialog({vehicle,onClose,onSaved}:{vehicle:boolean;onClose:()=>void;onSaved:()=>void}){
- const {account,scope}=useWorkspace();
- const [form,setForm]=useState({name:"",imei:"",vehiclePlate:"",deviceType:"GPS Tracker",simCard:"",protocol:"gt06",model:"",mobileCarrier:"MTN Nigeria",simIccid:"",simApn:"",objectIcon:"car",notes:"",odometerKm:"",organisationId:scope?.length===1?scope[0]:account.organisationId??"",licencePackId:"",vehicleMake:"",vehicleModel:"",vehicleOwner:"",driverName:"",driverContact:"",insuranceExpiry:"",installDate:new Date().toISOString().slice(0,10)});
- const [deviceOpen,setDeviceOpen]=useState(!vehicle),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const [inventory,setInventory]=useState<{key:string;packs:Pack[];error:string}>({key:"",packs:[],error:""});
- const set=(key:keyof typeof form,value:string)=>setForm(current=>({...current,[key]:value}));
- const accountId=form.organisationId;
- useEffect(()=>{if(!accountId)return;const controller=new AbortController();fetch("/api/licences?organisationId="+encodeURIComponent(accountId)+"&size=100",{signal:controller.signal,cache:"no-store"}).then(async response=>{const body=await response.json();if(!response.ok)throw Error(body?.message??"Licence inventory unavailable");return body;}).then(body=>{if(!controller.signal.aborted)setInventory({key:accountId,packs:(body.content??[]).filter((pack:Pack)=>!pack.revoked&&pack.available>0),error:""});}).catch(cause=>{if(!controller.signal.aborted)setInventory({key:accountId,packs:[],error:(cause as Error).message});});return()=>controller.abort();},[accountId]);
- const packs=inventory.key===accountId?inventory.packs:[];
- const field=(key:keyof typeof form,label:string,options:{required?:boolean;type?:string;maxLength?:number;placeholder?:string}={})=><label>{label}<input {...options} value={form[key]} disabled={busy} onChange={event=>set(key,event.target.value)}/></label>;
- async function save(event:FormEvent){event.preventDefault();if(busy)return;setBusy(true);setError("");try{const keys=["vehicleMake","vehicleModel","vehicleOwner","driverName","driverContact","insuranceExpiry","installDate"] as const;const registrationDetails=Object.fromEntries(keys.map(key=>[key,form[key]||null]));await geoRequest("/api/devices","POST",{...form,name:form.name.trim(),imei:form.imei.trim(),simIccid:form.simIccid||null,licencePackId:form.licencePackId||null,odometerKm:form.odometerKm===""?null:Number(form.odometerKm),registrationDetails});onSaved();}catch(cause){setError((cause as Error).message);}finally{setBusy(false);}}
- return <Modal title={vehicle?"Add vehicle":"Add device"} busy={busy} onClose={onClose} className={styles.shell}><form onSubmit={save}>
- <header><div><h2>{vehicle?"Add vehicle":"Add device"}</h2><p>{vehicle?"Vehicle details and linked tracker":"Tracker, SIM and account details"}</p></div><button type="button" className="st-icon-button" aria-label="Close" disabled={busy} onClick={onClose}><FiX/></button></header>
- <div className={styles.body}>{error&&<p className="st-error" role="alert">{error}</p>}
- <section className={styles.section}><h3>Account & ownership</h3><AccountPicker compact endpoint="/api/accounts" label="Owner account" required emptyLabel="Select account" value={accountId} disabled={busy} onChange={id=>setForm(current=>({...current,organisationId:id,licencePackId:""}))}/></section>
- <section className={styles.section}><h3>{vehicle?"Vehicle details":"Device name & vehicle"}</h3><div className={styles.grid}>
- {field("name",vehicle?"Vehicle name *":"Device name *",{required:true,maxLength:120,placeholder:vehicle?"e.g. Delivery van 01":"e.g. Main tracker"})}
- {field("vehiclePlate","Licence plate"+(vehicle?" *":""),{required:vehicle,maxLength:40,placeholder:"e.g. ABC 123 XY"})}
- {vehicle&&<>{field("vehicleMake","Make",{maxLength:80,placeholder:"e.g. Toyota"})}{field("vehicleModel","Model",{maxLength:80,placeholder:"e.g. Hilux"})}{field("vehicleOwner","Owner",{maxLength:120})}{field("driverName","Driver",{maxLength:120})}{field("driverContact","Driver contact",{maxLength:40,type:"tel"})}{field("insuranceExpiry","Insurance expiry",{type:"date"})}</>}
- <label>Map icon<select value={form.objectIcon} disabled={busy} onChange={e=>set("objectIcon",e.target.value)}>{OBJECT_ICON_OPTIONS.map(icon=><option key={icon.key} value={icon.key}>{icon.label}</option>)}</select></label>
- <label>Odometer (km)<input type="number" min="0" max="10000000" step="0.001" placeholder="Current dashboard mileage" value={form.odometerKm} disabled={busy} onChange={e=>set("odometerKm",e.target.value)}/></label>
- </div></section>
- <section className={styles.section}><button type="button" className={styles.toggle} aria-expanded={deviceOpen} aria-controls="register-tracker-fields" onClick={()=>setDeviceOpen(!deviceOpen)}><span>Device details <small> · tracker required</small></span>{deviceOpen?<FiChevronUp/>:<FiChevronDown/>}</button>
- <div id="register-tracker-fields" hidden={!deviceOpen}><div className={styles.grid}>
- <label>{["jt808","jt1078"].includes(form.protocol)?"Terminal ID *":"Device IMEI *"}<input required inputMode="numeric" pattern="[0-9]{10,20}" title="10 to 20 digits" placeholder="Enter device identifier" value={form.imei} disabled={busy} onInvalid={()=>setDeviceOpen(true)} onChange={e=>set("imei",e.target.value.replace(/\D/g,""))}/></label>
- <label>Device category<select value={form.deviceType} disabled={busy} onChange={e=>set("deviceType",e.target.value)}>{["GPS Tracker","Asset Tracker","Dashcam","Fuel Sensor"].map(type=><option key={type}>{type}</option>)}</select></label>
- <label>Protocol *<select value={form.protocol} disabled={busy} onChange={e=>setForm(current=>({...current,protocol:e.target.value,model:""}))}>{protocols.map(protocol=><option key={protocol.id} value={protocol.id}>{protocol.name}</option>)}</select></label>
- <EditableSelect key={form.protocol} label="Device model" value={form.model} disabled={busy} options={protocols.find(protocol=>protocol.id===form.protocol)?.models??[]} onChange={value=>set("model",value)}/>
- <label className={styles.wide}>Licence pack<select value={form.licencePackId} disabled={busy||!accountId} onChange={e=>set("licencePackId",e.target.value)}><option value="">Assign later</option>{packs.map(pack=><option key={pack.id} value={pack.id}>{pack.planName} · {pack.available} available · {pack.durationDays} days</option>)}</select>{accountId&&inventory.key===accountId&&(inventory.error?<small>{inventory.error}</small>:!packs.length?<small>No available licence seats. You can register the device and assign a seat later.</small>:null)}</label>
- </div></div></section>
- <section className={styles.section}><h3>SIM & installation</h3><div className={styles.grid}>
- <EditableSelect label="SIM operator" maxLength={40} value={form.mobileCarrier} disabled={busy} options={["MTN Nigeria","Airtel Nigeria","Glo","9mobile"]} onChange={value=>set("mobileCarrier",value)}/>
- {field("simCard","SIM number",{type:"tel",maxLength:24,placeholder:"+234…"})}{field("simIccid","ICCID / SIM serial",{maxLength:24})}{field("simApn","APN",{maxLength:120})}{field("installDate","Installation date",{type:"date"})}
- </div><label>Notes<textarea rows={2} maxLength={1000} value={form.notes} disabled={busy} placeholder="Installation details or customer instructions" onChange={e=>set("notes",e.target.value)}/></label></section>
- </div><footer><button type="button" className="st-button" disabled={busy} onClick={onClose}>Cancel</button><button className="st-button st-primary" disabled={busy}>{busy?"Saving…":vehicle?"Add vehicle":"Register device"}</button></footer></form></Modal>;
+type Pack = { id: string; planName: string; available: number; revoked: boolean; durationDays: number };
+type Hardware = { name: string; model: string; protocol: string; port: number };
+const standard: Hardware[] = [
+  { name: "Teltonika FMB130", model: "FMB130", protocol: "teltonika", port: 5027 },
+  { name: "Teltonika FMC130", model: "FMC130", protocol: "teltonika", port: 5027 },
+  { name: "Teltonika FMB920", model: "FMB920", protocol: "teltonika", port: 5027 },
+  { name: "Concox GT06N", model: "GT06N", protocol: "gt06", port: 5023 },
+  { name: "Queclink GV300", model: "GV300", protocol: "gl200", port: 5004 },
+  { name: "MettaX MC202P dashcam", model: "MC202P", protocol: "mettax", port: 5016 },
+];
+export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehicle: boolean; onClose: () => void; onSaved: () => void }) {
+  const { account, scope } = useWorkspace();
+  const [form, setForm] = useState({ imei: "", plate: "", name: "", hardware: "", customModel: "", sim: "", operator: "MTN Nigeria", installDate: new Date().toISOString().slice(0,10), notes: "", accountId: scope?.length === 1 ? scope[0] : account.organisationId ?? "", pack: "", make: "", vehicleModel: "", owner: "", driver: "", driverContact: "", odometer: "", iccid: "", apn: "" });
+  const [models, setModels] = useState<Hardware[]>(standard), [query, setQuery] = useState(""), [packs, setPacks] = useState<{ account: string; rows: Pack[]; error: string }>({ account: "", rows: [], error: "" });
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [catalogueError, setCatalogueError] = useState("");
+  const [gateway, setGateway] = useState<{ available: boolean; protocols: { id: string; port: number }[] } | null>(null);
+  const set = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/devices/models", { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw Error("The full model catalogue is unavailable. Common models and Other remain available."); return response.json(); }).then(rows => { if (!controller.signal.aborted && Array.isArray(rows)) setModels([...standard, ...rows.filter((row: Hardware) => !standard.some(item => item.name === row.name))]); }).catch(cause => { if (!controller.signal.aborted) setCatalogueError(cause.message); });
+    fetch("/api/devices/gateway-protocols", { signal: controller.signal, cache: "no-store" }).then(response => response.ok ? response.json() : null).then(body => { if (!controller.signal.aborted) setGateway(body); }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (!form.accountId) return;
+    const controller = new AbortController();
+    fetch(`/api/licences?organisationId=${encodeURIComponent(form.accountId)}&size=100`, { signal: controller.signal, cache: "no-store" }).then(async response => { const body = await response.json(); if (!response.ok) throw Error(body.message ?? "Licence inventory unavailable"); return body; }).then(body => { if (!controller.signal.aborted) setPacks({ account: form.accountId, rows: (body.content ?? []).filter((pack: Pack) => !pack.revoked && pack.available > 0), error: "" }); }).catch(cause => { if (!controller.signal.aborted) setPacks({ account: form.accountId, rows: [], error: cause.message }); });
+    return () => controller.abort();
+  }, [form.accountId]);
+  const chosen = models.find(row => row.name === form.hardware);
+  const options = useMemo(() => {
+    const found = models.filter(row => row.name.toLowerCase().includes(query.toLowerCase())).slice(0,80);
+    if (chosen && !found.some(row => row.name === chosen.name)) found.unshift(chosen);
+    return [...found.map(row => ({ value: row.name, label: row.name })), { value: "other", label: "Other device type" }];
+  }, [models, query, chosen]);
+  const available = packs.account === form.accountId ? packs.rows : [], pack = available.find(row => row.id === form.pack);
+  const port = chosen ? gateway?.available ? gateway.protocols.find(row => row.id === chosen.protocol)?.port : chosen.port : null;
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (busy) return;
+    if (!chosen && form.hardware !== "other") { setError("Choose a device type."); return; }
+    setBusy(true); setError("");
+    try {
+      await geoRequest("/api/devices", "POST", {
+        name: form.name.trim() || form.plate.trim() || `${chosen?.model ?? form.customModel.trim()} · ${form.imei.trim()}`.slice(0, 120),
+        imei: form.imei.trim(), vehiclePlate: form.plate.trim() || null, model: chosen?.model ?? form.customModel.trim(),
+        protocol: chosen?.protocol ?? null, deviceType: chosen?.protocol === "mettax" ? "Dashcam" : "GPS Tracker",
+        organisationId: form.accountId, licencePackId: form.pack || null, simCard: form.sim.trim(), mobileCarrier: form.operator,
+        simIccid: form.iccid || null, simApn: form.apn || null, notes: form.notes.trim(), odometerKm: form.odometer ? Number(form.odometer) : null,
+        registrationDetails: { vehicleMake: form.make || null, vehicleModel: form.vehicleModel || null, vehicleOwner: form.owner || null, driverName: form.driver || null, driverContact: form.driverContact || null, installDate: form.installDate || null },
+      }); onSaved();
+    } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); }
+  }
+  return <Modal title={vehicle ? "Add vehicle" : "Add device"} busy={busy} onClose={onClose} className={styles.shell}><form onSubmit={save}>
+    <header><div><h2>{vehicle ? "Add vehicle" : "Add device"}</h2><p>{vehicle ? "Vehicle and linked tracker" : "Tracker and vehicle details"}</p></div><button type="button" className="st-icon-button" disabled={busy} aria-label="Close" onClick={onClose}><FiX /></button></header>
+    <div className={styles.body}>
+      {error && <p className="st-error" role="alert">{error}</p>}
+      {account.roles.some(role => ["SUPER_ADMIN","PLATFORM_ADMIN"].includes(role)) && <AccountPicker compact endpoint="/api/accounts" label="Account" required value={form.accountId} disabled={busy} onChange={value => setForm(current => ({ ...current, accountId: value, pack: "" }))} />}
+      <section className={styles.section}><div className={styles.grid}>
+        <label>{vehicle ? "Licence plate *" : "Vehicle / licence plate"}<input required={vehicle} maxLength={40} value={form.plate} disabled={busy} onChange={event => set("plate", event.target.value)} placeholder="e.g. ABC 123 XY" /></label>
+        {vehicle && <label>Vehicle name<input maxLength={120} value={form.name} disabled={busy} onChange={event => set("name", event.target.value)} placeholder="Optional; defaults to licence plate" /></label>}
+        <div><span>Device type *</span><SearchableSelect label="Device type" required value={form.hardware} disabled={busy} options={options} onSearch={setQuery} onChange={value => set("hardware",value)} placeholder="Search device types or models…" /></div>
+        <label>{["jt808","jt1078","mettax"].includes(chosen?.protocol ?? "") ? "Terminal ID *" : "Device IMEI *"}<input required inputMode="numeric" pattern="[0-9]{10,20}" title="10 to 20 digits" value={form.imei} disabled={busy} onChange={event => set("imei", event.target.value.replace(/\D/g,""))} /></label>
+        {form.hardware === "other" && <label>Custom device type<input required maxLength={128} value={form.customModel} disabled={busy} onChange={event => set("customModel",event.target.value)} /></label>}
+        <label className={styles.wide}>Licence type<select value={form.pack} disabled={busy || !form.accountId} onChange={event => set("pack",event.target.value)}><option value="">Assign later</option>{available.map(row => <option key={row.id} value={row.id}>{row.planName} · {row.available} available · {row.durationDays} days</option>)}</select><small>{packs.account === form.accountId && packs.error ? packs.error : pack ? `Licence duration: ${pack.durationDays} days from assignment. Fuel and CAN require Advanced + AI.` : "Assign an active licence before live tracking and fuel access."}</small></label>
+      </div>
+      {chosen && <small>{port ? `Tracking server: gps.smarttracker.cloud · port ${port}.` : "The operator must enable this model’s protocol listener before the tracker can connect."} The connection settings are derived from the selected device type.</small>}
+      {catalogueError && <small role="status">{catalogueError}</small>}
+      </section>
+      <section className={styles.section}><div className={styles.grid}>
+        <EditableSelect label="SIM operator" value={form.operator} disabled={busy} options={["MTN Nigeria","Airtel Nigeria","Glo","9mobile"]} onChange={value => set("operator",value)} />
+        <label>SIM number<input type="tel" maxLength={24} value={form.sim} disabled={busy} onChange={event => set("sim",event.target.value)} placeholder="+234…" /></label>
+        <label>Install date<input type="date" value={form.installDate} disabled={busy} onChange={event => set("installDate",event.target.value)} /></label>
+      </div><label>Notes<textarea rows={2} maxLength={1000} value={form.notes} disabled={busy} onChange={event => set("notes",event.target.value)} /></label></section>
+      <details className={styles.section}><summary>More vehicle & installation details</summary><div className={styles.grid}>
+        {([['make','Vehicle make'],['vehicleModel','Vehicle model'],['owner','Owner'],['driver','Driver'],['driverContact','Driver contact'],['iccid','SIM ICCID'],['apn','APN']] as const).map(([key,label]) => <label key={key}>{label}<input maxLength={key === 'iccid' ? 24 : 120} value={form[key]} disabled={busy} onChange={event => set(key,event.target.value)} /></label>)}
+        <label>Odometer (km)<input type="number" min="0" max="10000000" step="0.001" value={form.odometer} disabled={busy} onChange={event => set("odometer",event.target.value)} /></label>
+      </div></details>
+    </div><footer><button type="button" className="st-button" disabled={busy} onClick={onClose}>Cancel</button><button className="st-button st-primary" disabled={busy}>{busy ? "Saving…" : vehicle ? "Add vehicle" : "Register device"}</button></footer>
+  </form></Modal>;
 }

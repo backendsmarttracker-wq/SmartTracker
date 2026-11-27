@@ -27,6 +27,8 @@ public class DeviceService {
     private final DeviceDirectoryService directory;
     private final com.trackpro.licensing.LicenceGateway licences;
     private final FleetCapacity capacity;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<com.trackpro.gateway.TrackingGatewayService> trackingGateway;
 
     public DeviceService(DeviceRepository deviceRepository, UserRepository userRepository,DefaultTenant defaultTenant,DeviceDirectoryService directory,com.trackpro.licensing.LicenceGateway licences,FleetCapacity capacity) {
         this.deviceRepository = deviceRepository;
@@ -72,7 +74,15 @@ public class DeviceService {
         }
         capacity.check(null,device.getOrganisation().getId(),device.getDeviceType(),null,1);
         device=deviceRepository.save(device);
-        if(req.licencePackId()!=null){deviceRepository.flush();licences.assign(req.licencePackId(),device.getId(),false);}
+        if(req.licencePackId()!=null){
+            deviceRepository.flush();licences.assign(req.licencePackId(),device.getId(),false);
+            // New licensed trackers use the configured listener derived from their selected model.
+            // Existing devices retain their current intake until an operator deliberately changes it.
+            if(trackingGateway!=null){
+                var gateway=trackingGateway.getObject();
+                if(gateway.supportsNewDevice(device.getProtocol()))gateway.connect(device.getId(),new com.trackpro.gateway.TrackingGatewayService.Connection(true,device.getProtocol()));
+            }
+        }
         return toDto(device);
     }
 
@@ -147,7 +157,7 @@ public class DeviceService {
                 e.getSensorBatteryLowMv(),
                 e.getSimNumber() != null && !e.getSimNumber().isBlank() ? e.getSimNumber() : e.getSimCard(),
                 e.getMobileCarrier(),
-                e.getNotes(),e.getProtocol(),e.getRegistrationDetails()
+                e.getNotes(),e.getProtocol(),e.getRegistrationDetails(),e.getModel()
         );
     }
 }

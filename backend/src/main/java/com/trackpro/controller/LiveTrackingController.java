@@ -49,6 +49,7 @@ public class LiveTrackingController {
     private final TelemetryService telemetryService;
     private final DeviceDirectoryService directory;
     private final DeviceLicenceGate licences;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.service.VehicleFuelSnapshotService fuelSnapshots;
 
     public LiveTrackingController(
             DeviceRepository deviceRepository,
@@ -110,13 +111,7 @@ public class LiveTrackingController {
                 .map(d -> Map.entry(d.getId(), telemetryService.composeLatestTelemetry(
                         latestReports.get(d.getId()), latestPositions.get(d.getId()))))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        Map<UUID, FuelReadingDto> latestFuelByDevice = (fuelAllowed.isEmpty()?List.<FuelReading>of():fuelRepository.findLatestForGatewayDevices(fuelAllowed.stream().toList())).stream()
-                .filter(f -> f.getDevice().getGatewayDevice() != null && fuelAllowed.contains(f.getDevice().getGatewayDevice().getId()) && java.util.Objects.equals(f.getDevice().getOrganisation(),f.getDevice().getGatewayDevice().getOrganisation()))
-                .collect(Collectors.toMap(
-                        f -> f.getDevice().getGatewayDevice().getId(),
-                        LiveTrackingController::toFuelDto,
-                        (left, right) -> left
-                ));
+        Map<UUID,com.trackpro.service.VehicleFuelSnapshotService.Snapshot> latestFuelByDevice=fuelAllowed.isEmpty()?Map.of():fuelSnapshots.snapshots(deviceIds,fuelAllowed);
         Map<UUID, DashcamSummaryDto> assignedDashcams = (videoAllowed.isEmpty()?List.<DeviceEntity>of():deviceRepository
                 .findByGatewayDeviceIdInAndDeviceTypeIgnoreCase(videoAllowed.stream().toList(), "dashcam")).stream()
                 .filter(d -> d.getGatewayDevice() != null && videoAllowed.contains(d.getGatewayDevice().getId()) && java.util.Objects.equals(d.getOrganisation(),d.getGatewayDevice().getOrganisation()))
@@ -277,7 +272,7 @@ public class LiveTrackingController {
             String activationStatus,
             String objectIcon,
             TelemetryEventDto latestTelemetry,
-            FuelReadingDto latestFuel,
+            com.trackpro.service.VehicleFuelSnapshotService.Snapshot latestFuel,
             DashcamSummaryDto dashcam,
             String deviceType,
             UUID organisationId,

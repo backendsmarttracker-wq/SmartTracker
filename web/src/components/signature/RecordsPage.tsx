@@ -22,6 +22,8 @@ const ResetHub = dynamic(() => import("./ResetHub"), { loading: LoadingPage });
 const ScheduledReports = dynamic(() => import("./ScheduledReports"), { loading: LoadingPage });
 const FleetRegister = dynamic(() => import("./FleetRegister"), { loading: LoadingPage });
 const AlertRulesWorkspace = dynamic(() => import("./AlertRulesWorkspace"), { loading: LoadingPage });
+const FuelSetupWorkspace = dynamic(() => import("./FuelSetupWorkspace"), { loading: LoadingPage });
+const FuelEventsWorkspace = dynamic(() => import("./FuelEventsWorkspace"), { loading: LoadingPage });
 const deviceColumns: Column[] = [
   {
     key: "vehiclePlate",
@@ -29,7 +31,7 @@ const deviceColumns: Column[] = [
     render: (row) => <strong>{vehicleName(row)}</strong>,
   },
   { key: "imei", label: "IMEI" },
-  { key: "deviceType", label: "Device type" },
+  { key: "deviceType", label: "Device type", render: row => String(row.model || row.deviceType || "—") },
   {
     key: "simNumber",
     label: "SIM card",
@@ -168,6 +170,8 @@ export default function RecordsPage({ id }: { id: string }) {
   if (id === "licence-catalogue") return <LicenceWorkspace mode="catalogue" />;
   if(id==="reset")return <ResetHub/>;
   if (id === "alert-rules") return <AlertRulesWorkspace />;
+  if (id === "sensors") return <FuelSetupWorkspace />;
+  if (id === "refuels" || id === "drains") return <FuelEventsWorkspace drains={id === "drains"} />;
   if (id === "fuel-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Fuel & sensors" />;
   if (id === "video-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Video" />;
   if(id==="maintenance-delivery")return <ScheduledReports maintenance/>;

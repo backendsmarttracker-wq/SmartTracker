@@ -94,6 +94,12 @@ public class DeviceCommandService {
 
     public Overview overview(UUID deviceId) {
         DeviceEntity device = directory.require(deviceId, PlatformCapability.DEVICE_MANAGE);
+        if(gatewayDevice(deviceId)){
+            boolean supported=gatewayCommands.supports(deviceId,"custom");
+            DeviceSessions.Protocol family="teltonika".equals(device.getProtocol())?DeviceSessions.Protocol.TELTONIKA:"gt06".equals(device.getProtocol())?DeviceSessions.Protocol.GT06:null;
+            List<PresetView> presets=supported&&family!=null?PRESETS.stream().map(p->new PresetView(p.id(),p.label(),p.commandFor(family),p.interval())).toList():List.of();
+            return new Overview(supported&&gatewayCommands.online(deviceId),"TRACCAR_"+String.valueOf(device.getProtocol()).toUpperCase(),presets,history(deviceId));
+        }
         Optional<DeviceSessions.Protocol> protocol = DeviceSessions.online(device.getImei());
         DeviceSessions.Protocol shown = protocol.orElse(DeviceSessions.Protocol.GT06);
         List<PresetView> presets = PRESETS.stream().map(p -> new PresetView(p.id(), p.label(), p.commandFor(shown), p.interval())).toList();
@@ -103,6 +109,17 @@ public class DeviceCommandService {
     public CommandView send(UUID deviceId, String presetId, String text, Integer intervalSeconds) {
         DeviceEntity device = directory.require(deviceId, PlatformCapability.DEVICE_MANAGE);
         licences.require(deviceId, "control");
+        if(gatewayDevice(deviceId)){
+            String label="Custom command",command=text;
+            if(presetId!=null&&!presetId.isBlank()){
+                DeviceSessions.Protocol family="teltonika".equals(device.getProtocol())?DeviceSessions.Protocol.TELTONIKA:"gt06".equals(device.getProtocol())?DeviceSessions.Protocol.GT06:null;
+                if(family==null)throw new BadRequestException("Use a documented custom command for this tracker protocol");
+                Preset preset=PRESETS.stream().filter(p->p.id().equals(presetId)).findFirst().orElseThrow(()->new BadRequestException("Unknown command"));
+                command=preset.commandFor(family);label=preset.label();if(preset.interval()){
+                    if(intervalSeconds==null||intervalSeconds<10||intervalSeconds>3600)throw new BadRequestException("Choose 10–3600 seconds");command=command.replace("{seconds}",String.valueOf(intervalSeconds));}
+            }else validateCustom(text);
+            return dispatchGateway(device,label,command,"custom");
+        }
         if (presetId == null || presetId.isBlank()) validateCustom(text);
         DeviceSessions.Protocol protocol = DeviceSessions.online(device.getImei()).orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.CONFLICT, "This tracker is not connected right now. Commands travel over its data connection; try again when it is online."));
@@ -135,7 +152,28 @@ public class DeviceCommandService {
 
     /** Sends an already-authorised engine command over GPRS (used by the engine-control service). */
     public Optional<CommandView> sendEngineCommand(DeviceEntity device, String label, String command) {
+        if(gatewayDevice(device.getId())){
+            String type="Engine cut (immobilise)".equals(label)?"engineStop":"engineResume";
+            var sent=dispatchGateway(device,label,type,type);
+            if(!"ACCEPTED".equals(sent.status()))throw new IllegalStateException("Gateway command submission is unconfirmed");
+            return Optional.of(sent);
+        }
         return DeviceSessions.online(device.getImei()).map(protocol -> dispatch(device, protocol, label, command));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate gatewayJdbc;
+    @org.springframework.beans.factory.annotation.Value("${trackpro.gateway.enabled:false}") private boolean gatewayEnabled;
+    private boolean gatewayDevice(UUID id){return gatewayEnabled&&Boolean.TRUE.equals(gatewayJdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,id));}
+    public boolean gatewaySelected(UUID id){return gatewayDevice(id);}
+    public boolean online(DeviceEntity device){return gatewayDevice(device.getId())?gatewayCommands.online(device.getId()):DeviceSessions.online(device.getImei()).isPresent();}
+    public String gatewayEngineCommand(UUID id,boolean stop){String type=stop?"engineStop":"engineResume";if(!gatewayCommands.supports(id,type))throw new BadRequestException("Engine control is not supported by this tracker protocol");return type;}
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.gateway.GatewayCommandTransport gatewayCommands;
+    private CommandView dispatchGateway(DeviceEntity device,String label,String command,String type){
+        var row=new DeviceCommand();row.setId(UUID.randomUUID());row.setDeviceId(device.getId());row.setActorId(CurrentUser.userId());
+        row.setLabel(label);row.setCommandText(command);row.setTransport("TRACCAR");row.setCreatedAt(Instant.now());row.setStatus("UNCONFIRMED");commands.saveAndFlush(row);
+        try{gatewayCommands.send(device.getId(),type,command);row.setStatus("ACCEPTED");}
+        catch(org.springframework.web.client.RestClientResponseException rejected){row.setStatus("FAILED");}
+        catch(RuntimeException uncertain){row.setStatus("UNCONFIRMED");}
+        commands.save(row);return view(row,Map.of());
     }
 
     private CommandView dispatch(DeviceEntity device, DeviceSessions.Protocol protocol, String label, String command) {

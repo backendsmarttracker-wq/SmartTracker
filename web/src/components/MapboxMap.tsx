@@ -48,6 +48,8 @@ export interface MapProps {
   onMarkerHover?: (id: string | null) => void;
   route?: [number, number][];
   routeProgress?: number;
+  /** Index of each point that begins a new observed segment; never connect across these boundaries. */
+  routeBreaks?: number[];
   fitRoute?: boolean;
   onMapClick?: (coordinate: [number, number]) => void;
   overlays?: MapOverlay[];

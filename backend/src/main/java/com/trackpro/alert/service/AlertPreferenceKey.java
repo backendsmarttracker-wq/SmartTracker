@@ -17,5 +17,5 @@ public final class AlertPreferenceKey {
         case DEVICE_TAMPER->"antennaTamper";case TOWING->"unexpectedMovement";case POWER_RESTORED->"powerCut";case DEVICE_OFFLINE->"gpsSignalLoss";
         default->null;
     };}
-    public static String module(AlertType type){return switch(type){case LOW_FUEL,FUEL_DRAINAGE->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
+    public static String module(AlertType type){return switch(type){case LOW_FUEL,FUEL_DRAINAGE,FUEL_REFUEL->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
 }

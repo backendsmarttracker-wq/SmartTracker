@@ -19,7 +19,11 @@
          (TRACCAR_EXTRA_PORTS + provider panel). Installed-model placeholders, add only when a
          model is confirmed in the field:
            e.g. h02 (5013), gt06 handled natively by the API on 5023, teltonika natively on 5027. -->
-    <entry key='protocols.enable'>jt808,jt1078</entry>
+    <entry key='protocols.enable'>jt808,jt1078,gt06,teltonika,gl200</entry>
+    <!-- Alternate ports preserve native intake until each tracker is deliberately migrated. -->
+    <entry key='gt06.port'>5123</entry>
+    <entry key='teltonika.port'>5127</entry>
+    <entry key='gl200.port'>5004</entry>
     <entry key='jt808.port'>5015</entry>
     <entry key='jt1078.port'>5263</entry>
 

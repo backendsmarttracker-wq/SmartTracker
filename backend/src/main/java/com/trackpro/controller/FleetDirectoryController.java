@@ -23,13 +23,13 @@ public class FleetDirectoryController {
     public FleetDirectoryController(DeviceScope scopes,DeviceDirectoryService directory,NamedParameterJdbcTemplate jdbc,DeviceService devices,AdminDeviceService admin,ObjectMapper mapper){this.scopes=scopes;this.directory=directory;this.jdbc=jdbc;this.devices=devices;this.admin=admin;this.mapper=mapper;}
     public record Filters(String kind,String status,String deviceType,String carrier,Boolean hasSim,UUID accountId,String search,List<UUID> organisationId) {}
     record Query(String prefix,String where,MapSqlParameterSource params,List<UUID> selected) {}
-    private static final String FRESH="(t.received_at>=:freshAfter AND t.received_at<=:now)";
+    private static final String FRESH="(coalesce(d.last_communication_at,t.received_at)>=:freshAfter AND coalesce(d.last_communication_at,t.received_at)<=:now)";
     private static final String MOTION="CASE WHEN t.device_id IS NULL OR NOT "+FRESH+" THEN 'inactive' WHEN t.speed_kph>5 THEN 'moving' WHEN t.ignition=true THEN 'idle' ELSE 'stopped' END";
     private static final String CONNECTION="CASE WHEN t.device_id IS NULL THEN 'never' WHEN "+FRESH+" THEN 'online' ELSE 'offline' END";
     private Query query(Filters filters,boolean status) {
         var scope=scopes.resolve(filters.organisationId());var params=scope.parameters();var now=Instant.now();
         params.addValue("now",Timestamp.from(now)).addValue("licenceNow",Timestamp.from(now)).addValue("freshAfter",Timestamp.from(now.minusSeconds(900)));
-        String fields="id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,sim_number,sim_card,mobile_carrier,name,imei,vehicle_plate,created_at";
+        String fields="id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,sim_number,sim_card,mobile_carrier,name,imei,vehicle_plate,created_at,last_communication_at";
         String prefix="WITH RECURSIVE scoped("+fields+") AS (SELECT "+Arrays.stream(fields.split(",")).map(field->"d."+field).collect(java.util.stream.Collectors.joining(","))+" FROM devices d WHERE "+DeviceScope.fleetPredicate()+") "+ScopedLicenceSql.CTES;
         String where=" FROM scoped d LEFT JOIN organisations o ON o.id=d.organisation_id LEFT JOIN device_latest_state t ON t.device_id=d.id AND (d.data_visible_from IS NULL OR t.event_time>=d.data_visible_from) AND "+ScopedLicenceSql.permits("d","control")+" WHERE 1=1";
         if("vehicles".equals(filters.kind()))where+=" AND lower(coalesce(d.device_type,''))<>'fuel sensor' AND (lower(coalesce(d.device_type,''))<>'dashcam' OR d.gateway_device_id IS NULL)";

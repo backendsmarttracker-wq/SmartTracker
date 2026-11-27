@@ -1,112 +1,55 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { FiDroplet, FiTrendingDown, FiTrendingUp, FiActivity, FiAlertTriangle } from "react-icons/fi";
-import { rowsFrom, numeric, type DataRow } from "./data";
+import { useEffect, useState } from "react";
+import { FiDroplet, FiActivity } from "react-icons/fi";
+import type { DataRow } from "./data";
 import PeriodPicker, { periodFor, type Period } from "./PeriodPicker";
 import styles from "./MapFuelPanel.module.css";
-
-const REFUEL_L = 5, DRAIN_L = 8;
-type Reading = { time: number; litres: number | null; percent: number | null };
-
-/** Live-map fuel panel: current level, period consumption, refuels and drains, and the recorded level chart. */
+type Snapshot = { fuelLevelPct: number | null; fuelLiters: number | null; tankCapacityLiters: number | null; state: string; stale: boolean; eventTime: string | null };
+type Reading = { eventTime: string; fuelLiters: number | null };
+type View = { snapshot: Snapshot; consumedLiters: number | null; refuelCount: number; drainCount: number; events: { id: string; type: string; status: string; confirmedLiters: number | null; time: string }[]; tanks: { id: string; name: string; readings: Reading[]; truncated: boolean }[] };
+/** Current stock, chart and accounting all come from the same scoped backend fuel services. */
 export default function MapFuelPanel({ deviceId, latest }: { deviceId: string; latest: DataRow | null }) {
-  const [period, setPeriod] = useState<Period>(() => periodFor("24h"));
-  const [rows, setRows] = useState<DataRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
+  const [period, setPeriod] = useState<Period>(() => periodFor("24h")), [data, setData] = useState<View | null>(null);
+  const [tank, setTank] = useState(""), [error, setError] = useState(""), [loading, setLoading] = useState(true);
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
-      fetch("/api/telemetry?" + new URLSearchParams({ type: "fuel-history", deviceId, from: period.from, to: period.to }), { cache: "no-store", signal: controller.signal })
-        .then(async (response) => { if (!response.ok) throw Error("Fuel readings are not available for this vehicle."); return response.json(); })
-        .then((data) => { setRows(rowsFrom(data)); setError(""); })
-        .catch((cause) => { if (cause.name !== "AbortError") setError(cause.message); })
+      fetch(`/api/fuel/vehicles/${encodeURIComponent(deviceId)}?${new URLSearchParams({ from: period.from, to: period.to })}`, { signal: controller.signal, cache: "no-store" })
+        .then(async response => { const body = await response.json(); if (!response.ok) throw Error(body.message ?? "Fuel data is unavailable"); return body; })
+        .then(body => { if (!controller.signal.aborted) { setData(body); setError(""); } })
+        .catch(cause => { if (!controller.signal.aborted) { setData(null); setError(cause.message); } })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [deviceId, period]);
-
-  const readings = useMemo<Reading[]>(() => rows
-    .map((row) => ({ time: new Date(String(row.eventTime ?? row.receivedAt ?? "")).getTime(), litres: numeric(row.fuelLiters), percent: numeric(row.fuelLevelPct) }))
-    .filter((row) => Number.isFinite(row.time) && (row.litres !== null || row.percent !== null))
-    .sort((a, b) => a.time - b.time), [rows]);
-  const unit = readings.some((row) => row.litres !== null) ? "L" : "%";
-  const values = readings.map((row) => (unit === "L" ? row.litres : row.percent)).filter((value): value is number => value !== null);
-  const events = useMemo(() => {
-    let used = 0, refuels = 0, drains = 0;
-    const marks: { index: number; kind: "refuel" | "drain" }[] = [];
-    for (let i = 1; i < values.length; i++) {
-      const delta = values[i] - values[i - 1];
-      const step = unit === "L" ? 1 : 0.5;
-      if (delta >= (unit === "L" ? REFUEL_L : 5)) { refuels++; marks.push({ index: i, kind: "refuel" }); }
-      else if (delta <= -(unit === "L" ? DRAIN_L : 8)) { drains++; marks.push({ index: i, kind: "drain" }); }
-      else if (delta < -step / 10) used -= delta;
-    }
-    return { used, refuels, drains, marks };
-  }, [values, unit]);
-
-  const level = numeric(latest?.fuelLevelPct), litres = numeric(latest?.fuelLiters);
-  const min = values.length ? Math.min(...values) : 0, max = values.length ? Math.max(...values) : 1;
-  const span = Math.max(1, max - min);
-  const W = 320, H = 140, pad = 6;
-  const x = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * W : W / 2);
-  const y = (v: number) => pad + (1 - (v - min) / span) * (H - pad * 2);
-  const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const fmt = (time: number) => new Date(time).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-  return (
-    <div className={styles.panel}>
-      <PeriodPicker value={period} onChange={setPeriod} label="Fuel period" />
-      <div className={styles.tiles}>
-        <div className={styles.tile} data-hue="teal">
-          <span><FiDroplet aria-hidden="true" />Fuel level</span>
-          <strong>{level != null ? `${Math.round(level)}%` : "—"}</strong>
-          <i className={styles.gauge} aria-hidden="true"><b style={{ width: `${Math.max(0, Math.min(100, level ?? 0))}%` }} data-low={level != null && level < 15 || undefined} /></i>
-        </div>
-        <div className={styles.tile} data-hue="blue">
-          <span><FiActivity aria-hidden="true" />In tank</span>
-          <strong>{litres != null ? `${litres.toFixed(0)} L` : "—"}</strong>
-          <small>{latest?.eventTime ? `Read ${fmt(new Date(String(latest.eventTime)).getTime())}` : "No reading yet"}</small>
-        </div>
-        <div className={styles.tile} data-hue="indigo">
-          <span><FiTrendingDown aria-hidden="true" />Used</span>
-          <strong>{values.length > 1 ? `${events.used.toFixed(unit === "L" ? 1 : 0)} ${unit}` : "—"}</strong>
-          <small>In this period</small>
-        </div>
-        <div className={styles.tile} data-hue={events.drains ? "red" : "green"}>
-          <span>{events.drains ? <FiAlertTriangle aria-hidden="true" /> : <FiTrendingUp aria-hidden="true" />}Refuels · drains</span>
-          <strong>{values.length > 1 ? `${events.refuels} · ${events.drains}` : "—"}</strong>
-          <small>Steps over {unit === "L" ? `${REFUEL_L} L / ${DRAIN_L} L` : "5% / 8%"}</small>
-        </div>
-      </div>
-
-      <section className={styles.chart} aria-busy={loading}>
-        <header><strong>Recorded level</strong>{values.length > 1 && <span>{min.toFixed(0)}–{max.toFixed(0)} {unit}</span>}</header>
-        {loading ? (
-          <div className={styles.skeleton} aria-label="Loading readings" />
-        ) : error ? (
-          <p className={styles.empty} role="status">{error}</p>
-        ) : values.length > 1 ? (
-          <>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Recorded fuel in ${unit === "L" ? "litres" : "percent"}`} preserveAspectRatio="none">
-              <defs><linearGradient id="st-fuel-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--st-blue)" stopOpacity="0.28" /><stop offset="100%" stopColor="var(--st-blue)" stopOpacity="0" /></linearGradient></defs>
-              {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="var(--st-line)" strokeDasharray="3 4" />)}
-              <polygon points={`0,${H} ${line} ${W},${H}`} fill="url(#st-fuel-fill)" />
-              <polyline points={line} fill="none" stroke="var(--st-blue)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-              {events.marks.map((mark) => <circle key={mark.index} cx={x(mark.index)} cy={y(values[mark.index])} r="4" fill={mark.kind === "refuel" ? "var(--st-green)" : "var(--st-red)"} stroke="var(--st-surface)" strokeWidth="1.5" />)}
-            </svg>
-            <div className={styles.axis}><span>{fmt(readings[0].time)}</span><span>{fmt(readings[readings.length - 1].time)}</span></div>
-          </>
-        ) : (
-          <div className={styles.empty}>
-            <FiDroplet aria-hidden="true" />
-            <strong>No fuel readings in this period</strong>
-            <p>Readings appear once a fuel sensor reports for this vehicle. Try a longer period, or check the sensor setup.</p>
-            <Link className="st-link" href="/app/fuel/sensors">Fuel sensors</Link>
-          </div>
-        )}
-      </section>
-      <p className={styles.note}>Green marks refuels, red marks sudden drops. Check the vehicle&apos;s location before treating a drop as theft.</p>
+  }, [deviceId, period, latest?.eventTime]);
+  const snapshot = data?.snapshot, selected = data?.tanks.find(row => row.id === tank) ?? data?.tanks[0];
+  const readings = [...(selected?.readings ?? [])].filter(row => row.fuelLiters != null && Number.isFinite(row.fuelLiters)).sort((a,b) => Date.parse(a.eventTime)-Date.parse(b.eventTime));
+  const values = readings.map(row => row.fuelLiters!), min = values.length ? Math.min(...values) : 0, max = values.length ? Math.max(...values) : 1;
+  const start = readings.length ? Date.parse(readings[0].eventTime) : 0, end = readings.length ? Date.parse(readings.at(-1)!.eventTime) : 1;
+  let path = "";
+  readings.forEach((row,index) => { const x = (Date.parse(row.eventTime)-start)/Math.max(1,end-start)*320, y = 134-(row.fuelLiters!-min)/Math.max(1,max-min)*128;
+    const gap = index === 0 || Date.parse(row.eventTime)-Date.parse(readings[index-1].eventTime)>300000;
+    path += `${gap ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)} `;
+  });
+  const number = (value: number | null | undefined, unit: string) => value == null ? "Unavailable" : `${value.toFixed(1)} ${unit}`;
+  return <div className={styles.panel}>
+    <PeriodPicker value={period} onChange={setPeriod} label="Fuel period" />
+    {error && <p className="st-error" role="alert">{error}</p>}
+    <div className={styles.tiles}>
+      <div className={styles.tile} data-hue="teal"><span><FiDroplet />Fuel level</span><strong>{number(snapshot?.fuelLevelPct,"%")}</strong><i className={styles.gauge}><b style={{ width: `${Math.max(0,Math.min(100,snapshot?.fuelLevelPct ?? 0))}%` }} /></i></div>
+      <div className={styles.tile} data-hue="blue"><span><FiActivity />Fuel / capacity</span><strong>{number(snapshot?.fuelLiters,"L")}</strong><small>Capacity: {number(snapshot?.tankCapacityLiters,"L")}</small></div>
+      <div className={styles.tile} data-hue="indigo"><span>Measured use</span><strong>{number(data?.consumedLiters,"L")}</strong><small>Confirmed events and valid coverage</small></div>
+      <div className={styles.tile} data-hue="green"><span>Confirmed refuels · drains</span><strong>{data ? `${data.refuelCount} · ${data.drainCount}` : "Unavailable"}</strong><small>Pending and false events excluded</small></div>
     </div>
-  );
+    {snapshot && <p role="status" className={styles.note}>{snapshot.state === "READY" ? "All configured tank inputs are available." : snapshot.state === "STALE" ? "Fuel readings are stale. Check the tracker before relying on these levels." : "Vehicle fuel is incomplete or not configured. No partial tank total is shown."}{snapshot.eventTime ? ` Last capture: ${new Date(snapshot.eventTime).toLocaleString()}.` : ""}</p>}
+    <section className={styles.chart} aria-label="Recorded tank fuel history"><header><strong>Tank level</strong><span>Litres</span></header>
+      {(data?.tanks.length ?? 0)>1 && <label>Tank<select value={selected?.id ?? ""} onChange={event => setTank(event.target.value)}>{data?.tanks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      {loading ? <p role="status">Loading fuel history…</p> : readings.length ? <svg viewBox="0 0 320 140" role="img" aria-label="Recorded fuel levels; reporting gaps are not connected"><path d={path} stroke="var(--st-blue)" strokeWidth="2.5" fill="none" /></svg> : <div className={styles.empty}><FiDroplet /><strong>No recorded fuel levels</strong><Link className="st-link" href="/app/fuel/sensors">Set up fuel inputs</Link></div>}
+      {selected?.truncated && <p className={styles.note}>Showing the latest 1,000 readings. Choose a shorter period for full detail.</p>}
+    </section>
+    <p className={styles.note}>A fuel loss does not establish theft. Review candidate events before including them in confirmed totals.</p>
+    <Link className="st-link" href="/app/fuel/refuels">Review fuel events</Link>
+  </div>;
 }

@@ -9,6 +9,7 @@ type Coordinate = [number, number];
 
 type Props = {
   path: Coordinate[];
+  pathBreaks?: number[];
   stopMarkers?: MarkerData[];
   onStopClick?: (id: string) => void;
   cursorIndex?: number | null;
@@ -273,6 +274,7 @@ export default function RouteCanvas(props: Props) {
     <LeafletMap
       className={props.className}
       route={props.path}
+      routeBreaks={props.pathBreaks}
       routeProgress={props.cursorIndex ?? undefined}
       fitRoute={!props.drawing}
       onMapClick={props.onMapClick}

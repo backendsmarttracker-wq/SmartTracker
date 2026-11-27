@@ -27,6 +27,9 @@ import org.hibernate.annotations.UuidGenerator;
 @org.hibernate.annotations.Filter(name = "liveDevices")
 @Table(name = "devices")
 public class DeviceEntity {
+    @Column(name="last_communication_at") private Instant lastCommunicationAt;
+    public Instant getLastCommunicationAt(){return lastCommunicationAt;}
+    public void setLastCommunicationAt(Instant value){lastCommunicationAt=value;}
     @Column(name="odometer_calibration_pending",nullable=false)
     private boolean odometerCalibrationPending;
     public boolean isOdometerCalibrationPending(){return odometerCalibrationPending;}

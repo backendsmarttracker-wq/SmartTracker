@@ -9,7 +9,7 @@ type Overview = {
   from: string; to: string;
   summary: {
     vehiclesReporting: number; avgFuelPct: number | null; fuelInTanksL: number | null; fleetKmPerL: number | null;
-    consumedL: number; distanceKm: number; refuelledL: number; refuelCount: number; lowFuelVehicles: number; sensors: number;
+    consumedL: number | null; distanceKm: number | null; refuelledL: number; refuelCount: number; lowFuelVehicles: number; sensors: number;
   };
   bands: { key: string; label: string; count: number }[];
   noCapacity: number;
@@ -19,7 +19,7 @@ type Overview = {
   latestEvents: { id: string; type: string; vehicle: string; message: string; time: string }[];
 };
 
-const EVENT_LABEL: Record<string, string> = { LOW_FUEL: "Low fuel", FUEL_DRAINAGE: "Drain" };
+const EVENT_LABEL: Record<string, string> = { LOW_FUEL: "Low fuel", FUEL_DRAINAGE: "Confirmed drain", FUEL_REFUEL: "Confirmed refuel" };
 const BAND_ACCENT: Record<string, Accent> = { critical: "red", low: "amber", mid: "blue", good: "blue", full: "green" };
 const day = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 const fmt = (value: number | null | undefined, digits = 0) => (value == null ? "None" : value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }));

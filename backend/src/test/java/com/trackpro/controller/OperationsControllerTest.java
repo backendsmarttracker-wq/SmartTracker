@@ -26,9 +26,11 @@ class OperationsControllerTest {
     final DeviceRepository devices=mock(DeviceRepository.class);
     final ObjectMapper mapper=new ObjectMapper();
     final OperationsController controller=new OperationsController(records,users,devices,mapper);
+    final com.trackpro.licensing.DeviceLicenceGate fuelLicences=mock(com.trackpro.licensing.DeviceLicenceGate.class);
     final UUID id=UUID.randomUUID(),orgId=UUID.randomUUID();
     final UserEntity user=new UserEntity();
     @BeforeEach void setup(){
+        ReflectionTestUtils.setField(controller,"fuelLicences",fuelLicences);
         authenticate("ADMIN");user.setId(id);var org=new OrganisationEntity();org.setId(orgId);user.setOrganisation(org);
         when(users.findById(id)).thenReturn(Optional.of(user));
         when(records.saveAndFlush(any())).thenAnswer(invocation->{FleetRecord row=invocation.getArgument(0);ReflectionTestUtils.setField(row,"id",UUID.randomUUID());ReflectionTestUtils.setField(row,"createdAt",Instant.now());ReflectionTestUtils.setField(row,"updatedAt",Instant.now());return row;});

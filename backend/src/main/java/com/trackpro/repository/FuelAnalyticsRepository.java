@@ -12,44 +12,53 @@ import org.springframework.stereotype.Repository;
 public class FuelAnalyticsRepository {
     public static final String SAMPLES = """
         WITH samples AS (
-          SELECT f.id, f.device_id, f.event_time, f.fuel_liters,
+          SELECT f.id, f.device_id, f.event_time, f.fuel_liters,d.organisation_id,d.data_visible_from AS visible_from,
             LAG(f.fuel_liters) OVER (PARTITION BY f.device_id ORDER BY f.event_time, f.received_at, f.id) AS previous_liters,
+            LAG(f.event_time) OVER (PARTITION BY f.device_id ORDER BY f.event_time, f.received_at, f.id) AS previous_time,
             ROW_NUMBER() OVER (PARTITION BY f.device_id ORDER BY f.event_time, f.received_at, f.id) AS first_n,
             ROW_NUMBER() OVER (PARTITION BY f.device_id ORDER BY f.event_time DESC, f.received_at DESC, f.id DESC) AS last_n,
             GREATEST(5.0, COALESCE(d.tank_capacity_liters, 0) * 0.05) AS threshold_liters
           FROM fuel_readings f JOIN devices d ON d.id = f.device_id
           WHERE f.device_id IN (:ids) AND f.event_time >= :from AND f.event_time < :to AND (d.data_visible_from IS NULL OR f.event_time>=d.data_visible_from)
-            AND f.fuel_liters IS NOT NULL AND f.fuel_liters >= 0
         )
         """;
     public static final String SUMMARY = SAMPLES + """
         SELECT device_id AS "deviceId", COUNT(*) AS "samples",
           MAX(CASE WHEN first_n = 1 THEN fuel_liters END) AS "firstLiters",
           MAX(CASE WHEN last_n = 1 THEN fuel_liters END) AS "lastLiters",
-          SUM(CASE WHEN previous_liters IS NOT NULL AND fuel_liters - previous_liters >= threshold_liters THEN fuel_liters - previous_liters ELSE 0 END) AS "refuelLiters",
-          SUM(CASE WHEN previous_liters IS NOT NULL AND previous_liters - fuel_liters >= threshold_liters THEN previous_liters - fuel_liters ELSE 0 END) AS "drainLiters"
-        FROM samples GROUP BY device_id
+          (SELECT COALESCE(SUM(e.volume_liters),0) FROM fuel_detections e WHERE e.device_id=samples.device_id AND e.event_time>=:from AND e.event_time<:to AND e.organisation_id=samples.organisation_id AND (samples.visible_from IS NULL OR e.event_time>=samples.visible_from) AND e.status='CONFIRMED' AND e.event_type='REFUEL') AS "refuelLiters",
+          (SELECT COALESCE(SUM(e.volume_liters),0) FROM fuel_detections e WHERE e.device_id=samples.device_id AND e.event_time>=:from AND e.event_time<:to AND e.organisation_id=samples.organisation_id AND (samples.visible_from IS NULL OR e.event_time>=samples.visible_from) AND e.status='CONFIRMED' AND e.event_type='DRAIN') AS "drainLiters",
+          CASE WHEN MAX(CASE WHEN previous_time IS NOT NULL AND event_time>previous_time+INTERVAL '5' MINUTE THEN 1 ELSE 0 END)=0
+            AND MAX(CASE WHEN fuel_liters IS NULL OR fuel_liters<0 THEN 1 ELSE 0 END)=0
+            AND MAX(CASE WHEN previous_liters IS NOT NULL AND ABS(fuel_liters-previous_liters)>=threshold_liters
+              AND NOT EXISTS(SELECT 1 FROM fuel_detections transition WHERE transition.device_id=samples.device_id
+                AND transition.organisation_id=samples.organisation_id AND transition.event_time>=samples.previous_time
+                AND transition.event_time<=samples.event_time AND transition.status IN ('CONFIRMED','FALSE')) THEN 1 ELSE 0 END)=0
+            AND NOT EXISTS(SELECT 1 FROM fuel_detections pending WHERE pending.device_id=samples.device_id AND pending.event_time>=:from AND pending.event_time<:to AND pending.organisation_id=samples.organisation_id AND (samples.visible_from IS NULL OR pending.event_time>=samples.visible_from) AND pending.status IN ('PENDING','UNCONFIRMED')) THEN true ELSE false END AS "complete"
+        FROM samples GROUP BY device_id,organisation_id,visible_from
         """;
-    public static final String EVENTS = SAMPLES + """
-        SELECT id, device_id AS "deviceId", event_time AS "eventTime", previous_liters AS "beforeLiters",
-          fuel_liters AS "afterLiters", fuel_liters - previous_liters AS "changeLiters"
-        FROM samples WHERE previous_liters IS NOT NULL AND ABS(fuel_liters - previous_liters) >= threshold_liters
-        ORDER BY event_time DESC, id
+    public static final String EVENTS = """
+        SELECT e.id,e.device_id AS "deviceId",e.event_time AS "eventTime",e.before_liters AS "beforeLiters",e.after_liters AS "afterLiters",
+          CASE WHEN e.event_type='REFUEL' THEN e.volume_liters ELSE -e.volume_liters END AS "changeLiters",e.status
+        FROM fuel_detections e JOIN devices d ON d.id=e.device_id WHERE e.device_id IN (:ids) AND e.event_time>=:from AND e.event_time<:to
+          AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from) AND e.organisation_id=d.organisation_id
+        ORDER BY e.event_time DESC,e.id
         """;
     private final NamedParameterJdbcTemplate jdbc;
     public FuelAnalyticsRepository(NamedParameterJdbcTemplate jdbc){this.jdbc=jdbc;}
-    public record Summary(UUID sensorId,long samples,Double firstLiters,Double lastLiters,double refuelLiters,double drainLiters){
-        public Double usedLiters(){return samples<2?null:Math.max(0,firstLiters+refuelLiters-drainLiters-lastLiters);}
+    public record Summary(UUID sensorId,long samples,Double firstLiters,Double lastLiters,double refuelLiters,double drainLiters,boolean complete){
+        public Summary(UUID id,long samples,Double first,Double last,double fills,double drains){this(id,samples,first,last,fills,drains,true);}
+        public Double usedLiters(){if(firstLiters==null||lastLiters==null)return null;double value=firstLiters+refuelLiters-drainLiters-lastLiters;return samples<2||!complete||value<0?null:value;}
     }
-    public record Event(UUID id,UUID sensorId,Instant time,double beforeLiters,double afterLiters,double changeLiters) {}
+    public record Event(UUID id,UUID sensorId,Instant time,double beforeLiters,double afterLiters,double changeLiters,String status) {}
     private Map<String,Object> parameters(List<UUID> ids,Instant from,Instant to){return Map.of("ids",ids,"from",Timestamp.from(from),"to",Timestamp.from(to));}
     public List<Summary> summaries(List<UUID> ids,Instant from,Instant to){
         if(ids.isEmpty())return List.of();
-        return jdbc.query(SUMMARY,parameters(ids,from,to),(row,index)->new Summary(row.getObject("deviceId",UUID.class),row.getLong("samples"),row.getDouble("firstLiters"),row.getDouble("lastLiters"),row.getDouble("refuelLiters"),row.getDouble("drainLiters")));
+        return jdbc.query(SUMMARY,parameters(ids,from,to),(row,index)->new Summary(row.getObject("deviceId",UUID.class),row.getLong("samples"),(Double)row.getObject("firstLiters"),(Double)row.getObject("lastLiters"),row.getDouble("refuelLiters"),row.getDouble("drainLiters"),row.getBoolean("complete")));
     }
     public List<Event> events(List<UUID> ids,Instant from,Instant to){
         if(ids.isEmpty())return List.of();
-        var rows=jdbc.query(EVENTS+" LIMIT 10001",parameters(ids,from,to),(row,index)->new Event(row.getObject("id",UUID.class),row.getObject("deviceId",UUID.class),row.getTimestamp("eventTime").toInstant(),row.getDouble("beforeLiters"),row.getDouble("afterLiters"),row.getDouble("changeLiters")));
+        var rows=jdbc.query(EVENTS+" LIMIT 10001",parameters(ids,from,to),(row,index)->new Event(row.getObject("id",UUID.class),row.getObject("deviceId",UUID.class),row.getTimestamp("eventTime").toInstant(),row.getDouble("beforeLiters"),row.getDouble("afterLiters"),row.getDouble("changeLiters"),row.getString("status")));
         if(rows.size()>10000)throw new com.trackpro.exception.BadRequestException("This synchronous fuel report supports at most 10000 events. Choose a shorter period or narrower account scope.");
         return rows;
     }

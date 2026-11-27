@@ -71,40 +71,7 @@ public class FuelAnomalyRule implements AlertRule {
                     .build());
         }
 
-        // Drainage detection
-        if (cache.isEmpty()) return events;
-        AlertRuleCache c = cache.get();
-        Optional<AlertRuleCache.FuelLevel> lastOpt = c.getLastFuelLevel(deviceId);
-        if (lastOpt.isPresent()) {
-            AlertRuleCache.FuelLevel last = lastOpt.get();
-            double drop = last.levelPct() - currentLevel;
-            long minutesSinceLast = Duration.between(last.recordedAt(), now).toMinutes();
-            boolean stationary = isStationary(current);
-            if (policy.drainEnabled() && drop > policy.drainPercent()
-                    && minutesSinceLast >= 0 && minutesSinceLast <= policy.windowMinutes()
-                    && stationary) {
-                events.add(AlertEvent.builder()
-                        .deviceId(deviceId)
-                        .imei(device.getImei())
-                        .orgId(device.getOrganisation() != null ? device.getOrganisation().getId() : null)
-                        .alertType(AlertType.FUEL_DRAINAGE)
-                        .severity(AlertSeverity.HIGH)
-                        .message(String.format("Fuel dropped %.1f%% while stationary (%.1f%% → %.1f%%)",
-                                drop, last.levelPct(), currentLevel))
-                        .alertTime(now)
-                        .latitude(current.latitude())
-                        .longitude(current.longitude())
-                        .build());
-            }
-        }
-
-        c.setLastFuelLevel(deviceId, currentLevel, now);
+        // Confirmed fuel loss is owned by FuelDetectionService.
         return events;
-    }
-
-    private boolean isStationary(DeviceFrame current) {
-        boolean ignitionOff = current.ignition() != null && !current.ignition();
-        boolean notMoving = current.speedKph() == null || current.speedKph() < 1.0;
-        return ignitionOff || notMoving;
     }
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
 import HistorySearch from "@/components/signature/HistorySearch";
+import { traceBreak, traceGeometry } from "@/lib/gpsTrace";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FiChevronLeft,
@@ -42,6 +43,7 @@ type Playback = {
   averageSpeedKph: number;
   maxSpeedKph: number;
   truncated?: boolean;
+  sampled?: boolean;
 };
 type Segment = {
   startIndex: number;
@@ -111,6 +113,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
       if (controller.signal.aborted || pending.current !== controller) return;
       setPlayback(data);
       setCursor(0);
+      if (window.matchMedia("(max-width: 860px)").matches && data?.points?.length) setPanelOpen(false);
       if (autoplayRef.current && data?.points?.length) setPlaying(true);
       autoplayRef.current = false;
     } catch (cause) {
@@ -124,7 +127,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
     } finally {
       if (pending.current === controller) { pending.current = null; setLoading(false); }
     }
-  }, [deviceId, from, to, scope, setLoading, setPlayback, setPlaying, setError, setCursor]);
+  }, [deviceId, from, to, scope, setLoading, setPlayback, setPlaying, setError, setCursor, setPanelOpen]);
 
   useEffect(() => {
     if (!queryRequested || !deviceId || !from || !to) return;
@@ -143,6 +146,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   }, [playing, playback, speed, cursor]);
 
   const points = useMemo(() => playback?.points ?? [], [playback]);
+  const geometry = useMemo(() => traceGeometry(points), [points]);
   const togglePlayback = useCallback(() => {
     if (points.length < 2) return;
     if (!playing && cursor >= points.length - 1) setCursor(0);
@@ -195,10 +199,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
     routeBearing(points[Math.max(0, cursor - 1)], current);
   const progress =
     points.length > 1 ? Math.round((cursor / (points.length - 1)) * 100) : 0;
-  const currentDistance = useMemo(
-    () => distanceAlong(points, cursor),
-    [cursor, points],
-  );
+  const currentDistance = geometry.cumulative[cursor] ?? 0;
 
   function changePeriod(value: string) {
     setPeriod(value);
@@ -311,6 +312,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         />
 
         {playback?.truncated && <p className="st-error" role="status">This period has more than 200,000 positions; the replay and totals stop there. Choose a shorter period.</p>}
+        {playback?.sampled && <p className="st-muted" role="status">The route is sampled for this period. Choose a shorter period to inspect individual fixes.</p>}
+        {geometry.breaks.length > 0 && <p className="st-muted" role="status">{geometry.breaks.length} trail breaks: reporting gaps or suspect jumps are not connected.</p>}
         {playback && <div className="st-card st-card-body" aria-label="Distance and stops"><strong>{period === "today" ? "Today’s kilometers" : "Distance for selected period"}: {formatDistance(playback.distanceM)}</strong><p>{stops.length} stops · {formatDuration(stops.reduce((sum, stop) => sum + stop.durationSeconds, 0))} stopped</p><small>Stops are flagged in red on the map. Select a stop to jump to its recorded position.</small></div>}
         {error && (
           <div className="m-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
@@ -371,6 +374,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
       <main className="st-history-map">
         <RouteCanvas
           path={path}
+          pathBreaks={geometry.breaks}
           stopMarkers={stopMarkers}
           onStopClick={id => { if (id.startsWith("stop-")) { setCursor(Number(id.slice(5))); setPlaying(false); } }}
           cursorIndex={points.length ? cursor : null}
@@ -534,7 +538,7 @@ function buildSegments(points: Point[]) {
   for (let index = 1; index <= points.length; index += 1) {
     const nextMoving =
       index < points.length ? isMoving(points[index]) : !moving;
-    const gap = index < points.length && Date.parse(points[index].eventTime) - Date.parse(points[index - 1].eventTime) > 5 * 60 * 1000;
+    const gap = index < points.length && traceBreak(points[index - 1], points[index]);
     if (index < points.length && nextMoving === moving && !gap) continue;
     const end = index - 1;
     segments.push({
@@ -562,7 +566,7 @@ function isMoving(point: Point) {
 function distanceAlong(points: Point[], cursor: number) {
   let meters = 0;
   for (let index = 1; index <= Math.min(cursor, points.length - 1); index += 1)
-    meters += haversine(points[index - 1], points[index]);
+    if(!traceBreak(points[index - 1], points[index]))meters += haversine(points[index - 1], points[index]);
   return meters;
 }
 function haversine(a: Point, b: Point) {

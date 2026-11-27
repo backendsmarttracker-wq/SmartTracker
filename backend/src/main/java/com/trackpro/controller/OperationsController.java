@@ -36,6 +36,7 @@ public class OperationsController {
     private final UserRepository users;
     private final DeviceRepository devices;
     private final ObjectMapper mapper;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.licensing.DeviceLicenceGate fuelLicences;
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.context.ApplicationEventPublisher events;
     @org.springframework.beans.factory.annotation.Autowired
@@ -88,7 +89,7 @@ public class OperationsController {
             var deviceId=readPayload(row).path("deviceId").asText("");
             // Only clear the sensor's live calibration while it is still in the caller's scope and in the record's account;
             // deleting an old account's profile must not wipe a transferred sensor's calibration for its new owner.
-            if(!deviceId.isBlank())calibrationTarget(UUID.fromString(deviceId),user,row).ifPresent(device -> {device.setFuelCalibrationJson(null);devices.save(device);});
+            if(!deviceId.isBlank())calibrationTarget(UUID.fromString(deviceId),user,row).ifPresent(device -> {fuelLicences.require(device.getId(),"fuel");device.setFuelCalibrationJson(null);devices.save(device);});
         }
         audit(user,"DELETE",schema,row);records.delete(row);recordsChanged();
     }
@@ -139,6 +140,7 @@ public class OperationsController {
             device=root()?devices.findById(deviceId).orElseThrow(()->new NotFoundException("Device not found")):
                 devices.findByIdAndOwnerOrOrganisation(deviceId,user.getId(),user.getOrganisation()==null?new UUID(0,0):user.getOrganisation().getId()).orElseThrow(()->new NotFoundException("Device not found"));
             if(schema.id().equals("calibration")&&!"fuel sensor".equalsIgnoreCase(device.getDeviceType()))throw new BadRequestException("Choose a fuel sensor to calibrate");
+            if(List.of("calibration","fuel-rules").contains(schema.id()))fuelLicences.require(deviceId,"fuel");
             if(List.of("camera-data","storage","video-rules").contains(schema.id())&&!"dashcam".equalsIgnoreCase(device.getDeviceType()))throw new BadRequestException("Choose a camera device");
         }
         if(List.of("fuel-rules","video-rules").contains(schema.id())) {

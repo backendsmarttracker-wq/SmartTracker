@@ -51,6 +51,7 @@ import { objectIconImage } from "@/lib/objectIcons";
 import { geocodeKey, reverseGeocode } from "@/lib/reverseGeocode";
 import { useLiveMapTools } from "@/components/signature/LiveMapTools";
 import ShareLocationDialog from "@/components/signature/ShareLocationDialog";
+import { traceGeometry, validTracePoint, type TracePoint } from "@/lib/gpsTrace";
 
 const MapboxMap = dynamic(() => import("@/components/MapboxMap"), {
   ssr: false,
@@ -203,6 +204,7 @@ function isIgnitionOn(telem: DeviceRow | null) {
 
 function latestTime(telem: DeviceRow | null) {
   const value =
+    telem?.lastCommunicationAt ??
     telem?.receivedAt ??
     telem?.eventTime ??
     telem?.timestamp ??
@@ -211,6 +213,10 @@ function latestTime(telem: DeviceRow | null) {
   if (!value) return null;
   const time = new Date(value).getTime();
   return Number.isNaN(time) ? null : time;
+}
+function gpsTime(telem: DeviceRow | null) {
+  const at=Date.parse(String(telem?.positionTime ?? telem?.eventTime ?? ""));
+  return Number.isFinite(at)?at:null;
 }
 
 function isRecentlyReporting(telem: DeviceRow | null) {
@@ -490,6 +496,7 @@ function mergeTelemetry(
   return {
     ...previous,
     ...next,
+    positionTime: next.latitude!=null&&next.longitude!=null ? next.positionTime ?? next.eventTime : previous.positionTime ?? previous.eventTime,
     latitude: next.latitude ?? previous.latitude,
     longitude: next.longitude ?? previous.longitude,
     altitudeM: next.altitudeM ?? previous.altitudeM,
@@ -1291,7 +1298,18 @@ function NotificationsTable({
   );
 }
 
+function vehicleFuelText(fuel?: DeviceRow) {
+  if (!fuel || fuel.state === "NOT_CONFIGURED") return "Fuel not configured";
+  if (fuel.state === "UNLICENSED") return "Fuel licence required";
+  if (fuel.complete === false) return "Fuel unavailable · incomplete tank readings";
+  const parts: string[] = [];
+  if (fuel.fuelLiters != null) parts.push(`${Number(fuel.fuelLiters).toFixed(1)} L`);
+  if (fuel.tankCapacityLiters != null) parts.push(`of ${Number(fuel.tankCapacityLiters).toFixed(0)} L`);
+  if (fuel.fuelLevelPct != null) parts.push(`${Number(fuel.fuelLevelPct).toFixed(0)}%`);
+  return (parts.join(" · ") || "Fuel unavailable") + (fuel.stale ? " · stale" : "");
+}
 type FleetRowProps = {
+  fuelText: string;
   id: string;
   name: string;
   status: string;
@@ -1305,7 +1323,7 @@ type FleetRowProps = {
   onTogglePin: (id: string) => void;
 };
 /** Only primitives plus two stable callbacks, so a row re-renders only when what it shows changes. */
-const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
+const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, fuelText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
   return (
     <article
       className={`st-vehicle-row${selected ? " is-selected" : ""}`}
@@ -1346,6 +1364,7 @@ const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, 
         <span title={location}>{location}</span>
         <strong>{speedText}</strong>
       </div>
+      <div className="st-vehicle-row-fuel"><FiDroplet aria-hidden="true" /><span>{fuelText}</span></div>
     </article>
   );
 });
@@ -1755,6 +1774,32 @@ function FleetPage() {
   const selectedDevice = selected
     ? (devices.find((d) => d.id === selected) ?? null)
     : null;
+  const [trailEnabled,setTrailEnabled]=useState(true);
+  const [trailResult,setTrailResult]=useState<{id:string;points:TracePoint[];error:string}|null>(null);
+  useEffect(()=>{
+    if(!selected||!trailEnabled||!canReadModule(account,"history"))return;
+    let pending:AbortController|null=null;
+    const load=async()=>{
+      if(document.hidden||pending)return;
+      const controller=new AbortController();pending=controller;
+      const end=new Date(),start=new Date(end.getTime()-30*60000);
+      const params=new URLSearchParams({deviceId:selected,from:start.toISOString(),to:end.toISOString(),limit:"1000"});scope?.forEach(id=>params.append("organisationId",id));
+      try{const response=await fetch(`/api/playback?${params}`,{signal:controller.signal,cache:"no-store"});const body=await response.json();if(!response.ok)throw Error(body.message??"Live trail unavailable");if(!controller.signal.aborted)setTrailResult({id:selected,points:(body.points??[]).filter(validTracePoint),error:""});}
+      catch(cause){if(!controller.signal.aborted)setTrailResult({id:selected,points:[],error:(cause as Error).message});}
+      finally{if(pending===controller)pending=null;}
+    };
+    const initial=window.setTimeout(()=>void load(),0),timer=window.setInterval(()=>void load(),60000);
+    return()=>{window.clearTimeout(initial);window.clearInterval(timer);pending?.abort();};
+  },[selected,trailEnabled,account,scope]);
+  const selectedTelemetry=selected?telemetry[selected]:null;
+  const liveTrail=useMemo(()=>{
+    if(!trailEnabled||!selected||!canReadModule(account,"history"))return {path:[] as [number,number][],breaks:[] as number[]};
+    const rows=trailResult?.id===selected?[...trailResult.points]:[];
+    const at=gpsTime(selectedTelemetry);
+    if(at!=null&&Date.now()-at<=30*60000){const point={latitude:Number(selectedTelemetry?.latitude),longitude:Number(selectedTelemetry?.longitude),eventTime:new Date(at).toISOString(),speedKph:Number(selectedTelemetry?.speedKph??0)};if(validTracePoint(point))rows.push(point);}
+    const byTime=new Map(rows.map(row=>[row.eventTime,row]));const points=[...byTime.values()].sort((a,b)=>Date.parse(a.eventTime)-Date.parse(b.eventTime)).slice(-1000);
+    return {path:points.map(row=>[row.longitude,row.latitude] as [number,number]),breaks:traceGeometry(points).breaks};
+  },[trailEnabled,selected,account,trailResult,selectedTelemetry]);
   const detailsDevice = detailsDeviceId
     ? (devices.find((d) => d.id === detailsDeviceId) ?? null)
     : null;
@@ -1920,8 +1965,8 @@ function FleetPage() {
             label: markerLabel(d),
             status: key === "offline" ? "inactive" : key,
             hoverLabel: address ? `${hoverLabel(d)} · ${address}` : hoverLabel(d),
-            stale: !isRecentlyReporting(t ?? null),
-            fixTime: latestTime(t ?? null) ?? undefined,
+            stale: gpsTime(t ?? null)==null||Date.now()-(gpsTime(t ?? null)??0)>15*60000,
+            fixTime: gpsTime(t ?? null) ?? undefined,
             // Built only when this vehicle's card is shown, not for every vehicle on every update.
             popupHtml: () =>
               vehicleCardHtml(d, t, key, locationLine(d, t ?? null, address), coords(t ?? null), batteryVoltage(t ?? null, d)),
@@ -2029,6 +2074,9 @@ function FleetPage() {
         <MapboxMap
           {...tools.mapProps}
           markers={markers}
+          route={liveTrail.path}
+          routeBreaks={liveTrail.breaks}
+          fitRoute={false}
           flyToId={focusedMarkerId}
           focusId={selected}
           cardAvoid={CARD_AVOID}
@@ -2040,6 +2088,7 @@ function FleetPage() {
           onMarkerHover={setHoveredVehicleId}
         />
         {tools.drawToolbar}
+        {selected&&canReadModule(account,"history")&&<div className="st-live-trail-toggle"><button className="st-button" aria-pressed={trailEnabled} onClick={()=>setTrailEnabled(value=>!value)}><FiActivity />{trailEnabled?"Hide live trail":"Show live trail"}</button><small>{trailResult?.id===selected&&trailResult.error?trailResult.error:"Last 30 minutes · recorded GPS fixes"}</small></div>}
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
@@ -2170,6 +2219,7 @@ function FleetPage() {
                       style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)` }}
                     >
                       <FleetRow
+                        fuelText={vehicleFuelText(fuelByVehicle[device.id])}
                         id={device.id}
                         name={shortName(device)}
                         status={key === "offline" ? "inactive" : key}

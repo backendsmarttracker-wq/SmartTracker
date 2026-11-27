@@ -127,6 +127,7 @@ export default function LeafletMap({
   onMarkerHover,
   route = EMPTY_ROUTE,
   routeProgress,
+  routeBreaks,
   fitRoute = true,
   onMapClick,
   cardAvoid = EMPTY_AVOID,
@@ -626,17 +627,28 @@ export default function LeafletMap({
   useEffect(() => {
     const instance = map.current, L = library.current;
     if (!ready || !instance || !L) return;
-    const points = route.filter((point) => point.every(Number.isFinite)).map(([lng, lat]) => [lat, lng] as [number, number]);
+    const boundaries=new Set(routeBreaks ?? []);
+    const segments: [number,number][][]=[], progressSegments: [number,number][][]=[];
+    let segment: [number,number][]=[], progressSegment: [number,number][]=[];
+    route.forEach(([lng,lat],index)=>{
+      if(boundaries.has(index)||!Number.isFinite(lng)||!Number.isFinite(lat)||Math.abs(lat)>90||Math.abs(lng)>180){
+        if(segment.length)segments.push(segment);if(progressSegment.length)progressSegments.push(progressSegment);segment=[];progressSegment=[];
+      }
+      if(!Number.isFinite(lng)||!Number.isFinite(lat)||Math.abs(lat)>90||Math.abs(lng)>180)return;
+      segment.push([lat,lng]);if(index<=(routeProgress ?? route.length-1))progressSegment.push([lat,lng]);
+    });
+    if(segment.length)segments.push(segment);if(progressSegment.length)progressSegments.push(progressSegment);
+    const points=segments.flat();
     if (!routeLayer.current) routeLayer.current = L.polyline([], { color: "#94a3b8", weight: 6 }).addTo(instance);
     if (!progressLayer.current) progressLayer.current = L.polyline([], { color: "#1d4ed8", weight: 4 }).addTo(instance);
-    routeLayer.current.setLatLngs(points);
-    progressLayer.current.setLatLngs(points.slice(0, (routeProgress ?? points.length - 1) + 1));
+    routeLayer.current.setLatLngs(segments);
+    progressLayer.current.setLatLngs(progressSegments);
     const key = JSON.stringify([points.length, points[0], points.at(-1)]);
     if (fitRoute && points.length && key !== routeKey.current) {
       instance.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 16 });
       routeKey.current = key;
     }
-  }, [ready, route, routeProgress, fitRoute]);
+  }, [ready, route, routeProgress, routeBreaks, fitRoute]);
 
   /** A single search match (without focus) still flies to its vehicle. */
   useEffect(() => {

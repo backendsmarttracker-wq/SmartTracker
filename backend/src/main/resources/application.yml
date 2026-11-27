@@ -37,6 +37,14 @@ spring:
       port: ${TRACKPRO_REDIS_PORT:6379}
 
 trackpro:
+  gateway:
+    protocols: ${TRACKPRO_GATEWAY_PROTOCOLS:gt06:5123:TCP,teltonika:5127:TCP,gl200:5004:TCP,jt808:5015:TCP}
+    enabled: ${TRACKPRO_GATEWAY_ENABLED:false}
+    history-url: ${TRACKPRO_GATEWAY_HISTORY_URL:}
+    history-user: ${TRACKPRO_GATEWAY_HISTORY_USER:}
+    history-password: ${TRACKPRO_GATEWAY_HISTORY_PASSWORD:}
+    poll-ms: ${TRACKPRO_GATEWAY_POLL_MS:5000}
+    audit-ms: ${TRACKPRO_GATEWAY_AUDIT_MS:30000}
   demo:
     # View-only showcase account behind the login page's "Try demo" button. Off unless enabled.
     enabled: ${TRACKPRO_DEMO_ENABLED:false}

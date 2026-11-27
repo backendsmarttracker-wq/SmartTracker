@@ -878,3 +878,24 @@
 .st-map-tools .st-map-style-menu > button { height: 28px; padding: 0 12px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-surface); color: var(--st-secondary); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .st-map-tools .st-map-style-menu > button:hover { color: var(--st-ink); background: var(--st-soft); }
 .st-map-tools .st-map-style-menu > button.is-active { border-color: var(--st-blue); background: var(--st-blue-soft); color: var(--st-blue); font-weight: 600; }
+
+/* Fuel stays readable in a vehicle row and uses the same snapshot as the fuel drawer. */
+.st-vehicle-row-fuel{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--st-secondary);font-size:12px;line-height:18px;min-width:0}
+.st-vehicle-row-fuel svg{flex:none;color:var(--st-blue)}
+.st-vehicle-row-fuel span{overflow-wrap:anywhere}
+.st-live-trail-toggle{position:absolute;z-index:450;left:50%;bottom:18px;transform:translateX(-50%);display:grid;justify-items:center;gap:4px;max-width:calc(100% - 32px)}
+.st-live-trail-toggle small{padding:3px 8px;border-radius:5px;background:var(--st-surface);color:var(--st-muted);font-size:11px}
+@media(max-width:860px){
+  .st-history-panel{width:auto;max-height:48%;top:8px;left:8px;right:8px}
+  .st-history-panel .st-input,.st-history-panel input,.st-history-panel select{font-size:16px;min-height:44px}
+  .st-history-panel .st-button,.st-history-reopen{min-height:44px}
+  .st-history-layout .st-replay-controls{inset-inline:8px;bottom:max(8px,env(safe-area-inset-bottom));max-width:none;border-radius:12px}
+  .st-workspace .st-replay-control{width:44px;height:44px;min-width:44px;font-size:14px}
+  .st-replay-controls .st-replay-position{min-width:40px;min-height:32px}
+  .st-replay-controls>div:nth-child(2){gap:6px;padding-inline:8px}
+  .st-replay-controls>div:last-child{grid-template-columns:repeat(3,minmax(0,1fr));font-size:12px}
+  .st-live-trail-toggle{left:12px;bottom:16px;transform:none;max-width:calc(100% - 80px);justify-items:start}
+  .st-live-trail-toggle button{min-height:44px}
+  .st-live-drawer .st-button,.st-live-drawer select{min-height:44px}
+}
+@media(max-width:380px){.st-replay-controls>div:nth-child(2){flex-wrap:wrap}.st-replay-controls .st-replay-position{order:5;flex-basis:100%}}

@@ -17,7 +17,7 @@ public record DeviceCreateRequest(
         String serialNo,
         String vehiclePlate,
         String notes,
-        @Pattern(regexp = "^(gt06|teltonika|jt808|jt1078|mettax)$") String protocol,
+        @Pattern(regexp = "^[a-z][a-z0-9]{1,23}$") String protocol,
         @Size(max = 128) String model,
         java.util.UUID organisationId,
         @Size(max=40) String mobileCarrier,

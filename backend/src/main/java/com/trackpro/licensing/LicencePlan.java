@@ -9,7 +9,7 @@ public enum LicencePlan {
     private final String label;private final boolean fuel,video;
     LicencePlan(String label,boolean fuel,boolean video){this.label=label;this.fuel=fuel;this.video=video;}
     public String label(){return label;}
-    public boolean supports(String module){return switch(module){case "fuel"->fuel;case "video"->video;case "control","history","reports","maintenance","ai"->true;default->false;};}
+    public boolean supports(String module){return switch(module){case "fuel","can"->fuel;case "video"->video;case "control","history","reports","maintenance","ai"->true;default->false;};}
     public static LicencePlan parse(String value){
         if(value!=null)for(var plan:values())if(plan.name().equalsIgnoreCase(value)||plan.label.equalsIgnoreCase(value.trim()))return plan;
         throw new BadRequestException("Choose Basic + AI, Video + AI or Advanced + AI");

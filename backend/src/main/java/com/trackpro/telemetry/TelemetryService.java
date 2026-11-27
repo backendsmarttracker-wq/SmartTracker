@@ -80,6 +80,12 @@ public class TelemetryService {
     /** Newest report per device for fleet-wide reads; maintained under the ingestion lock in this transaction. */
     @Autowired(required = false) private DeviceLatestStateStore latestState;
     @Autowired private com.trackpro.repository.TelemetryAlertJobRepository alertJobs;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate gatewayJdbc;
+    @org.springframework.beans.factory.annotation.Value("${trackpro.gateway.enabled:false}") private boolean gatewayEnabled;
+    @Autowired private com.trackpro.service.FuelDetectionService fuelDetections;
+    @Autowired private GpsQualityPolicy gpsQuality;
+    @Autowired private com.trackpro.service.FuelHistoryReconciliation fuelHistory;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
 
     @Autowired
     public TelemetryService(
@@ -144,16 +150,37 @@ public class TelemetryService {
 
     @Transactional
     public TelemetryEventDto ingestTelemetry(DeviceFrame frame) {
-        DeviceEntity device = deviceRepository.findByImei(frame.imei()).orElse(null);
-        if(device==null){quarantine.observe(frame.imei());return null;}
-        String ingestKey=ingestGuard.begin(device,frame);
+        return storeTelemetry(frame,false,null);
+    }
+
+    @Transactional
+    public TelemetryEventDto ingestGatewayTelemetry(DeviceFrame frame,Instant physicalReceipt) {
+        return storeTelemetry(frame,true,physicalReceipt);
+    }
+
+    private TelemetryEventDto storeTelemetry(DeviceFrame input,boolean fromGateway,Instant physicalReceipt) {
+        DeviceEntity device = deviceRepository.findByImei(input.imei()).orElse(null);
+        if(device==null){quarantine.observe(input.imei());return null;}
+        String ingestKey=ingestGuard.begin(device,input);
+        DeviceFrame frame=gpsQuality.filter(device,input);
+        if(gatewayEnabled){
+            boolean selected=Boolean.TRUE.equals(gatewayJdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,device.getId()));
+            if(selected!=fromGateway)throw new IllegalArgumentException("Tracker intake does not match its selected gateway");
+        }else if(fromGateway)throw new IllegalStateException("Gateway ingestion is disabled");
+        Instant communication=physicalReceipt==null?Instant.now():physicalReceipt;
+        if(device.getLastCommunicationAt()==null||communication.isAfter(device.getLastCommunicationAt())){
+            device.setLastCommunicationAt(communication);
+            if(communication.isAfter(Instant.now().minusSeconds(900)))device.setStatus("Online");
+            deviceRepository.save(device);
+            alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),communication)));
+        }
         if(ingestKey!=null){var duplicate=telemetryRepository.findRawIngestReceipt(device.getId(),ingestKey);if(duplicate.isPresent())return toDto(duplicate.get());}
 
         TelemetryEvent event = new TelemetryEvent();
         event.setDevice(device);
         event.setIngestKey(ingestKey);
         event.setEventTime((frame.eventTime() != null ? frame.eventTime() : Instant.now()).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
-        event.setReceivedAt(Instant.now());
+        event.setReceivedAt(physicalReceipt==null?Instant.now():physicalReceipt);
         event.setLatitude(frame.latitude());
         event.setLongitude(frame.longitude());
         event.setAltitudeM(frame.altitudeM());
@@ -181,7 +208,8 @@ public class TelemetryService {
         if(latestState!=null)latestState.record(event);
         // Only newer valid positions make a record historical: heartbeats and other position-less frames stamped
         // with server time must not demote the next real fix whose device time is slightly older.
-        boolean historical=device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());
+        boolean archivedArrival=physicalReceipt!=null&&physicalReceipt.isBefore(Instant.now().minusSeconds(300));
+        boolean historical=archivedArrival||device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());
 
         if (frame.fuelLevelPct() != null) {
             persistFuelReading(device, frame.fuelLevelPct(), null, null, null, null, null, null,event.getEventTime(),!historical);
@@ -190,12 +218,12 @@ public class TelemetryService {
             // A late alarm record (a newer position already exists) still raises its alarm once; position-derived
             // rules are skipped for it. Records from before an ownership transfer never alert.
             boolean visible=device.getDataVisibleFrom()==null||!event.getEventTime().isBefore(device.getDataVisibleFrom());
-            if(visible&&DeviceAlarm.hasIncident(frame.alarm()))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event,true));
+            if(visible&&!archivedArrival&&DeviceAlarm.hasIncident(frame.alarm()))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event,true));
             return toDto(event);
         }
         if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event),()->previousFlag(telemetryRepository.findPreviousPowerCut(device.getId(),event.getEventTime(),event.getId(),org.springframework.data.domain.PageRequest.of(0,1))),
                 ()->previousFlag(telemetryRepository.findPreviousLowInternalBattery(device.getId(),event.getEventTime(),event.getId(),org.springframework.data.domain.PageRequest.of(0,1)))))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event));
-        else{Instant seen=event.getEventTime();alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),seen)));}
+        else{Instant seen=communication;alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),seen)));}
 
         device.setStatus("Online");
         deviceRepository.save(device);
@@ -246,14 +274,18 @@ public class TelemetryService {
                 ? deviceRepository.findByImei(gatewayImei).orElseThrow(() -> new IllegalArgumentException("Unknown IMEI: " + gatewayImei))
                 : deviceRepository.findByBleMacAddressIgnoreCase(normalisedMac)
                         .orElseThrow(() -> new IllegalArgumentException("Unknown BLE fuel sensor: " + normalisedMac));
+        entities.refresh(device,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        for(Double value:new Double[]{levelPct,liters,tempC})if(value!=null&&!Double.isFinite(value))throw new IllegalArgumentException("Fuel measurements must be finite");
+        if(levelPct!=null&&(levelPct<0||levelPct>100)||liters!=null&&(liters<0||device.getTankCapacityLiters()!=null&&liters>device.getTankCapacityLiters())||rawLevel!=null&&rawLevel<0)throw new IllegalArgumentException("Fuel measurement is outside its physical range");
+        if(levelPct!=null&&liters!=null&&device.getTankCapacityLiters()!=null&&Math.abs(liters-levelPct*device.getTankCapacityLiters()/100)>Math.max(1,device.getTankCapacityLiters()*.01))throw new IllegalArgumentException("Fuel percentage and litre values disagree");
         if (normalisedMac != null && device.getGatewayDevice() != null
                 && !gatewayImei.equals(device.getGatewayDevice().getImei())) {
             throw new IllegalArgumentException("Fuel sensor " + normalisedMac + " is not assigned to gateway " + gatewayImei);
         }
         if (rawLevel != null && (levelPct == null || liters == null)) {
-            double calibratedLiters = calibratedLiters(device, rawLevel);
+            Double calibratedLiters = calibratedLiters(device, rawLevel);
             if (liters == null) liters = calibratedLiters;
-            if (levelPct == null && device.getTankCapacityLiters() != null && device.getTankCapacityLiters() > 0) {
+            if (levelPct == null && calibratedLiters != null && device.getTankCapacityLiters() != null && device.getTankCapacityLiters() > 0) {
                 levelPct = Math.max(0, Math.min(100, calibratedLiters * 100 / device.getTankCapacityLiters()));
             }
         }
@@ -291,10 +323,15 @@ public class TelemetryService {
     }
     private FuelReadingDto persistFuelReading(DeviceEntity device, Double levelPct, Double liters, Double tempC,
             String tankId,Integer rawLevel,Integer sensorBatteryMv,String sensorMac,Instant sampleTime,boolean live,String ingestKey){
+        return persistFuelReading(device,levelPct,liters,tempC,tankId,rawLevel,sensorBatteryMv,sensorMac,sampleTime,live,ingestKey,null);
+    }
+    private FuelReadingDto persistFuelReading(DeviceEntity device, Double levelPct, Double liters, Double tempC,
+            String tankId,Integer rawLevel,Integer sensorBatteryMv,String sensorMac,Instant sampleTime,boolean live,String ingestKey,Instant physicalReceipt){
         Optional<FuelReading> previousReading = fuelRepository.findTopByDeviceIdOrderByEventTimeDesc(device.getId());
         FuelReading reading = new FuelReading();
         reading.setDevice(device);
         reading.setEventTime(sampleTime);
+        if(physicalReceipt!=null)reading.setReceivedAt(physicalReceipt);
         reading.setFuelLevelPct(levelPct);
         reading.setFuelLiters(liters);
         reading.setTemperatureC(tempC);
@@ -304,6 +341,8 @@ public class TelemetryService {
         reading.setSensorMac(sensorMac);
         reading.setIngestKey(ingestKey);
         fuelRepository.save(reading);
+        fuelHistory.enqueue(reading);
+        if(live)fuelDetections.observe(reading);
         if(live)evaluateFuelSensorAlerts(device, reading, previousReading);
 
         FuelReadingDto dto = new FuelReadingDto(reading.getId(), device.getId(), reading.getEventTime(),
@@ -312,11 +351,12 @@ public class TelemetryService {
         return dto;
     }
 
-    private double calibratedLiters(DeviceEntity device, int rawLevel) {
+    private Double calibratedLiters(DeviceEntity device, int rawLevel) {
         try {
             if (device.getFuelCalibrationJson() != null && !device.getFuelCalibrationJson().isBlank()) {
                 JsonNode points = objectMapper.readTree(device.getFuelCalibrationJson());
                 if (points.isArray() && points.size() >= 2) {
+                    if(rawLevel<points.get(0).path("level").asDouble()||rawLevel>points.get(points.size()-1).path("level").asDouble())return null;
                     JsonNode lower = points.get(0);
                     JsonNode upper = points.get(points.size() - 1);
                     for (int i = 1; i < points.size(); i++) {
@@ -336,9 +376,20 @@ public class TelemetryService {
         } catch (Exception e) {
             log.warn("Invalid fuel calibration for device {}: {}", device.getId(), e.getMessage());
         }
-        int range = Optional.ofNullable(device.getFuelMeasurementRange()).orElse(4095);
-        double capacity = Optional.ofNullable(device.getTankCapacityLiters()).orElse(0.0);
-        return Math.max(0, Math.min(capacity, Math.max(0, rawLevel - 1) * capacity / Math.max(1, range - 1)));
+        return null;
+    }
+
+    /** Called inside the gateway receipt transaction; source identity survives replay and restart. */
+    @Transactional
+    public FuelReadingDto ingestMappedFuel(DeviceEntity sensor,String gatewayImei,Double pct,Double liters,Instant at,String source,Instant physicalReceipt){
+        if(sensor.getGatewayDevice()==null||!gatewayImei.equals(sensor.getGatewayDevice().getImei()))throw new IllegalArgumentException("Fuel gateway mismatch");
+        gatewayJdbc.queryForList("SELECT id FROM devices WHERE id=? FOR UPDATE",sensor.getId());
+        String key=com.trackpro.security.TokenHasher.sha256Hex("mapped|"+sensor.getId()+"|"+source);
+        var duplicate=fuelRepository.findRawIngestReceipt(sensor.getId(),key);
+        if(duplicate.isPresent())return toFuelDto(duplicate.get(),sensor);
+        boolean live=fuelRepository.findTopByDeviceIdOrderByEventTimeDesc(sensor.getId()).map(previous->!at.isBefore(previous.getEventTime())).orElse(true);
+        live=live&&physicalReceipt!=null&&!physicalReceipt.isBefore(Instant.now().minusSeconds(300))&&!at.isBefore(Instant.now().minusSeconds(300));
+        return persistFuelReading(sensor,pct,liters,null,sensor.getId().toString().replace("-",""),null,null,sensor.getBleMacAddress(),at,live,key,physicalReceipt);
     }
 
     private static String normaliseMac(String value) {
@@ -359,18 +410,7 @@ public class TelemetryService {
                     "Fuel level is below " + policy.lowPercent() + "%", alertTime);
         }
 
-        if (levelPct != null && previousReading.isPresent()) {
-            FuelReading previous = previousReading.get();
-            Double previousLevel = previous.getFuelLevelPct();
-            Instant previousTime = previous.getEventTime();
-            boolean withinWindow = previousTime != null && !previousTime.isAfter(alertTime)
-                    && Duration.between(previousTime, alertTime).compareTo(Duration.ofMinutes(policy.windowMinutes())) <= 0;
-            if (policy.drainEnabled() && previousLevel != null && withinWindow && previousLevel - levelPct >= policy.drainPercent()
-                    && canFireSensorAlert(device.getId(), AlertType.FUEL_DRAINAGE, alertTime)) {
-                fireSensorAlert(device, AlertType.FUEL_DRAINAGE, AlertSeverity.HIGH,
-                        "Sudden fuel level drop; review required", alertTime);
-            }
-        }
+        // Fuel-loss notifications are emitted only by the confirmed event ledger.
 
         Double tempC = current.getTemperatureC();
         if (tempC != null && (tempC < COLD_CHAIN_MIN_C || tempC > COLD_CHAIN_MAX_C)
@@ -480,7 +520,8 @@ public class TelemetryService {
                 first(report.getIgnition(), position.getIgnition()),
                 voltageMv,
                 first(report.getGsmSignal(), position.getGsmSignal()),
-                calibratedOdometer(report.getDevice(), first(report.getOdometerM(), position.getOdometerM()))
+                calibratedOdometer(report.getDevice(), first(report.getOdometerM(), position.getOdometerM())),
+                invalidOnly?null:position.getEventTime(),report.getDevice().getLastCommunicationAt()==null?report.getReceivedAt():report.getDevice().getLastCommunicationAt()
         );
     }
 

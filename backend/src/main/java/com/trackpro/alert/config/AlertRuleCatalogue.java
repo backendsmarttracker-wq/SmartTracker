@@ -93,6 +93,8 @@ public final class AlertRuleCatalogue {
                 "No data received from the tracker for longer than the set minutes.");
         add(AlertType.LOW_FUEL, "Low fuel", FUEL, AlertSeverity.LOW, List.of("percent"), percent(15), true,
                 "Fuel level drops below the set percent.");
+        add(AlertType.FUEL_REFUEL, "Confirmed refuel", FUEL, AlertSeverity.LOW, List.of(), none, true,
+                "A tank increase has sufficient confirmation evidence.");
         add(AlertType.FUEL_DRAINAGE, "Fuel drainage", FUEL, AlertSeverity.HIGH, List.of("percent"), percent(10), true,
                 "Fuel drops by more than the set percent while stationary.");
         add(AlertType.DEVICE_TAMPER, "Device tamper", SECURITY, AlertSeverity.HIGH, List.of(), none, true,

@@ -10,6 +10,8 @@ spring:
     enabled: false
 
 trackpro:
+  fuel:
+    reconciliation-enabled: false
   uploads:
     path: ${java.io.tmpdir}/smarttracker-test-uploads
   scheduling:

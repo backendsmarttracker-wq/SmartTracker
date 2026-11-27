@@ -52,9 +52,9 @@ public class DashboardSnapshotService {
         String body=sql.substring(start+head.length(),end);
         return sql.substring(0,start)+"LEFT JOIN LATERAL (SELECT "+columns+" FROM "+table+" "+inner+body+"FETCH FIRST 1 ROW ONLY) "+alias+" ON TRUE"+sql.substring(end+"FETCH FIRST 1 ROW ONLY)".length());
     }
-    private static final String SCOPED="WITH RECURSIVE scoped(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters) AS (SELECT d.id,d.organisation_id,d.owner_user_id,d.device_type,d.gateway_device_id,d.data_visible_from,d.tank_capacity_liters FROM devices d WHERE "+DeviceScope.fleetPredicate()+") "+com.trackpro.licensing.ScopedLicenceSql.CTES;
+    private static final String SCOPED="WITH RECURSIVE scoped(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters,last_communication_at) AS (SELECT d.id,d.organisation_id,d.owner_user_id,d.device_type,d.gateway_device_id,d.data_visible_from,d.tank_capacity_liters,d.last_communication_at FROM devices d WHERE "+DeviceScope.fleetPredicate()+") "+com.trackpro.licensing.ScopedLicenceSql.CTES;
     private static final String VEHICLES="""
-        , vehicles(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters) AS (SELECT * FROM scoped WHERE lower(coalesce(device_type,''))<>'fuel sensor'
+        , vehicles(id,organisation_id,owner_user_id,device_type,gateway_device_id,data_visible_from,tank_capacity_liters,last_communication_at) AS (SELECT * FROM scoped WHERE lower(coalesce(device_type,''))<>'fuel sensor'
             AND (lower(coalesce(device_type,''))<>'dashcam' OR gateway_device_id IS NULL))
         """;
     public record Motion(long moving,long idle,long stopped,long inactive){}
@@ -78,11 +78,11 @@ public class DashboardSnapshotService {
         var totals=jdbc.queryForMap(base+"""
           SELECT count(*) AS total,
             coalesce(sum(CASE WHEN t.device_id IS NOT NULL THEN 1 ELSE 0 END),0) AS reporting,
-            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now THEN 1 ELSE 0 END),0) AS online,
-            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND (t.latitude IS NULL OR t.longitude IS NULL OR coalesce(t.satellites,-1)=0) THEN 1 ELSE 0 END),0) AS online_no_gps,
-            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND t.speed_kph>5 THEN 1 ELSE 0 END),0) AS moving,
-            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND t.ignition=true THEN 1 ELSE 0 END),0) AS idle,
-            coalesce(sum(CASE WHEN t.received_at>=:freshAfter AND t.received_at<=:now AND coalesce(t.speed_kph,0)<=5 AND coalesce(t.ignition,false)=false THEN 1 ELSE 0 END),0) AS stopped,
+            coalesce(sum(CASE WHEN coalesce(v.last_communication_at,t.received_at)>=:freshAfter AND coalesce(v.last_communication_at,t.received_at)<=:now THEN 1 ELSE 0 END),0) AS online,
+            coalesce(sum(CASE WHEN coalesce(v.last_communication_at,t.received_at)>=:freshAfter AND coalesce(v.last_communication_at,t.received_at)<=:now AND (t.latitude IS NULL OR t.longitude IS NULL OR coalesce(t.satellites,-1)=0) THEN 1 ELSE 0 END),0) AS online_no_gps,
+            coalesce(sum(CASE WHEN coalesce(v.last_communication_at,t.received_at)>=:freshAfter AND coalesce(v.last_communication_at,t.received_at)<=:now AND t.speed_kph>5 THEN 1 ELSE 0 END),0) AS moving,
+            coalesce(sum(CASE WHEN coalesce(v.last_communication_at,t.received_at)>=:freshAfter AND coalesce(v.last_communication_at,t.received_at)<=:now AND coalesce(t.speed_kph,0)<=5 AND t.ignition=true THEN 1 ELSE 0 END),0) AS idle,
+            coalesce(sum(CASE WHEN coalesce(v.last_communication_at,t.received_at)>=:freshAfter AND coalesce(v.last_communication_at,t.received_at)<=:now AND coalesce(t.speed_kph,0)<=5 AND coalesce(t.ignition,false)=false THEN 1 ELSE 0 END),0) AS stopped,
             avg(t.speed_kph) AS average_speed,avg(t.voltage_mv)/1000.0 AS average_voltage
           FROM vehicles v LEFT JOIN device_latest_state t ON t.device_id=v.id AND LICENCE_CONTROL
             AND (v.data_visible_from IS NULL OR t.event_time>=v.data_visible_from)
@@ -127,7 +127,7 @@ public class DashboardSnapshotService {
           """,params);
         Long cameras=permissions.permits("/api/v1/dashcams","GET")?jdbc.queryForObject(SCOPED+"SELECT count(*) FROM scoped s WHERE lower(s.device_type)='dashcam' AND "+com.trackpro.licensing.ScopedLicenceSql.permits("s","video"),params,Long.class):null;
         String alertAccess=com.trackpro.licensing.ScopedLicenceSql.permits("s","control")+
-            " AND (a.alert_type NOT IN ('LOW_FUEL','FUEL_DRAINAGE') OR "+(permissions.permits("/api/v1/fuel","GET")?com.trackpro.licensing.ScopedLicenceSql.permits("s","fuel"):"false")+
+            " AND (a.alert_type NOT IN ('LOW_FUEL','FUEL_DRAINAGE','FUEL_REFUEL') OR "+(permissions.permits("/api/v1/fuel","GET")?com.trackpro.licensing.ScopedLicenceSql.permits("s","fuel"):"false")+
             ") AND (a.alert_type<>'DASHCAM_ALERT' OR "+(permissions.permits("/api/v1/dashcams","GET")?com.trackpro.licensing.ScopedLicenceSql.permits("s","video"):"false")+")";
         long open=jdbc.queryForObject(SCOPED+"SELECT count(*) FROM device_alerts a JOIN scoped s ON s.id=a.device_id WHERE a.acknowledged=false AND "+alertAccess+" AND (s.data_visible_from IS NULL OR a.alert_time>=s.data_visible_from)",params,Long.class);
         var recent=jdbc.query(SCOPED+"""

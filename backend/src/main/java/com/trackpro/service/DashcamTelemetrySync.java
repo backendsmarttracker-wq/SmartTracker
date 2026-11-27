@@ -30,11 +30,14 @@ public class DashcamTelemetrySync {
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.trackpro.mettax.MettaConnections mettaConnections;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Value("${trackpro.gateway.enabled:false}") private boolean gatewayEnabled;
 
     @Scheduled(fixedDelayString = "${trackpro.dashcam.streaming.sync-interval-ms:5000}")
     public void sync() {
         if (!traccar.enabled()) return;
         for (var device : deviceRepository.findByDeviceTypeIgnoreCase("Dashcam")) {
+            if(gatewayEnabled&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,device.getId())))continue;
             if (mettaConnections != null && mettaConnections.online(device.getId())) continue;
             try {
                 long providerId = traccar.ensureDevice(

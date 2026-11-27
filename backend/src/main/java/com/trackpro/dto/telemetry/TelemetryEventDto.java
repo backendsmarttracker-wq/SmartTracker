@@ -19,5 +19,16 @@ public record TelemetryEventDto(
         Boolean ignition,
         Integer voltageMv,
         Integer gsmSignal,
-        Long odometerM
-) {}
+        Long odometerM,
+        Instant positionTime,
+        Instant lastCommunicationAt
+) {
+    public TelemetryEventDto(UUID id,UUID deviceId,String imei,Instant eventTime,Instant receivedAt,Double latitude,Double longitude,
+            Double altitudeM,Double speedKph,Double headingDeg,Double accuracyM,Integer satellites,Boolean ignition,Integer voltageMv,Integer gsmSignal,Long odometerM,Instant positionTime){
+        this(id,deviceId,imei,eventTime,receivedAt,latitude,longitude,altitudeM,speedKph,headingDeg,accuracyM,satellites,ignition,voltageMv,gsmSignal,odometerM,positionTime,receivedAt);
+    }
+    public TelemetryEventDto(UUID id,UUID deviceId,String imei,Instant eventTime,Instant receivedAt,Double latitude,Double longitude,
+            Double altitudeM,Double speedKph,Double headingDeg,Double accuracyM,Integer satellites,Boolean ignition,Integer voltageMv,Integer gsmSignal,Long odometerM){
+        this(id,deviceId,imei,eventTime,receivedAt,latitude,longitude,altitudeM,speedKph,headingDeg,accuracyM,satellites,ignition,voltageMv,gsmSignal,odometerM,latitude!=null&&longitude!=null?eventTime:null,receivedAt);
+    }
+}

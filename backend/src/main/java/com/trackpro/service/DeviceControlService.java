@@ -45,7 +45,7 @@ public class DeviceControlService {
     public Map<String,Object> immobilise(UUID deviceId,UUID key){
         requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
-        boolean gprs=com.trackpro.telemetry.netty.DeviceSessions.online(device.getImei()).isPresent();
+        boolean gprs=deviceCommands!=null&&deviceCommands.online(device);
         String command=gprs?gprsCommand(device,true,"IMMOBILISE"):validCommand(device,commands.buildImmobiliseCommand(device),"IMMOBILISE");
         // A retry of an already-claimed submission reports its stored outcome; it never re-runs the interlock or resends.
         var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"IMMOBILISE");
@@ -61,7 +61,7 @@ public class DeviceControlService {
     public Map<String,Object> mobilise(UUID deviceId,UUID key){
         requireKey(key);
         DeviceEntity device = accessibleDevice(deviceId);
-        boolean gprs=com.trackpro.telemetry.netty.DeviceSessions.online(device.getImei()).isPresent();
+        boolean gprs=deviceCommands!=null&&deviceCommands.online(device);
         String command=gprs?gprsCommand(device,false,"MOBILISE"):validCommand(device,commands.buildMobiliseCommand(device),"MOBILISE");
         var previous=ledger.existing(key,CurrentUser.userId(),device.getId(),"MOBILISE");
         if(previous!=null)return replay(device,"MOBILISE",key,previous);
@@ -79,6 +79,7 @@ public class DeviceControlService {
         return command;
     }
     private String gprsCommand(DeviceEntity device,boolean immobilise,String action){
+        if(deviceCommands!=null&&deviceCommands.gatewaySelected(device.getId()))return deviceCommands.gatewayEngineCommand(device.getId(),immobilise);
         String command=commands.buildGprsCommand(device,immobilise);
         if(command==null||command.isBlank())throw new BadRequestException(action+" is not configured for this device model");
         return command;

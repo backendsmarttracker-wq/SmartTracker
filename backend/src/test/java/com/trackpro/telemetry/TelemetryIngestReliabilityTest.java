@@ -107,7 +107,7 @@ class TelemetryIngestReliabilityTest {
         var again=ingestion.ingestFuelPacket(d.getImei(),null,null,50.0,null,null,null,"A",sampled);
         assertEquals(first.id(),again.id());assertEquals(sampled,first.eventTime());
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM fuel_readings WHERE device_id=?",Long.class,d.getId()));
-        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM device_alerts WHERE device_id=? AND alert_type='FUEL_DRAINAGE'",Long.class,d.getId()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM device_alerts WHERE device_id=? AND alert_type='FUEL_DRAINAGE'",Long.class,d.getId()),"a single percentage drop is not a confirmed fuel-loss event");
         assertThrows(TelemetryRejectedException.class,()->ingestion.ingestFuelPacket(d.getImei(),null,null,49.0,null,null,null,"A",Instant.now().plusSeconds(3600)));
     }
 

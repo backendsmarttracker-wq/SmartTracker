@@ -61,7 +61,7 @@ public class PlaybackController {
                 double segment = haversine(previous.latitude(), previous.longitude(), current.latitude(), current.longitude());
                 // Parked GPS drift is not distance: count a segment when either end is moving or the vehicle relocated.
                 double seconds=Duration.between(previous.eventTime(),current.eventTime()).toMillis()/1000d;
-                if (seconds>0 && segment<=70*seconds && (Math.max(speed, speed(previous)) > MOVING_KPH || segment >= RELOCATION_M)) distanceM += segment;
+                if (seconds>0 && seconds<=300 && segment<=(250d/3.6)*seconds && (Math.max(speed, speed(previous)) > MOVING_KPH || segment >= RELOCATION_M)) distanceM += segment;
             }
             maxSpeed = Math.max(maxSpeed, speed);
             if (speed > MOVING_KPH) { movingSpeedTotal += speed; movingCount++; }
@@ -73,7 +73,7 @@ public class PlaybackController {
         }
         List<PlaybackPointDto> points = thin(route, limit).stream().map(PlaybackController::toPoint).toList();
         long durationSeconds = samples.size() < 2 ? 0 : Math.max(0, Duration.between(samples.get(0).eventTime(), samples.get(samples.size() - 1).eventTime()).toSeconds());
-        return new PlaybackDto(device.getId(), device.getName(), device.getImei(), from, to, points, distanceM, durationSeconds, movingCount == 0 ? 0 : movingSpeedTotal / movingCount, maxSpeed,truncated);
+        return new PlaybackDto(device.getId(), device.getName(), device.getImei(), from, to, points, distanceM, durationSeconds, movingCount == 0 ? 0 : movingSpeedTotal / movingCount, maxSpeed,truncated,route.size()>limit);
     }
 
     private static final int SCAN_LIMIT = 200_000;
@@ -112,5 +112,5 @@ public class PlaybackController {
     }
 
     public record PlaybackPointDto(UUID id, Instant eventTime, Instant receivedAt, Double latitude, Double longitude, Double speedKph, Double headingDeg, Boolean ignition, Integer voltageMv) {}
-    public record PlaybackDto(UUID deviceId, String deviceName, String imei, Instant from, Instant to, List<PlaybackPointDto> points, double distanceM, long durationSeconds, double averageSpeedKph, double maxSpeedKph,boolean truncated) {}
+    public record PlaybackDto(UUID deviceId, String deviceName, String imei, Instant from, Instant to, List<PlaybackPointDto> points, double distanceM, long durationSeconds, double averageSpeedKph, double maxSpeedKph,boolean truncated,boolean sampled) {}
 }
