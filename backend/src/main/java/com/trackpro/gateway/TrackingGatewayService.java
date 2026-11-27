@@ -70,17 +70,17 @@ public class TrackingGatewayService {
         licences.require(id,"control");
         var protocol=protocols.stream().filter(p->p.id().equals(request.protocol())).findFirst().orElseThrow(()->new BadRequestException("Choose a configured gateway protocol"));
         // Enrolment is idempotent in the gateway. Only the scoped local tracker's IMEI may be provisioned.
-        JsonNode found=json(client.get().uri(uri->uri.path("/api/devices").queryParam("uniqueId",device.getImei()).build()).retrieve().body(String.class));
+        JsonNode found=client.get().uri(uri->uri.path("/api/devices").queryParam("uniqueId",device.getImei()).build()).retrieve().body(JsonNode.class);
         Long remote=null;
         if(found!=null&&found.isArray())for(var row:found)if(device.getImei().equals(row.path("uniqueId").asText()))remote=row.path("id").asLong();
         if(remote==null){
-            JsonNode created=json(client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"model",Objects.toString(device.getModel(),""),"attributes",Map.of())).retrieve().body(String.class));
+            JsonNode created=client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"model",Objects.toString(device.getModel(),""),"attributes",Map.of())).retrieve().body(JsonNode.class);
             if(created==null||created.path("id").asLong()<=0)throw new BadRequestException("The gateway could not register the tracker");
             remote=created.get("id").asLong();
         }else if(device.getModel()!=null&&found!=null){
             for(var row:found)if(row.path("id").asLong()==remote&&!device.getModel().equals(row.path("model").asText())){
                 var updated=((com.fasterxml.jackson.databind.node.ObjectNode)row).deepCopy();updated.put("model",device.getModel());
-                client.put().uri("/api/devices/{id}",remote).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(updated.toString()).retrieve().toBodilessEntity();
+                client.put().uri("/api/devices/{id}",remote).body(updated).retrieve().toBodilessEntity();
             }
         }
         int connected=jdbc.update("""
@@ -120,7 +120,6 @@ public class TrackingGatewayService {
     public record Source(UUID sensorId,String name,String sourceType,String attributeKey,String unit,double scale,double offset,
                          Double capacity,Object calibration){}
     /** The web layer and RestClient use a different JSON library generation; exchange text and plain values with them. */
-    private JsonNode json(String body){try{return body==null||body.isBlank()?null:mapper.readTree(body);}catch(java.io.IOException invalid){throw new IllegalStateException("The gateway returned invalid JSON");}}
     private Object plain(JsonNode node){return node==null||node.isNull()?null:mapper.convertValue(node,Object.class);}
     @Transactional
     public Map<String,Object> saveSource(UUID id,Source request){
