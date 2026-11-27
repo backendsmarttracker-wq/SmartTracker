@@ -26,7 +26,7 @@ class TripDetectionServiceTest {
         var row=active();Instant stop=start.plusSeconds(120);
         service.processTelemetry(frame(stop,false,0),device);assertEquals(stop,row.getStationarySince());
         service.processTelemetry(frame(stop.plusSeconds(60),false,0),device);assertEquals(stop,row.getStationarySince());assertEquals("IN_PROGRESS",row.getStatus());
-        service.processTelemetry(frame(stop.plusSeconds(121),false,0),device);assertEquals("COMPLETED",row.getStatus());assertEquals(stop,row.getEndedAt());verifyNoInteractions(scores);
+        service.processTelemetry(frame(stop.plusSeconds(301),false,0),device);assertEquals("COMPLETED",row.getStatus());assertEquals(stop,row.getEndedAt());verifyNoInteractions(scores);
     }
     @Test void movementClearsTheStopTimerAndLateSamplesDoNotMoveTimeBackwards(){
         var row=active();var stop=start.plusSeconds(60);service.processTelemetry(frame(stop,false,0),device);

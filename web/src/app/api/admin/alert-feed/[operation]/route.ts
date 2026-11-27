@@ -10,7 +10,8 @@ export async function GET(request: Request, { params }: Context) {
   catch { return NextResponse.json({ message: "Export unavailable" }, { status: 503 }); }
 }
 export async function POST(request: Request, { params }: Context) {
-  if ((await params).operation !== "acknowledge-bulk") return NextResponse.json({ message: "Not found" }, { status: 404 });
+  const { operation } = await params;
+  if (operation !== "acknowledge-bulk" && operation !== "acknowledge-all") return NextResponse.json({ message: "Not found" }, { status: 404 });
   const body = await request.json().catch(() => null); if (!body) return NextResponse.json({ message: "Invalid body" }, { status: 400 });
-  return proxyAdmin(request, "/api/v1/telemetry/alerts/acknowledge-bulk", { method: "POST", body: JSON.stringify(body) });
+  return proxyAdmin(request, `/api/v1/telemetry/alerts/${operation}`, { method: "POST", body: JSON.stringify(body) });
 }

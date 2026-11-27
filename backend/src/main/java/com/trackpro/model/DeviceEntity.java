@@ -182,6 +182,15 @@ public class DeviceEntity {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name="data_visible_from") private Instant dataVisibleFrom;
+    @Column(name="fuel_configuration_at") private Instant fuelConfigurationAt;
+    public Instant getFuelConfigurationAt(){return fuelConfigurationAt;}
+    public void setFuelConfigurationAt(Instant value){fuelConfigurationAt=value;}
+    @Column(name="fuel_subtract_drains",nullable=false) private boolean fuelSubtractDrains=true;
+    @Column(name="fuel_trusted_zones",columnDefinition="TEXT") private String fuelTrustedZones;
+    public boolean isFuelSubtractDrains(){return fuelSubtractDrains;}
+    public void setFuelSubtractDrains(boolean value){fuelSubtractDrains=value;}
+    public String getFuelTrustedZones(){return fuelTrustedZones;}
+    public void setFuelTrustedZones(String value){fuelTrustedZones=value;}
     @Column(name="archived_at") private Instant archivedAt;
     @Column(name="archived_by") private UUID archivedBy;
     public Instant getDataVisibleFrom(){return dataVisibleFrom;}public void setDataVisibleFrom(Instant value){dataVisibleFrom=value;}

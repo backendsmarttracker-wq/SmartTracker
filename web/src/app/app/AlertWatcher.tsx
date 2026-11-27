@@ -147,6 +147,13 @@ function playAlertSound(preference = soundPreference()) {
   window.setTimeout(() => void ctx.close().catch(() => undefined), 1500);
 }
 
+const ALERTS_CHANGED = "st:alerts-changed";
+/** Tells every notification bell (this tab and other tabs) that alerts were acknowledged. */
+export function announceAlertsChanged() {
+  window.dispatchEvent(new Event(ALERTS_CHANGED));
+  try { localStorage.setItem(ALERTS_CHANGED, String(Date.now())); } catch { /* same-tab event still fires */ }
+}
+
 function alertSocketUrl() {
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
   const wsBase = apiBase
@@ -197,19 +204,16 @@ export default function AlertWatcher({
   async function markRead(id: string) {
     setAlerts((current) => current.filter((item) => alertId(item) !== id));
     setUnread((count) => Math.max(0, count - 1));
-    try { await acknowledge([id]); } finally { void loadAlertsRef.current(); }
+    try { await acknowledge([id]); announceAlertsChanged(); } finally { void loadAlertsRef.current(); }
   }
   async function markAllRead() {
     if (busy) return; setBusy(true);
+    // One server-side statement clears every unread alert in scope, however many there are.
+    setAlerts([]); setUnread(0);
     try {
-      for (let round = 0; round < 50; round++) {
-        const response = await fetch("/api/alert-feed/page?acknowledged=false&page=0&size=100&sort=alertTime,desc", { cache: "no-store" });
-        if (!response.ok) break;
-        const body = await response.json();
-        const ids: string[] = (body?.content ?? []).map((row: AlertRow) => String(row.id));
-        if (!ids.length) break;
-        await acknowledge(ids);
-      }
+      const response = await fetch("/api/alert-feed/acknowledge-all", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!response.ok) throw Error("Could not mark all as read.");
+      announceAlertsChanged();
     } catch { /* the list reload below shows what is still unread */ }
     finally { setBusy(false); void loadAlertsRef.current(); }
   }
@@ -346,9 +350,19 @@ export default function AlertWatcher({
     loadAlertsRef.current = loadAlerts;
     void loadAlerts();
     const id = window.setInterval(() => { if (!document.hidden) void loadAlerts(); }, 15000);
+    // Any page that marks alerts read (Alerts page, other tabs) refreshes the bell immediately.
+    const refresh = () => void loadAlerts();
+    const storage = (event: StorageEvent) => { if (event.key === ALERTS_CHANGED) refresh(); };
+    const visible = () => { if (!document.hidden) refresh(); };
+    window.addEventListener(ALERTS_CHANGED, refresh);
+    window.addEventListener("storage", storage);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       cancelled = true;
       window.clearInterval(id);
+      window.removeEventListener(ALERTS_CHANGED, refresh);
+      window.removeEventListener("storage", storage);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [notifyAlert]);
 

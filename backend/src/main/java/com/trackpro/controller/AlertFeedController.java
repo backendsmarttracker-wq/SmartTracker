@@ -74,6 +74,16 @@ public class AlertFeedController {
         int updated=jdbc.update("UPDATE device_alerts SET acknowledged=true,ack_by=:actorId,ack_at=:now WHERE id IN (:ids) AND acknowledged=false",q.params());
         return Map.of("acknowledged",updated);
     }
+    /** Marks every unread alert the caller can see (optionally narrowed by the same filters as the list) in one statement. */
+    public record AcknowledgeAll(Instant from,Instant to,String type,String severity,UUID deviceId,String search,List<UUID> organisationId) {}
+    @PostMapping("/acknowledge-all") @Transactional
+    public Map<String,Integer> acknowledgeAll(@RequestBody(required=false) AcknowledgeAll request) {
+        var r=request==null?new AcknowledgeAll(null,null,null,null,null,null,null):request;
+        var q=query(new Filters(r.from(),r.to(),r.type(),r.severity(),r.deviceId(),false,r.search(),r.organisationId()));
+        q.params().addValue("actorId",CurrentUser.userId()).addValue("now",Timestamp.from(Instant.now()));
+        int updated=jdbc.update("UPDATE device_alerts SET acknowledged=true,ack_by=:actorId,ack_at=:now WHERE acknowledged=false AND id IN (SELECT a.id"+q.where()+")",q.params());
+        return Map.of("acknowledged",updated);
+    }
     @GetMapping("/export")
     public ResponseEntity<StreamingResponseBody> export(@ModelAttribute Filters filters) {
         var q=query(filters);

@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
+    @Query("SELECT d FROM DeviceEntity d WHERE d.id>:after AND lower(coalesce(d.deviceType,''))<>'fuel sensor' ORDER BY d.id")
+    List<DeviceEntity> connectivityBatch(@Param("after") UUID after,Pageable page);
     /** Live devices only: routed through a query so the archived-device filter applies (V58). */
     @Override
     @Query("SELECT d FROM DeviceEntity d WHERE d.id=:id")
@@ -32,6 +34,7 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     List<DeviceEntity> findScopedDirectoryRows(@Param("ids") java.util.Collection<UUID> ids,@Param("globalScope") boolean global,
             @Param("personalScope") boolean personal,@Param("actor") UUID actor,@Param("accountIds")java.util.Collection<UUID> accountIds);
     List<DeviceEntity> findByGatewayDeviceId(UUID id,Pageable pageable);
+    List<DeviceEntity> findByGatewayDeviceIdAndDeviceTypeIgnoreCase(UUID id,String type,Pageable pageable);
     /** Admin device register: server-side search (name, IMEI, plate, account), status and plated-only filters. */
     @Query(value = "SELECT d FROM DeviceEntity d LEFT JOIN d.organisation org " +
             "WHERE (:search = '' OR lower(d.name) LIKE concat('%', :search, '%') OR lower(d.imei) LIKE concat('%', :search, '%') " +

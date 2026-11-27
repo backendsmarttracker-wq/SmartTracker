@@ -27,7 +27,9 @@ public record AlertEvent(
         String relatedGeofenceName,
         Long odometerM,
         UUID relatedPlaceId,
-        String relatedPlaceName
+        String relatedPlaceName,
+        Double fuelPercent,
+        UUID fuelEventId
 ) {
 
     public static Builder builder() {
@@ -52,6 +54,8 @@ public record AlertEvent(
         private Long odometerM;
         private UUID relatedPlaceId;
         private String relatedPlaceName;
+        private Double fuelPercent;
+        private UUID fuelEventId;
 
         public Builder id(UUID v)                          { this.id = v; return this; }
         public Builder deviceId(UUID v)                  { this.deviceId = v; return this; }
@@ -70,12 +74,14 @@ public record AlertEvent(
         public Builder odometerM(Long v)                 { this.odometerM = v; return this; }
         public Builder relatedPlaceId(UUID v)            { this.relatedPlaceId = v; return this; }
         public Builder relatedPlaceName(String v)        { this.relatedPlaceName = v; return this; }
+        public Builder fuelPercent(Double v)             { this.fuelPercent = v; return this; }
+        public Builder fuelEventId(UUID v)                { this.fuelEventId = v; return this; }
 
         public AlertEvent build() {
             return new AlertEvent(id, deviceId, imei, orgId, alertType, severity,
                     message, alertTime, latitude, longitude, speedKph,
                     durationSeconds, relatedGeofenceId, relatedGeofenceName, odometerM,
-                    relatedPlaceId, relatedPlaceName);
+                    relatedPlaceId, relatedPlaceName, fuelPercent, fuelEventId);
         }
     }
 }

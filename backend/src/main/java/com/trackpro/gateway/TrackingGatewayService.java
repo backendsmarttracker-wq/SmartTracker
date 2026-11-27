@@ -41,6 +41,7 @@ public class TrackingGatewayService {
     private final DeviceLicenceGate licences;private final GatewayHistoryReader history;private final ObjectMapper mapper;
     private final RestClient client;private final FleetCapacity capacity;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.service.FuelMeasurementBoundary measurementBoundary;
     public TrackingGatewayService(DeviceDirectoryService directory,DeviceRepository devices,JdbcTemplate jdbc,
             DeviceLicenceGate licences,GatewayHistoryReader history,ObjectMapper mapper,DashcamStreamingProperties props,FleetCapacity capacity){
         this.directory=directory;this.devices=devices;this.jdbc=jdbc;this.licences=licences;this.history=history;this.mapper=mapper;this.capacity=capacity;
@@ -50,8 +51,8 @@ public class TrackingGatewayService {
     }
     public Map<String,Object> status(UUID id){
         directory.require(id,PlatformCapability.DEVICE_READ);
-        var result=new LinkedHashMap<String,Object>();result.put("available",history.enabled());result.put("protocols",protocols);
-        var rows=jdbc.queryForList("SELECT enabled,last_success_at,last_error,position_cursor,audit_cursor FROM tracking_gateway_devices WHERE device_id=?",id);
+        var result=new LinkedHashMap<String,Object>();result.put("available",history.enabled());result.put("protocols",protocols);result.put("protocol",devices.findById(id).orElseThrow().getProtocol());
+        var rows=jdbc.queryForList("SELECT enabled,activated_at,pending_native,last_gateway_at,last_success_at,last_error,position_cursor,audit_cursor FROM tracking_gateway_devices WHERE device_id=?",id);
         result.put("connection",rows.isEmpty()?null:rows.get(0));return result;
     }
     public record Connection(boolean enabled,String protocol){}
@@ -61,8 +62,8 @@ public class TrackingGatewayService {
         entities.refresh(device,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         directory.require(id,PlatformCapability.DEVICE_MANAGE);
         if(!request.enabled()){
-            jdbc.update("UPDATE tracking_gateway_devices SET enabled=false,updated_at=CURRENT_TIMESTAMP WHERE device_id=?",id);
-            audit(id,"GATEWAY_DISABLED");return status(id);
+            jdbc.update("UPDATE tracking_gateway_devices SET enabled=CASE WHEN activated_at IS NULL THEN false ELSE enabled END,pending_native=activated_at IS NOT NULL,updated_at=CURRENT_TIMESTAMP WHERE device_id=?",id);
+            audit(id,"NATIVE_INTAKE_REQUESTED");return status(id);
         }
         if(!history.enabled())throw new BadRequestException("The tracking gateway is not enabled by the operator");
         if(device.getGatewayDevice()!=null||"fuel sensor".equalsIgnoreCase(device.getDeviceType()))throw new BadRequestException("Choose the vehicle's primary tracker");
@@ -73,13 +74,18 @@ public class TrackingGatewayService {
         Long remote=null;
         if(found!=null&&found.isArray())for(var row:found)if(device.getImei().equals(row.path("uniqueId").asText()))remote=row.path("id").asLong();
         if(remote==null){
-            JsonNode created=client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"attributes",Map.of())).retrieve().body(JsonNode.class);
+            JsonNode created=client.post().uri("/api/devices").body(Map.of("name",device.getName(),"uniqueId",device.getImei(),"model",Objects.toString(device.getModel(),""),"attributes",Map.of())).retrieve().body(JsonNode.class);
             if(created==null||created.path("id").asLong()<=0)throw new BadRequestException("The gateway could not register the tracker");
             remote=created.get("id").asLong();
+        }else if(device.getModel()!=null&&found!=null){
+            for(var row:found)if(row.path("id").asLong()==remote&&!device.getModel().equals(row.path("model").asText())){
+                var updated=((com.fasterxml.jackson.databind.node.ObjectNode)row).deepCopy();updated.put("model",device.getModel());
+                client.put().uri("/api/devices/{id}",remote).body(updated).retrieve().toBodilessEntity();
+            }
         }
         int connected=jdbc.update("""
             INSERT INTO tracking_gateway_devices(device_id,provider_device_id,enabled) VALUES(?,?,true)
-            ON CONFLICT(device_id) DO UPDATE SET enabled=true,updated_at=CURRENT_TIMESTAMP
+            ON CONFLICT(device_id) DO UPDATE SET enabled=true,pending_native=false,updated_at=CURRENT_TIMESTAMP
             WHERE tracking_gateway_devices.provider_device_id=EXCLUDED.provider_device_id
             """,id,remote);
         if(connected!=1)throw new BadRequestException("Gateway identity changed; operator review is required");
@@ -148,10 +154,10 @@ public class TrackingGatewayService {
         sensor=devices.saveAndFlush(sensor);
         var old=jdbc.queryForList("SELECT * FROM fuel_sources WHERE sensor_id=? FOR UPDATE",sensor.getId());
         boolean changed=!java.util.Objects.equals(oldCapacity,sensor.getTankCapacityLiters())||!java.util.Objects.equals(oldCurve,sensor.getFuelCalibrationJson())||old.isEmpty()||!request.attributeKey().equals(old.get(0).get("attribute_key"))||!request.unit().equals(old.get(0).get("unit"))||Double.compare(request.scale(),((Number)old.get(0).get("scale")).doubleValue())!=0||Double.compare(request.offset(),((Number)old.get(0).get("value_offset")).doubleValue())!=0;
-        if(changed){sensor.setDataVisibleFrom(Instant.now());devices.save(sensor);}
+        if(changed){measurementBoundary.reset(sensor);devices.save(sensor);}
         jdbc.update("""
             INSERT INTO fuel_sources(sensor_id,gateway_id,organisation_id,source_type,attribute_key,unit,scale,value_offset) VALUES(?,?,?,?,?,?,?,?)
-            ON CONFLICT(sensor_id) DO UPDATE SET source_type=EXCLUDED.source_type,attribute_key=EXCLUDED.attribute_key,
+            ON CONFLICT(sensor_id) DO UPDATE SET gateway_id=EXCLUDED.gateway_id,organisation_id=EXCLUDED.organisation_id,source_type=EXCLUDED.source_type,attribute_key=EXCLUDED.attribute_key,
                 unit=EXCLUDED.unit,scale=EXCLUDED.scale,value_offset=EXCLUDED.value_offset,updated_at=CURRENT_TIMESTAMP,
                 effective_from=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE fuel_sources.effective_from END
             """,sensor.getId(),id,tracker.getOrganisation().getId(),request.sourceType(),request.attributeKey(),request.unit(),request.scale(),request.offset(),changed);

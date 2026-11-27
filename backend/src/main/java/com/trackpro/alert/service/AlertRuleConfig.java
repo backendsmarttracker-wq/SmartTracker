@@ -79,8 +79,8 @@ public class AlertRuleConfig {
      * Empty when no applicable rule sets the field; callers fall back to {@code AlertThresholds}.
      */
     public OptionalDouble threshold(DeviceEntity device, AlertType type, String field) {
-        return applicable(device, type).stream().map(rule -> rule.conditions().number(field))
-                .filter(Objects::nonNull).mapToDouble(Double::doubleValue).min();
+        var values=applicable(device, type).stream().map(rule -> rule.conditions().number(field)).filter(Objects::nonNull).mapToDouble(Double::doubleValue);
+        return type==AlertType.LOW_FUEL?values.max():values.min();
     }
 
     /** The rules that allow this alert: type, vehicle, zone/place, schedule and threshold all match. */
@@ -108,6 +108,9 @@ public class AlertRuleConfig {
             // A per-vehicle speed limit overrides account rule thresholds.
             case OVERSPEED -> c.speedKph() == null || event.speedKph() == null || device.getSpeedLimitKmh() != null || event.speedKph() > c.speedKph();
             case IDLE_EXCEEDED, DEVICE_OFFLINE -> c.minutes() == null || event.durationSeconds() == null || event.durationSeconds() >= c.minutes() * 60L;
+            case GPS_SIGNAL_LOSS -> c.minutes() == null || event.durationSeconds() != null && event.durationSeconds() >= c.minutes() * 60L;
+            case LOW_FUEL -> c.percent() == null || event.fuelPercent() != null && event.fuelPercent() < c.percent();
+            case FUEL_DRAINAGE -> c.percent() == null || event.fuelPercent() != null && event.fuelPercent() >= c.percent();
             default -> true;
         };
     }

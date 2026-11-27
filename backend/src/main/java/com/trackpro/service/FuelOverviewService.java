@@ -31,7 +31,7 @@ public class FuelOverviewService {
         FuelReportService.validatePeriod(start,end);
         var registry=new ArrayList<DeviceDto>();
         for(int page=0;;page++){
-            var batch=directory.page(PageRequest.of(page,200),"",selected,"sensors");registry.addAll(batch.getContent());
+            var batch=directory.page(PageRequest.of(page,200),"",selected,"fuel-inputs");registry.addAll(batch.getContent());
             if(registry.size()>1000)throw new com.trackpro.exception.BadRequestException("Select a narrower scope: Fuel Hub supports at most 1000 inputs per synchronous request");
             if(!batch.hasNext())break;
         }
@@ -40,7 +40,7 @@ public class FuelOverviewService {
         var sensors=registry.stream().filter(row->permitted.contains(row.id())).toList();
         var byId=new HashMap<UUID,DeviceDto>();sensors.forEach(row->byId.put(row.id(),row));
         var vehicleNames=new LinkedHashMap<UUID,String>();
-        sensors.forEach(sensor->{if(sensor.gatewayDeviceId()!=null)vehicleNames.put(sensor.gatewayDeviceId(),sensor.gatewayDeviceName()==null?sensor.name():sensor.gatewayDeviceName());});
+        sensors.forEach(sensor->vehicleNames.put(sensor.gatewayDeviceId()==null?sensor.id():sensor.gatewayDeviceId(),sensor.gatewayDeviceName()==null?sensor.name():sensor.gatewayDeviceName()));
         var vehicles=new ArrayList<>(vehicleNames.keySet());var stock=new HashMap<UUID,VehicleFuelSnapshotService.Snapshot>();
         for(int offset=0;offset<vehicles.size();offset+=200){var batch=vehicles.subList(offset,Math.min(vehicles.size(),offset+200));stock.putAll(snapshots.snapshots(batch,Set.copyOf(batch)));}
         var tanks=new ArrayList<TankRow>();stock.forEach((id,snapshot)->tanks.add(new TankRow(id,vehicleNames.get(id),snapshot.fuelLiters(),snapshot.fuelLevelPct(),snapshot.tankCapacityLiters())));

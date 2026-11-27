@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class TripDetectionService {
 
     private static final Logger log = LoggerFactory.getLogger(TripDetectionService.class);
-    private static final double MOVING_THRESHOLD_KMH = 5.0;
-    private static final Duration STATIONARY_TIMEOUT = Duration.ofMinutes(2);
+    private static final double MOVING_THRESHOLD_KMH = TripSegmentation.MOVING_KPH;
+    private static final Duration STATIONARY_TIMEOUT = TripSegmentation.STOP;
 
     private final TripRepository tripRepository;
     private final DriverScoreService driverScoreService;
@@ -51,9 +51,11 @@ public class TripDetectionService {
         TripEntity trip = active.get();
         if(trip.getLastLocationAt()!=null&&observed.isBefore(trip.getLastLocationAt()))return;
         trip.setLastLocationAt(observed);
-        if(moving||ignitionOn)trip.setStationarySince(null);
+        if(moving)trip.setStationarySince(null);
+        if(moving)trip.setLastMovingAt(observed);
         else if((Boolean.FALSE.equals(frame.ignition())||frame.speedKph()!=null&&frame.ignition()==null)&&trip.getStationarySince()==null)trip.setStationarySince(observed);
-        if(trip.getStationarySince()!=null&&Duration.between(trip.getStationarySince(),observed).compareTo(STATIONARY_TIMEOUT)>=0)finalizeTrip(trip,trip.getStationarySince());
+        if(!moving&&frame.speedKph()!=null&&trip.getStationarySince()==null)trip.setStationarySince(observed);
+        if(trip.getStationarySince()!=null&&frame.speedKph()!=null&&Duration.between(trip.getStationarySince(),observed).compareTo(STATIONARY_TIMEOUT)>=0)finalizeTrip(trip,trip.getLastMovingAt()==null?trip.getStationarySince():trip.getLastMovingAt());
         else tripRepository.save(trip);
     }
 
@@ -66,6 +68,7 @@ public class TripDetectionService {
         trip.setDevice(device);
         trip.setStartedAt(frame.eventTime() != null ? frame.eventTime() : Instant.now());
         trip.setLastLocationAt(trip.getStartedAt());
+        trip.setLastMovingAt(trip.getStartedAt());
         trip.setStatus("IN_PROGRESS");
         tripRepository.save(trip);
     }
@@ -83,7 +86,7 @@ public class TripDetectionService {
     @Transactional public void closeIfStale(UUID tripId,Instant inactiveBefore,Instant stationaryBefore){
         tripRepository.findLockedById(tripId).ifPresent(trip->{
             if(!"IN_PROGRESS".equals(trip.getStatus()))return;
-            if(trip.getStationarySince()!=null&&!trip.getStationarySince().isAfter(stationaryBefore))finalizeTrip(trip,trip.getStationarySince());
+            if(trip.getStationarySince()!=null&&!trip.getStationarySince().isAfter(stationaryBefore))finalizeTrip(trip,trip.getLastMovingAt()==null?trip.getStationarySince():trip.getLastMovingAt());
             else if(trip.getLastLocationAt()!=null&&trip.getLastLocationAt().isBefore(inactiveBefore))finalizeTrip(trip,trip.getLastLocationAt());
         });
     }

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, UUID> {
+    Optional<TelemetryEvent> findFirstByDeviceIdAndPositionKey(UUID deviceId,String positionKey);
   Optional<TelemetryEvent> findByDeviceIdAndIngestKey(UUID deviceId,String ingestKey);
   @Query(value="SELECT t.* FROM telemetry_events t WHERE t.device_id=:device AND t.ingest_key=:key",nativeQuery=true)
   Optional<TelemetryEvent> findRawIngestReceipt(@Param("device") UUID deviceId,@Param("key") String key);

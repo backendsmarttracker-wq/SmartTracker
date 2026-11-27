@@ -24,6 +24,7 @@ public class AlertEmailOutbox {
     private final RealtimeFleetAccess fleet;
     private final ResendEmailClient email;
     private final TransactionTemplate tx;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.licensing.DeviceLicenceGate licences;
     public AlertEmailOutbox(NamedParameterJdbcTemplate jdbc,DeviceAlertRepository alerts,AlertNotificationSettingRepository preferences,
         WorkspaceAccessService access,RealtimeFleetAccess fleet,ResendEmailClient email,PlatformTransactionManager manager){
         this.jdbc=jdbc;this.alerts=alerts;this.preferences=preferences;this.access=access;this.fleet=fleet;this.email=email;
@@ -79,6 +80,8 @@ public class AlertEmailOutbox {
     });}
     /** The rule must still exist, be enabled, email-enabled and still name this recipient when the job runs. */
     private boolean rulePermits(RuleWork work){return Boolean.TRUE.equals(tx.execute(status->{
+        var alert=alerts.findById(work.alert()).orElse(null);
+        if(alert==null||!fuelConfirmed(alert)||licences!=null&&!licences.permits(alert.getDevice().getId(),AlertPreferenceKey.module(alert.getAlertType())))return false;
         var rows=jdbc.queryForList("SELECT enabled,notify_email,CAST(emails AS VARCHAR(8000)) AS emails FROM alert_rules WHERE id=:rule",Map.of("rule",work.rule()));
         if(rows.isEmpty())return false;var row=rows.get(0);
         return Boolean.TRUE.equals(row.get("enabled"))&&Boolean.TRUE.equals(row.get("notify_email"))
@@ -121,6 +124,7 @@ public class AlertEmailOutbox {
         if(alert==null||setting==null||actor==null||!Objects.equals(actor.email(),work.recipient())||!setting.isEmailNotifications()
             ||!setting.getUser().getId().equals(work.user())||!Objects.equals(setting.getAlertKey(),AlertPreferenceKey.of(alert.getAlertType()))
             ||!"all".equalsIgnoreCase(setting.getSubUserName())||!"all".equalsIgnoreCase(setting.getVehicleGroupName()))return false;
+        if(!fuelConfirmed(alert))return false;
         UUID device=alert.getDevice().getId();if(!setting.getVehicleIds().isEmpty()&&!setting.getVehicleIds().contains(device))return false;
         String module=AlertPreferenceKey.module(alert.getAlertType());String route=module.equals("fuel")?"/api/v1/fuel":module.equals("video")?"/api/v1/dashcams":"/api/v1/live-tracking/objects";
         if(!actor.permits(route,"GET")||!fleet.deviceEvent(work.user(),device,module,alert.getAlertTime()))return false;
@@ -128,6 +132,9 @@ public class AlertEmailOutbox {
         return true;
     }));}
     private MapSqlParameterSource ids(Work work){return new MapSqlParameterSource("alert",work.alert()).addValue("user",work.user());}
+    private boolean fuelConfirmed(DeviceAlert alert){
+        return alert.getFuelEventId()==null||Boolean.TRUE.equals(jdbc.queryForObject("SELECT count(*)>0 FROM fuel_detections e JOIN devices d ON d.id=e.device_id WHERE e.id=:id AND e.status='CONFIRMED' AND e.organisation_id=d.organisation_id AND (d.data_visible_from IS NULL OR e.event_time>=d.data_visible_from)",Map.of("id",alert.getFuelEventId()),Boolean.class));
+    }
     private void finish(Work work,String state,String provider,String error){tx.executeWithoutResult(status->{jdbc.update("""
         UPDATE alert_email_deliveries SET status=:state,provider_id=:provider,last_error=:error,next_attempt=:next,
           lease_token=NULL,lease_until=NULL,updated_at=:now WHERE alert_id=:alert AND user_id=:user AND lease_token=:token AND status='RUNNING'

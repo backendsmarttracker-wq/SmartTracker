@@ -85,6 +85,8 @@ public class TelemetryService {
     @Autowired private com.trackpro.service.FuelDetectionService fuelDetections;
     @Autowired private GpsQualityPolicy gpsQuality;
     @Autowired private com.trackpro.service.FuelHistoryReconciliation fuelHistory;
+    @Autowired(required=false) private com.trackpro.trip.TripGapReconciliation tripGaps;
+    @Autowired private com.trackpro.service.EffectiveFuelPolicy effectiveFuelPolicy;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
 
     @Autowired
@@ -157,15 +159,30 @@ public class TelemetryService {
     public TelemetryEventDto ingestGatewayTelemetry(DeviceFrame frame,Instant physicalReceipt) {
         return storeTelemetry(frame,true,physicalReceipt);
     }
+    @Transactional
+    public TelemetryEventDto ingestGatewayTelemetry(DeviceFrame frame,Instant physicalReceipt,boolean shadow) {
+        return storeTelemetry(frame,true,physicalReceipt,shadow);
+    }
 
     private TelemetryEventDto storeTelemetry(DeviceFrame input,boolean fromGateway,Instant physicalReceipt) {
+        return storeTelemetry(input,fromGateway,physicalReceipt,false);
+    }
+    private TelemetryEventDto storeTelemetry(DeviceFrame input,boolean fromGateway,Instant physicalReceipt,boolean shadow) {
         DeviceEntity device = deviceRepository.findByImei(input.imei()).orElse(null);
         if(device==null){quarantine.observe(input.imei());return null;}
         String ingestKey=ingestGuard.begin(device,input);
         DeviceFrame frame=gpsQuality.filter(device,input);
         if(gatewayEnabled){
-            boolean selected=Boolean.TRUE.equals(gatewayJdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,device.getId()));
-            if(selected!=fromGateway)throw new IllegalArgumentException("Tracker intake does not match its selected gateway");
+            var links=gatewayJdbc.queryForList("SELECT enabled,activated_at,pending_native FROM tracking_gateway_devices WHERE device_id=? FOR UPDATE",device.getId());
+            var link=links.isEmpty()?null:links.get(0);
+            if(fromGateway){
+                if(link==null||!Boolean.TRUE.equals(link.get("enabled"))&&!Boolean.TRUE.equals(link.get("pending_native")))throw new IllegalArgumentException("Tracker gateway has not been provisioned");
+                shadow=shadow||link.get("activated_at")==null;
+            }else if(link!=null&&link.get("activated_at")!=null){
+                boolean verified=frame.latitude()!=null&&frame.longitude()!=null&&!Boolean.FALSE.equals(frame.gpsFix());
+                if(Boolean.TRUE.equals(link.get("pending_native"))&&verified)gatewayJdbc.update("UPDATE tracking_gateway_devices SET enabled=false,activated_at=NULL,pending_native=false,updated_at=CURRENT_TIMESTAMP WHERE device_id=?",device.getId());
+                else shadow=true;
+            }
         }else if(fromGateway)throw new IllegalStateException("Gateway ingestion is disabled");
         Instant communication=physicalReceipt==null?Instant.now():physicalReceipt;
         if(device.getLastCommunicationAt()==null||communication.isAfter(device.getLastCommunicationAt())){
@@ -175,10 +192,22 @@ public class TelemetryService {
             alertRuleCache.ifPresent(cache->com.trackpro.service.CommittedEffects.run(()->cache.setLastSeen(device.getId(),communication)));
         }
         if(ingestKey!=null){var duplicate=telemetryRepository.findRawIngestReceipt(device.getId(),ingestKey);if(duplicate.isPresent())return toDto(duplicate.get());}
+        if(shadow){
+            // Non-authoritative intake is diagnostic evidence, never canonical geometry, fuel or report input.
+            gatewayJdbc.update("""
+                INSERT INTO tracking_intake_diagnostics(device_id,source,captured_at,received_at,raw_payload) VALUES(?,?,?,?,?)
+                ON CONFLICT(device_id,source) DO UPDATE SET captured_at=EXCLUDED.captured_at,received_at=EXCLUDED.received_at,
+                    raw_payload=EXCLUDED.raw_payload,observations=tracking_intake_diagnostics.observations+1
+                """,device.getId(),fromGateway?"GATEWAY":"NATIVE",frame.eventTime()==null?null:java.sql.Timestamp.from(frame.eventTime()),java.sql.Timestamp.from(communication),frame.rawPayload());
+            return telemetryRepository.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(device.getId()).map(TelemetryService::toDto).orElse(null);
+        }
+        String positionKey=PositionIdentity.key(frame);
+        if(positionKey!=null){var duplicate=telemetryRepository.findFirstByDeviceIdAndPositionKey(device.getId(),positionKey);if(duplicate.isPresent())return toDto(duplicate.get());}
 
         TelemetryEvent event = new TelemetryEvent();
         event.setDevice(device);
         event.setIngestKey(ingestKey);
+        event.setPositionKey(positionKey);
         event.setEventTime((frame.eventTime() != null ? frame.eventTime() : Instant.now()).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         event.setReceivedAt(physicalReceipt==null?Instant.now():physicalReceipt);
         event.setLatitude(frame.latitude());
@@ -192,33 +221,41 @@ public class TelemetryService {
         event.setVoltageMv(frame.voltageMv());
         event.setGsmSignal(frame.gsmSignal());
         event.setOdometerM(frame.odometerM());
-        if(frame.odometerM()!=null&&!device.hasHardwareOdometer()){
+        if(!shadow&&frame.odometerM()!=null&&!device.hasHardwareOdometer()){
             // The tracker started reporting its own odometer: keep a GPS-based calibration continuous.
             if(!device.isOdometerCalibrationPending()&&device.getOdometerOffsetM()!=null&&device.getGpsOdometerM()!=null)
                 device.setOdometerOffsetM(device.getGpsOdometerM()+device.getOdometerOffsetM()-frame.odometerM());
             device.setOdometerSource("HARDWARE");
         }
-        if(device.isOdometerCalibrationPending()&&frame.odometerM()!=null){device.setOdometerOffsetM(device.getOdometerOffsetM()-frame.odometerM());device.setOdometerCalibrationPending(false);}
-        if(frame.odometerM()==null&&!device.hasHardwareOdometer())advanceGpsOdometer(device,frame.latitude(),frame.longitude(),frame.speedKph(),frame.gpsFix(),event.getEventTime());
+        if(!shadow&&device.isOdometerCalibrationPending()&&frame.odometerM()!=null){device.setOdometerOffsetM(device.getOdometerOffsetM()-frame.odometerM());device.setOdometerCalibrationPending(false);}
+        if(!shadow&&frame.odometerM()==null&&!device.hasHardwareOdometer())advanceGpsOdometer(device,frame.latitude(),frame.longitude(),frame.speedKph(),frame.gpsFix(),event.getEventTime());
         event.setRawPayload(frame.rawPayload());
         event.setPowerCut(frame.powerCut());event.setGpsFix(frame.gpsFix());
         event.setAlarm(frame.alarm());event.setLowInternalBattery(frame.lowInternalBattery());
         event.setReportedFuelPct(frame.fuelLevelPct());event.setIngestAccountId(device.getOrganisation()==null?null:device.getOrganisation().getId());
         telemetryRepository.save(event);
-        if(latestState!=null)latestState.record(event);
+        if(latestState!=null&&!shadow)latestState.record(event);
         // Only newer valid positions make a record historical: heartbeats and other position-less frames stamped
         // with server time must not demote the next real fix whose device time is slightly older.
         boolean archivedArrival=physicalReceipt!=null&&physicalReceipt.isBefore(Instant.now().minusSeconds(300));
-        boolean historical=archivedArrival||device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());
+        boolean archivedCapture=event.getEventTime().isBefore(Instant.now().minusSeconds(300));
+        boolean historical=shadow||archivedArrival||archivedCapture||device.getDataVisibleFrom()!=null&&event.getEventTime().isBefore(device.getDataVisibleFrom())||telemetryRepository.existsNewerValidPosition(device.getId(),event.getEventTime(),event.getId());
 
         if (frame.fuelLevelPct() != null) {
-            persistFuelReading(device, frame.fuelLevelPct(), null, null, null, null, null, null,event.getEventTime(),!historical);
+            Double pct=frame.fuelLevelPct()>=0&&frame.fuelLevelPct()<=100?frame.fuelLevelPct():null;
+            Double capacity=device.getTankCapacityLiters();
+            Double liters=pct!=null&&capacity!=null&&Double.isFinite(capacity)&&capacity>0&&!event.getEventTime().isBefore(com.trackpro.service.FuelMeasurementBoundary.start(device))?pct*capacity/100:null;
+            persistFuelReading(device, pct, liters, null, null, null, null, null,event.getEventTime(),!historical,null,physicalReceipt);
         }
         if(historical){
             // A late alarm record (a newer position already exists) still raises its alarm once; position-derived
             // rules are skipped for it. Records from before an ownership transfer never alert.
             boolean visible=device.getDataVisibleFrom()==null||!event.getEventTime().isBefore(device.getDataVisibleFrom());
-            if(visible&&!archivedArrival&&DeviceAlarm.hasIncident(frame.alarm()))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event,true));
+            // Safety alarms (SOS, power cut, tamper) delayed by poor coverage still alert within an hour of capture.
+            boolean recentAlarm=!event.getEventTime().isBefore(Instant.now().minusSeconds(3600));
+            if(visible&&!shadow&&!archivedArrival&&recentAlarm&&DeviceAlarm.hasIncident(frame.alarm()))alertJobs.save(new com.trackpro.model.TelemetryAlertJob(event,true));
+            // Buffered positions never reach live trip detection; the gap replay recovers the journeys they describe.
+            if(visible&&!shadow&&tripGaps!=null&&frame.latitude()!=null&&frame.longitude()!=null&&!Boolean.FALSE.equals(frame.gpsFix()))tripGaps.enqueue(device.getId(),event.getEventTime());
             return toDto(event);
         }
         if(canTriggerAlertRules(frame,()->previousIgnition(device.getId(),event),()->previousFlag(telemetryRepository.findPreviousPowerCut(device.getId(),event.getEventTime(),event.getId(),org.springframework.data.domain.PageRequest.of(0,1))),
@@ -243,7 +280,7 @@ public class TelemetryService {
         java.util.UUID account=device.getOrganisation()==null?null:device.getOrganisation().getId();
         if(account!=null)com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + account + "/telemetry", dto));
 
-        tripDetectionService.processTelemetry(frame, device);
+        if(frame.latitude()!=null&&frame.longitude()!=null&&!Boolean.FALSE.equals(frame.gpsFix()))tripDetectionService.processTelemetry(frame, device);
 
         return dto;
     }
@@ -401,13 +438,13 @@ public class TelemetryService {
 
     private void evaluateFuelSensorAlerts(DeviceEntity device, FuelReading current, Optional<FuelReading> previousReading) {
         var defaults=new com.trackpro.service.OperationalAlertPolicyService.FuelPolicy(true,LOW_FUEL_THRESHOLD_PCT,true,FUEL_DROP_THRESHOLD_PCT,(int)FUEL_DROP_WINDOW.toMinutes());
-        var policy=alertPolicies==null?defaults:alertPolicies.fuel(device,defaults);
+        var policy=effectiveFuelPolicy==null?(alertPolicies==null?defaults:alertPolicies.fuel(device,defaults)):effectiveFuelPolicy.forSensor(device);
         Instant alertTime = current.getEventTime() != null ? current.getEventTime() : Instant.now();
         Double levelPct = current.getFuelLevelPct();
         if (policy.lowEnabled() && levelPct != null && levelPct < policy.lowPercent()
                 && canFireSensorAlert(device.getId(), AlertType.LOW_FUEL, alertTime)) {
             fireSensorAlert(device, AlertType.LOW_FUEL, AlertSeverity.MEDIUM,
-                    "Fuel level is below " + policy.lowPercent() + "%", alertTime);
+                    "Fuel level is below " + policy.lowPercent() + "%", alertTime,levelPct);
         }
 
         // Fuel-loss notifications are emitted only by the confirmed event ledger.
@@ -431,6 +468,9 @@ public class TelemetryService {
     }
 
     private void fireSensorAlert(DeviceEntity device, AlertType type, AlertSeverity severity, String message, Instant alertTime) {
+        fireSensorAlert(device,type,severity,message,alertTime,null);
+    }
+    private void fireSensorAlert(DeviceEntity device, AlertType type, AlertSeverity severity, String message, Instant alertTime,Double fuelPercent) {
         alertService.fire(AlertEvent.builder()
                 .deviceId(device.getId())
                 .imei(device.getImei())
@@ -439,6 +479,7 @@ public class TelemetryService {
                 .severity(severity)
                 .message(message)
                 .alertTime(alertTime)
+                .fuelPercent(fuelPercent)
                 .build());
     }
 

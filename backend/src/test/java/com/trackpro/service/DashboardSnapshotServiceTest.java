@@ -21,7 +21,7 @@ class DashboardSnapshotServiceTest {
     JdbcTemplate jdbc;DashboardSnapshotService service;
     @BeforeEach void setup(){
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:dashboard_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
-        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(32),gateway_device_id UUID,data_visible_from TIMESTAMP,tank_capacity_liters DOUBLE,archived_at TIMESTAMP WITH TIME ZONE,last_communication_at TIMESTAMP WITH TIME ZONE)");
+        jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,device_type VARCHAR(32),gateway_device_id UUID,data_visible_from TIMESTAMP,tank_capacity_liters DOUBLE,archived_at TIMESTAMP WITH TIME ZONE,last_communication_at TIMESTAMP WITH TIME ZONE,fuel_configuration_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
         jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,parent_id UUID,status VARCHAR(32),trial_expires_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE licence_policies(organisation_id UUID PRIMARY KEY,grace_days INT DEFAULT 0,auto_renew BOOLEAN DEFAULT false,lead_days INT DEFAULT 0,authorised_by UUID,token_version BIGINT,updated_at TIMESTAMP)");
@@ -53,6 +53,7 @@ class DashboardSnapshotServiceTest {
         var moving=vehicle(own,"tracker",null);var stopped=vehicle(own,"tracker",null);vehicle(own,"tracker",null);
         report(moving,60,30,true);report(moving,300,0,false);report(stopped,60,0,false);
         var sensor=vehicle(own,"fuel sensor",moving);vehicle(own,"dashcam",moving);
+        jdbc.update("UPDATE devices SET tank_capacity_liters=250 WHERE id=?",sensor);
         jdbc.update("INSERT INTO fuel_readings(id,device_id,received_at,fuel_level_pct,fuel_liters) VALUES(?,?,?,?,?)",UUID.randomUUID(),sensor,Timestamp.from(Instant.now()),10,25);
         var other=vehicle(foreign,"tracker",null);report(other,10,100,true);
         jdbc.update("INSERT INTO device_alerts VALUES(?,?,?,?,?,?)",UUID.randomUUID(),other,"Foreign fixture","OVERSPEED",Timestamp.from(Instant.now()),false);

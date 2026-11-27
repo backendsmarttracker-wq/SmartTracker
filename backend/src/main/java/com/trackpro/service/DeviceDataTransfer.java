@@ -21,6 +21,7 @@ public class DeviceDataTransfer {
         jdbc.queryForList("SELECT id FROM devices WHERE id=:id FOR UPDATE",Map.of("id",device.getId()),UUID.class);
         Instant boundary=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         device.setDataVisibleFrom(boundary);
+        device.setLastCommunicationAt(null);device.setStatus("Offline");
         jdbc.update("UPDATE trips SET status='COMPLETED',ended_at=:boundary,stationary_since=NULL WHERE device_id=:id AND status='IN_PROGRESS'",Map.of("boundary",Timestamp.from(boundary),"id",device.getId()));
         jdbc.update("DELETE FROM alert_rule_state WHERE device_id=:id",Map.of("id",device.getId()));
         // Live caches and correlations outside the database are cleared only after this transfer commits.

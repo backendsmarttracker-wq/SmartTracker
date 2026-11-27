@@ -92,32 +92,21 @@ public class DashboardSnapshotService {
                 new Motion(n(totals,"moving"),n(totals,"idle"),n(totals,"stopped"),total-online),n(totals,"online_no_gps"));
         Fuel fuel=null;
         if(permissions.permits("/api/v1/fuel","GET")){
-            var f=jdbc.queryForMap(latest(base+"""
-              , fuel_sources(vehicle_id,sensor_id,data_visible_from,tank_capacity_liters) AS (
-                SELECT v.id AS vehicle_id,s.id AS sensor_id,s.data_visible_from,s.tank_capacity_liters
-                FROM vehicles v JOIN scoped s ON s.gateway_device_id=v.id AND lower(s.device_type)='fuel sensor'
-                  WHERE LICENCE_FUEL_SENSOR AND LICENCE_FUEL_VEHICLE
-                UNION ALL
-                SELECT v.id,v.id,v.data_visible_from,v.tank_capacity_liters FROM vehicles v
-                WHERE LICENCE_FUEL_VEHICLE AND v.id NOT IN (SELECT s.gateway_device_id FROM scoped s WHERE lower(s.device_type)='fuel sensor' AND s.gateway_device_id IS NOT NULL)
-              ), source_readings(vehicle_id,sensor_id,tank_capacity_liters,id,fuel_level_pct,fuel_liters) AS (
-                SELECT s.vehicle_id,s.sensor_id,s.tank_capacity_liters,f.id,f.fuel_level_pct,f.fuel_liters
-                FROM fuel_sources s LEFT JOIN fuel_readings f ON f.id=(SELECT r.id FROM fuel_readings r
-                  WHERE r.device_id=s.sensor_id AND (s.data_visible_from IS NULL OR r.event_time>=s.data_visible_from)
-                  ORDER BY r.event_time DESC,r.received_at DESC,r.id DESC FETCH FIRST 1 ROW ONLY)
-              ), vehicle_fuel(vehicle_id,reported,expected,litres,percent) AS (
-                SELECT vehicle_id,count(id) AS reported,count(*) AS expected,
+            String inputs=VehicleFuelSnapshotService.readingsSql("g.id IN (SELECT v.id FROM vehicles v WHERE "+com.trackpro.licensing.ScopedLicenceSql.permits("v","fuel")+")");
+            params.addValue("fuelFresh",Timestamp.from(now.minusSeconds(300))).addValue("fuelFuture",Timestamp.from(now.plusSeconds(30)));
+            var f=jdbc.queryForMap(base+", source_readings(vehicle,id,tank_capacity_liters,fuel_liters,fuel_level_pct,event_time,received_at) AS ("+inputs+")"+"""
+              , vehicle_fuel(vehicle,expected,valid,litres,capacity,fresh) AS (
+                SELECT vehicle,count(*) AS expected,count(fuel_liters) AS valid,
                   CASE WHEN count(fuel_liters)=count(*) THEN sum(fuel_liters) ELSE NULL END AS litres,
-                  CASE WHEN count(*)=1 THEN max(fuel_level_pct)
-                    WHEN count(fuel_liters)=count(*) AND count(CASE WHEN tank_capacity_liters>0 THEN 1 END)=count(*)
-                    THEN 100.0*sum(fuel_liters)/sum(tank_capacity_liters) ELSE NULL END AS percent
-                FROM source_readings GROUP BY vehicle_id
+                  CASE WHEN count(CASE WHEN tank_capacity_liters>0 THEN 1 END)=count(*) THEN sum(tank_capacity_liters) ELSE NULL END AS capacity,
+                  CASE WHEN min(event_time)>=:fuelFresh AND min(received_at)>=:fuelFresh AND max(event_time)<=:fuelFuture AND max(received_at)<=:fuelFuture THEN true ELSE false END AS fresh
+                FROM source_readings GROUP BY vehicle
               )
-              SELECT coalesce(sum(CASE WHEN reported=expected THEN 1 ELSE 0 END),0) AS vehicles,
-                avg(percent) AS average_percent,
-                CASE WHEN count(CASE WHEN reported>0 AND litres IS NULL THEN 1 END)=0 THEN sum(litres) ELSE NULL END AS total_litres,
-                coalesce(sum(CASE WHEN percent<15 THEN 1 ELSE 0 END),0) AS low_fuel FROM vehicle_fuel
-              """.replace("LICENCE_FUEL_SENSOR",com.trackpro.licensing.ScopedLicenceSql.permits("s","fuel")).replace("LICENCE_FUEL_VEHICLE",com.trackpro.licensing.ScopedLicenceSql.permits("v","fuel")),"fuel_readings","f","r","r.id,r.fuel_level_pct,r.fuel_liters"),params);
+              SELECT coalesce(sum(CASE WHEN valid=expected AND fresh=true THEN 1 ELSE 0 END),0) AS vehicles,
+                CASE WHEN count(litres)=count(*) AND count(capacity)=count(*) THEN 100.0*sum(litres)/sum(capacity) ELSE NULL END AS average_percent,
+                CASE WHEN count(litres)=count(*) THEN sum(litres) ELSE NULL END AS total_litres,
+                coalesce(sum(CASE WHEN litres/capacity*100<15 THEN 1 ELSE 0 END),0) AS low_fuel FROM vehicle_fuel
+              """,params);
             fuel=new Fuel(n(f,"vehicles"),d(f,"average_percent"),d(f,"total_litres"),n(f,"low_fuel"));
         }
         var driver=jdbc.queryForMap("""

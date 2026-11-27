@@ -162,7 +162,7 @@ public class DeviceCommandService {
     }
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate gatewayJdbc;
     @org.springframework.beans.factory.annotation.Value("${trackpro.gateway.enabled:false}") private boolean gatewayEnabled;
-    private boolean gatewayDevice(UUID id){return gatewayEnabled&&Boolean.TRUE.equals(gatewayJdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,id));}
+    private boolean gatewayDevice(UUID id){return gatewayEnabled&&Boolean.TRUE.equals(gatewayJdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND activated_at IS NOT NULL)",Boolean.class,id));}
     public boolean gatewaySelected(UUID id){return gatewayDevice(id);}
     public boolean online(DeviceEntity device){return gatewayDevice(device.getId())?gatewayCommands.online(device.getId()):DeviceSessions.online(device.getImei()).isPresent();}
     public String gatewayEngineCommand(UUID id,boolean stop){String type=stop?"engineStop":"engineResume";if(!gatewayCommands.supports(id,type))throw new BadRequestException("Engine control is not supported by this tracker protocol");return type;}

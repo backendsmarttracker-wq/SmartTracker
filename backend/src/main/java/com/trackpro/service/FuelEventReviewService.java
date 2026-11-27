@@ -17,6 +17,7 @@ public class FuelEventReviewService {
     private final FuelDetectionRepository events;private final FleetReadScope scope;private final DeviceDirectoryService directory;
     private final DeviceLicenceGate licences;private final JdbcTemplate jdbc;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
+    @org.springframework.beans.factory.annotation.Autowired private FuelEventAlertLifecycle alertLifecycle;
     public FuelEventReviewService(FuelDetectionRepository events,FleetReadScope scope,DeviceDirectoryService directory,DeviceLicenceGate licences,JdbcTemplate jdbc){this.events=events;this.scope=scope;this.directory=directory;this.licences=licences;this.jdbc=jdbc;}
     public record Row(UUID id,UUID sensorId,UUID deviceId,String vehicle,Instant time,String type,String status,double detectedLiters,
                       Double confirmedLiters,double beforeLiters,double afterLiters,String reason,Instant reviewedAt){}
@@ -42,8 +43,9 @@ public class FuelEventReviewService {
         var actual=event.status;
         jdbc.update("INSERT INTO fuel_event_reviews(id,event_id,actor_id,previous_status,new_status,reason) VALUES(?,?,?,?,?,?)",UUID.randomUUID(),id,CurrentUser.userId(),actual,request.status(),request.reason().trim());
         event.status=request.status();event.reason="Operator review: "+request.reason().trim().substring(0,Math.min(220,request.reason().trim().length()));
-        if("CONFIRMED".equals(event.status))event.volumeLiters=event.detectedLiters;
+        if("CONFIRMED".equals(event.status)&&event.volumeLiters<=0)event.volumeLiters=event.detectedLiters;
         event.reviewedBy=CurrentUser.userId();event.reviewedAt=Instant.now();events.saveAndFlush(event);
+        alertLifecycle.synchronize(event);
         return row(event);
     }
     public static Row row(FuelDetection e){var vehicle=e.device.getGatewayDevice()==null?e.device:e.device.getGatewayDevice();return new Row(e.id,e.device.getId(),vehicle.getId(),vehicle.getVehiclePlate()==null?vehicle.getName():vehicle.getVehiclePlate(),e.eventTime,e.eventType,e.status,e.detectedLiters,"CONFIRMED".equals(e.status)?e.volumeLiters:null,e.beforeLiters,e.afterLiters,e.reason,e.reviewedAt);}

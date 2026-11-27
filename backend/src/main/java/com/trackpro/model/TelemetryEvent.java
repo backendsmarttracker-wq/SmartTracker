@@ -29,6 +29,8 @@ public class TelemetryEvent {
     @Column(nullable = false)
     private Instant receivedAt = Instant.now();
     @Column(name="ingest_key",length=64) private String ingestKey;
+    @Column(name="position_key",length=64) private String positionKey;
+    public String getPositionKey(){return positionKey;}public void setPositionKey(String value){positionKey=value;}
     public String getIngestKey(){return ingestKey;}public void setIngestKey(String key){ingestKey=key;}
     @Column(name="power_cut") private Boolean powerCut;
     @Column(name="gps_fix") private Boolean gpsFix;

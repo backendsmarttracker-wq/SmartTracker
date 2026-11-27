@@ -65,6 +65,8 @@ public class DeviceAlert {
 
     @Column(columnDefinition = "TEXT")
     private String metadata;
+    @Column(name="fuel_event_id")
+    private UUID fuelEventId;
 
     @Column(name = "alert_rule_id")
     private UUID alertRuleId;
@@ -102,6 +104,8 @@ public class DeviceAlert {
     public GeofenceEntity getRelatedGeofence() { return relatedGeofence; }
     public void setRelatedGeofence(GeofenceEntity relatedGeofence) { this.relatedGeofence = relatedGeofence; }
     public String getMetadata() { return metadata; }
+    public UUID getFuelEventId() { return fuelEventId; }
+    public void setFuelEventId(UUID id) { fuelEventId=id; }
     public void setMetadata(String metadata) { this.metadata = metadata; }
     public UUID getAlertRuleId() { return alertRuleId; }
     public void setAlertRuleId(UUID alertRuleId) { this.alertRuleId = alertRuleId; }

@@ -74,7 +74,7 @@ class FuelOverviewServiceTest {
                 UUID.randomUUID(), truck, Timestamp.from(t0.plusSeconds(100)), "COMPLETED", Timestamp.from(now), 100_000.0);
 
         DeviceDirectoryService directory = mock(DeviceDirectoryService.class);
-        when(directory.page(any(), anyString(), any(), eq("sensors"))).thenReturn(new PageImpl<>(List.of(
+        when(directory.page(any(), anyString(), any(), eq("fuel-inputs"))).thenReturn(new PageImpl<>(List.of(
                 sensor(truckSensor, truck, "Truck", 200.0), sensor(vanSensor, van, "Van", 100.0))));
         DeviceLicenceGate licences = mock(DeviceLicenceGate.class);
         when(licences.permitted(anyCollection(), eq("fuel"))).thenReturn(Set.of(truckSensor, vanSensor));
@@ -104,7 +104,7 @@ class FuelOverviewServiceTest {
 
     @Test void noSensorsGivesAnEmptyOverview() {
         DeviceDirectoryService directory = mock(DeviceDirectoryService.class);
-        when(directory.page(any(), anyString(), any(), eq("sensors"))).thenReturn(new PageImpl<>(List.of()));
+        when(directory.page(any(), anyString(), any(), eq("fuel-inputs"))).thenReturn(new PageImpl<>(List.of()));
         var result = new FuelOverviewService(directory, mock(DeviceLicenceGate.class), named).overview(null, null, null);
         assertEquals(0, result.summary().vehiclesReporting());
         assertNull(result.summary().avgFuelPct());

@@ -28,7 +28,7 @@ public class OrphanedTripCleanupScheduler {
     @Scheduled(fixedRate = 60000)
     public void cleanupOrphanedTrips() {
         Instant cutoff = Instant.now().minus(ORPHAN_TIMEOUT);
-        Instant stationary=Instant.now().minus(Duration.ofMinutes(2));
+        Instant stationary=Instant.now().minus(com.trackpro.trip.TripSegmentation.STOP);
         List<TripEntity> orphaned = tripRepository.closureCandidates(cutoff,stationary,org.springframework.data.domain.PageRequest.of(0,200));
         for (TripEntity trip : orphaned) {
             log.info("Force-finalising orphaned trip {} (last location at {})", trip.getId(), trip.getLastLocationAt());

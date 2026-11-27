@@ -10,4 +10,5 @@ public class FuelReconcileJob {
     @Column(name="cursor_id") public UUID cursorId;
     @Column(nullable=false) public boolean completed;
     @Column(name="last_attempt_at") public Instant lastAttemptAt;
+    @Column(name="last_error",length=160) public String lastError;
 }

@@ -81,6 +81,7 @@ public class DeviceDirectoryService {
     private static String kind(String value){return switch(value==null?"all":value){
         case "all"->"";
         case "sensors"->" AND lower(coalesce(d.device_type,''))='fuel sensor'";
+        case "fuel-inputs"->FuelInputPredicate.SQL;
         case "cameras"->" AND lower(coalesce(d.device_type,''))='dashcam'";
         case "vehicles"->" AND lower(coalesce(d.device_type,''))<>'fuel sensor' AND (lower(coalesce(d.device_type,''))<>'dashcam' OR d.gateway_device_id IS NULL)";
         default->throw new BadRequestException("Unknown device kind");

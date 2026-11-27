@@ -40,6 +40,7 @@ public class AlertService {
     /** Optional so hand-built services in tests keep the historical "every alert fires" behaviour. */
     @Autowired(required = false) private AlertRuleConfig ruleConfig;
     @Autowired(required = false) private AlertRuleStateStore ruleState;
+    @Autowired(required = false) private com.trackpro.licensing.DeviceLicenceGate fuelLicences;
 
     @Autowired
     public AlertService(
@@ -61,12 +62,14 @@ public class AlertService {
     }
 
     @Transactional
-    public void fire(AlertEvent event) {
+    public boolean fire(AlertEvent event) {
         DeviceEntity device = deviceRepository.findById(event.deviceId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown device: " + event.deviceId()));
+        if("fuel".equals(AlertPreferenceKey.module(event.alertType()))&&fuelLicences!=null&&!fuelLicences.permits(device.getId(),"fuel"))return false;
+        if(event.fuelEventId()!=null&&alertRepository.existsByFuelEventId(event.fuelEventId()))return false;
         if("dashcam".equalsIgnoreCase(device.getDeviceType())&&alertPolicies!=null){
             var policy=alertPolicies.video(device);
-            if(!policy.enabled()||event.severity().ordinal()<policy.minimumSeverity().ordinal())return;
+            if(!policy.enabled()||event.severity().ordinal()<policy.minimumSeverity().ordinal())return false;
         }
 
         // Account rules gate generation: no enabled matching rule, no alert. Devices without an account keep firing.
@@ -74,7 +77,7 @@ public class AlertService {
         boolean gated = ruleConfig != null && device.getOrganisation() != null;
         if (gated) {
             matched = ruleConfig.matching(device, event);
-            if (matched.isEmpty()) return;
+            if (matched.isEmpty()) return false;
         }
 
         // For overspeed during debounce: update the open alert's duration instead of creating a new one
@@ -88,13 +91,13 @@ public class AlertService {
                 alert.setDurationSeconds(Math.max(0, seconds));
                 alertRepository.save(alert);
                 broadcast(alert);
-                return;
+                return true;
             }
         }
 
         if (gated) {
             matched = outsideCooldown(matched, device, event);
-            if (matched.isEmpty()) return;
+            if (matched.isEmpty()) return false;
         }
 
         DeviceAlert alert = toEntity(event, device);
@@ -112,6 +115,7 @@ public class AlertService {
                             event.relatedGeofenceId() != null));
         }
 
+        return true;
     }
 
     /** Per-rule cooldown keyed by (rule, device[, zone/place]); durable with the alert transaction. */
@@ -158,6 +162,7 @@ public class AlertService {
         alert.setAlertType(event.alertType());
         alert.setSeverity(event.severity());
         alert.setMessage(event.message());
+        alert.setFuelEventId(event.fuelEventId());
         alert.setLatitude(event.latitude());
         alert.setLongitude(event.longitude());
         alert.setSpeedKph(event.speedKph());

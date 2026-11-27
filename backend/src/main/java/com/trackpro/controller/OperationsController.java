@@ -37,6 +37,7 @@ public class OperationsController {
     private final DeviceRepository devices;
     private final ObjectMapper mapper;
     @org.springframework.beans.factory.annotation.Autowired private com.trackpro.licensing.DeviceLicenceGate fuelLicences;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.service.FuelMeasurementBoundary measurementBoundary;
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.context.ApplicationEventPublisher events;
     @org.springframework.beans.factory.annotation.Autowired
@@ -89,7 +90,7 @@ public class OperationsController {
             var deviceId=readPayload(row).path("deviceId").asText("");
             // Only clear the sensor's live calibration while it is still in the caller's scope and in the record's account;
             // deleting an old account's profile must not wipe a transferred sensor's calibration for its new owner.
-            if(!deviceId.isBlank())calibrationTarget(UUID.fromString(deviceId),user,row).ifPresent(device -> {fuelLicences.require(device.getId(),"fuel");device.setFuelCalibrationJson(null);devices.save(device);});
+            if(!deviceId.isBlank())calibrationTarget(UUID.fromString(deviceId),user,row).ifPresent(device -> {fuelLicences.require(device.getId(),"fuel");Double oldCapacity=device.getTankCapacityLiters();String oldCurve=device.getFuelCalibrationJson();device.setFuelCalibrationJson(null);if(measurementBoundary!=null)measurementBoundary.changed(device,oldCapacity,oldCurve);devices.save(device);});
         }
         audit(user,"DELETE",schema,row);records.delete(row);recordsChanged();
     }
@@ -139,6 +140,7 @@ public class OperationsController {
             UUID deviceId=UUID.fromString(payload.get("deviceId").asText());
             device=root()?devices.findById(deviceId).orElseThrow(()->new NotFoundException("Device not found")):
                 devices.findByIdAndOwnerOrOrganisation(deviceId,user.getId(),user.getOrganisation()==null?new UUID(0,0):user.getOrganisation().getId()).orElseThrow(()->new NotFoundException("Device not found"));
+            if(schema.id().equals("calibration")&&measurementBoundary!=null){measurementBoundary.lock(device);if(!root()&&(device.getOrganisation()==null||user.getOrganisation()==null||!device.getOrganisation().getId().equals(user.getOrganisation().getId())))throw new NotFoundException("Device not found");}
             if(schema.id().equals("calibration")&&!"fuel sensor".equalsIgnoreCase(device.getDeviceType()))throw new BadRequestException("Choose a fuel sensor to calibrate");
             if(List.of("calibration","fuel-rules").contains(schema.id()))fuelLicences.require(deviceId,"fuel");
             if(List.of("camera-data","storage","video-rules").contains(schema.id())&&!"dashcam".equalsIgnoreCase(device.getDeviceType()))throw new BadRequestException("Choose a camera device");
@@ -171,7 +173,9 @@ public class OperationsController {
             if(payload.path("measurementRange").asDouble()!=Math.floor(payload.path("measurementRange").asDouble()))throw new BadRequestException("Sensor raw range must be a whole number");
             var curve=mapper.createArrayNode();
             payload.path("points").forEach(point -> curve.add(mapper.createObjectNode().put("level",point.get(0).asDouble()).put("liters",point.get(1).asDouble())));
-            device.setFuelCalibrationJson(curve.toString());device.setTankCapacityLiters(payload.path("tankCapacityLiters").asDouble());device.setFuelMeasurementRange(payload.path("measurementRange").asInt());devices.save(device);
+            Double oldCapacity=device.getTankCapacityLiters();String oldCurve=device.getFuelCalibrationJson();
+            device.setFuelCalibrationJson(curve.toString());device.setTankCapacityLiters(payload.path("tankCapacityLiters").asDouble());device.setFuelMeasurementRange(payload.path("measurementRange").asInt());
+            if(measurementBoundary!=null)measurementBoundary.changed(device,oldCapacity,oldCurve);devices.save(device);
         }
         FleetRecord record=existing==null?new FleetRecord():existing;
         if(existing==null){record.setCreatedBy(user);record.setOrganisation(root()&&device!=null?device.getOrganisation():user.getOrganisation());record.setRecordType(schema.recordType());}
@@ -201,6 +205,13 @@ public class OperationsController {
     private FleetRecord owned(OperationsSchemas.Schema schema,UUID id,UserEntity user){var record=records.findById(id).orElseThrow(()->new NotFoundException("Record not found"));boolean allowed=root()||record.getOrganisation()!=null&&user.getOrganisation()!=null&&record.getOrganisation().getId().equals(user.getOrganisation().getId())||record.getOrganisation()==null&&record.getCreatedBy().getId().equals(user.getId());if(!allowed||!record.getRecordType().equals(schema.recordType()))throw new NotFoundException("Record not found");return record;}
     private JsonNode readPayload(FleetRecord record){try{return mapper.readTree(record.getPayload());}catch(Exception bad){throw new IllegalStateException("Record data could not be read",bad);}}
     private Row dto(FleetRecord record){var payload=readPayload(record).deepCopy();UUID deviceId=null;DeviceEntity device=null;if(payload.hasNonNull("deviceId")){deviceId=UUID.fromString(payload.path("deviceId").asText());device=devices.findById(deviceId).orElse(null);}
+        if(record.getRecordType().equals("OPS_CALIBRATION")&&device!=null&&payload instanceof ObjectNode calibration){
+            calibration.put("tankCapacityLiters",device.getTankCapacityLiters());
+            calibration.put("measurementRange",device.getFuelMeasurementRange());
+            var points=mapper.createArrayNode();
+            try{if(device.getFuelCalibrationJson()!=null)for(var point:mapper.readTree(device.getFuelCalibrationJson()))points.add(mapper.createArrayNode().add(point.path("level").asDouble()).add(point.path("liters").asDouble()));}catch(com.fasterxml.jackson.core.JsonProcessingException invalid){throw new IllegalStateException("Saved calibration cannot be read",invalid);}
+            calibration.set("points",points);calibration.put("pointCount",points.size());
+        }
         if(record.getRecordType().equals("OPS_DOWNTIME")){var end=payload.hasNonNull("endedAt")?Instant.parse(payload.path("endedAt").asText()):Instant.now();((ObjectNode)payload).put("durationHours",Math.max(0,Duration.between(Instant.parse(payload.path("startedAt").asText()),end).toMinutes())/60d);}
         return new Row(record.getId(),record.getName(),payload,record.isActive(),record.getOrganisation()==null?null:record.getOrganisation().getId(),deviceId,device==null?null:device.getVehiclePlate(),device==null?null:device.getImei(),record.getCreatedAt(),record.getUpdatedAt());}
     private Object value(Row row,String key){if(key.startsWith("payload.")){var value=row.payload().path(key.substring(8));return value.isNumber()?value.asDouble():value.asText("");}return switch(key){case "name"->row.name();case "vehiclePlate"->row.vehiclePlate();case "imei"->row.imei();case "createdAt"->row.createdAt();default->row.updatedAt();};}

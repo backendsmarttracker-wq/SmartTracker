@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DeviceAlertRepository extends JpaRepository<DeviceAlert, UUID> {
+    boolean existsByFuelEventId(UUID fuelEventId);
 
     Page<DeviceAlert> findByDeviceIdOrderByAlertTimeDesc(UUID deviceId, Pageable pageable);
     List<DeviceAlert> findByDeviceIdInOrderByAlertTimeDesc(List<UUID> deviceIds,Pageable pageable);

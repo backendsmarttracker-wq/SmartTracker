@@ -37,7 +37,7 @@ public class DashcamTelemetrySync {
     public void sync() {
         if (!traccar.enabled()) return;
         for (var device : deviceRepository.findByDeviceTypeIgnoreCase("Dashcam")) {
-            if(gatewayEnabled&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND enabled=true)",Boolean.class,device.getId())))continue;
+            if(gatewayEnabled&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM tracking_gateway_devices WHERE device_id=? AND activated_at IS NOT NULL)",Boolean.class,device.getId())))continue;
             if (mettaConnections != null && mettaConnections.online(device.getId())) continue;
             try {
                 long providerId = traccar.ensureDevice(

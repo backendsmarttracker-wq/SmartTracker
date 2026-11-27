@@ -52,7 +52,7 @@ public class GatewayHistoryReader {
                     JsonNode attributes;
                     try{attributes=raw==null?mapper.createObjectNode():raw.length()>60000?mapper.createObjectNode().put("_gatewayRejected",true):mapper.readTree(raw);}
                     catch(java.io.IOException invalid){attributes=mapper.createObjectNode().put("_gatewayRejected",true);}
-                    if(!attributes.isObject())attributes=mapper.createObjectNode().put("_gatewayRejected",true);
+                    if(attributes==null||!attributes.isObject())attributes=mapper.createObjectNode().put("_gatewayRejected",true);
                     Timestamp serverTime=row.getTimestamp("servertime"),fixTime=row.getTimestamp("fixtime");
                     if(serverTime==null||fixTime==null){attributes=mapper.createObjectNode().put("_gatewayRejected",true);if(serverTime==null)serverTime=Timestamp.from(Instant.now());if(fixTime==null)fixTime=serverTime;}
                     return new Position(row.getLong("id"),row.getLong("deviceid"),row.getString("uniqueid"),row.getString("protocol"),

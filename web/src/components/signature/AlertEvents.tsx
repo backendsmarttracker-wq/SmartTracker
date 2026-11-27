@@ -11,6 +11,7 @@ import DevicePicker from "./DevicePicker";
 import styles from "./AlertEvents.module.css";
 import { alertLabel, severityLabel } from "@/lib/alertLabel";
 import { alertIcon } from "@/lib/alertIcon";
+import { announceAlertsChanged } from "@/app/app/AlertWatcher";
 const ALERT_TYPES = ["OVERSPEED", "HARSH_BRAKE", "HARSH_ACCEL", "HARSH_CORNERING", "CRASH", "IMPACT", "GEOFENCE_ENTER", "GEOFENCE_EXIT", "IDLE_EXCEEDED", "IGNITION_ON", "IGNITION_OFF", "IGNITION_ANOMALY", "UNEXPECTED_MOVEMENT", "VIBRATION_SHOCK", "SOS", "DOOR_OPEN", "POWER_CUT", "LOW_EXTERNAL_BATTERY", "LOW_INTERNAL_BATTERY", "GPS_SIGNAL_LOSS", "LOW_GPS_SIGNAL", "DASHCAM_ALERT", "ANTENNA_CUT", "SERVICE_DUE", "TEMPERATURE_ALERT", "WEIGHT_LOAD_CHANGE", "DEVICE_OFFLINE", "LOW_FUEL", "FUEL_DRAINAGE", "POI_ENTER", "POI_EXIT", "DEVICE_TAMPER", "TOWING", "GPS_JAMMING", "POWER_RESTORED"];
 /** ISO instants (e.g. the Today card's local midnight) shown in the browser's own time in datetime-local inputs. */
 function localInput(value: string) {
@@ -34,7 +35,16 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
   }, [query, search, revision, scope, endpoint]);
   async function acknowledge(rows: DataRow[], clear?: () => void) {
     if (busy) return; setBusy(true); setError("");
-    try { await geoRequest(`${endpoint}/acknowledge-bulk`, "POST", { ids: rows.map((row) => row.id), organisationId: scope }); clear?.(); setRevision((value) => value + 1); }
+    try { await geoRequest(`${endpoint}/acknowledge-bulk`, "POST", { ids: rows.filter((row) => !row.acknowledged).map((row) => row.id), organisationId: scope }); clear?.(); setRevision((value) => value + 1); announceAlertsChanged(); }
+    catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+  }
+  /** Every unread alert matching the current filters, in one request. */
+  async function acknowledgeAll() {
+    if (busy) return; setBusy(true); setError("");
+    const body: Record<string, unknown> = { organisationId: scope, search: search || null };
+    for (const key of ["type", "severity", "deviceId"] as const) if (filters[key]) body[key] = filters[key];
+    for (const key of ["from", "to"] as const) if (filters[key]) body[key] = new Date(filters[key]).toISOString();
+    try { await geoRequest(`${endpoint}/acknowledge-all`, "POST", body); setRevision((value) => value + 1); announceAlertsChanged(); }
     catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
   async function exportFiltered() {
@@ -52,7 +62,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
     { key: "critical", label: "Critical", value: summary?.critical, accent: "red", active: filters.severity === "HIGH,CRITICAL", click: () => setFilters((old) => ({ ...old, severity: old.severity === "HIGH,CRITICAL" ? "" : "HIGH,CRITICAL" })) },
     // The two most frequent types keep the strip on one row; every type stays available in the Type filter.
     ...Object.entries(summary?.types ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([type, value]) => ({ key: type, label: alertLabel(type), value, accent: "violet", active: filters.type === type, click: () => setFilters((old) => ({ ...old, type: old.type === type ? "" : type })) }))];
-  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <><Link className="st-button" href="/app/control/alert-rules">Configure alerts</Link><button className="st-button" onClick={onSettings}>My notification preferences</button></> : undefined} />
+  return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <><button className="st-button" disabled={busy || !summary?.unacknowledged} onClick={() => void acknowledgeAll()}>Acknowledge all</button><Link className="st-button" href="/app/control/alert-rules">Configure alerts</Link><button className="st-button" onClick={onSettings}>My notification preferences</button></> : undefined} />
     {error && <p className="st-error" role="alert">{error}</p>}
     <section className="st-kpi-strip" style={{ "--kpi-count": cards.length } as React.CSSProperties}>{cards.map((card) => <button className="st-kpi-card" key={card.key} data-accent={card.accent} aria-pressed={card.active} onClick={card.click}><span className="st-kpi-card-text"><small>{card.label}</small><strong>{card.value?.toLocaleString() ?? "—"}</strong></span></button>)}</section>
     <section className={styles.filters} aria-label="Alert filters">

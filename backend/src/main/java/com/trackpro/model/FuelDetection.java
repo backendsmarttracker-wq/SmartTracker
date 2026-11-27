@@ -27,4 +27,9 @@ public class FuelDetection {
     @Column(nullable=false,length=240) public String reason;
     @Column(name="reviewed_by") public UUID reviewedBy;
     @Column(name="reviewed_at") public Instant reviewedAt;
+    @Column(name="baseline_at") public Instant baselineAt;
+    public Double latitude;
+    public Double longitude;
+    @Column(name="location_time") public Instant locationTime;
+    @Column(name="trusted_zone",length=200) public String trustedZone;
 }

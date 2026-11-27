@@ -79,6 +79,11 @@ class AlertRuleIntegrationTest {
         alertService.fire(AlertEvent.builder().deviceId(device.getId()).imei(device.getImei()).alertType(type).severity(AlertSeverity.MEDIUM)
                 .message(type + " fixture").alertTime(at).latitude(6.5).longitude(3.4).speedKph(speed).relatedGeofenceId(zone).relatedPlaceId(place).build());
     }
+    void license(DeviceEntity device) {
+        var admin = user(RoleName.TENANT_ADMIN, device.getOrganisation()); var pack = UUID.randomUUID(); var now = java.sql.Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO licence_packs(id,organisation_id,plan,duration_seconds,revoked,created_by,created_at) VALUES(?,?,'ADVANCED_AI',86400,false,?,?)", pack, device.getOrganisation().getId(), admin.getId(), now);
+        jdbc.update("INSERT INTO licence_slots(id,pack_id,mint_pack_id,device_id,remaining_seconds,expires_at,assigned_at) VALUES(?,?,?,?,86400,?,?)", UUID.randomUUID(), pack, pack, device.getId(), java.sql.Timestamp.from(Instant.now().plusSeconds(86400)), now);
+    }
     void disableDefault(OrganisationEntity account, AlertType type) {
         rules.findAll().stream().filter(r -> r.getOrganisationId().equals(account.getId()) && r.getType().equals(type.name()))
                 .forEach(r -> { r.setEnabled(false); rules.saveAndFlush(r); });
@@ -207,7 +212,8 @@ class AlertRuleIntegrationTest {
         fire(vehicle, AlertType.DOOR_OPEN, now); fire(other, AlertType.DOOR_OPEN, now);
         assertEquals(0, alerts(vehicle, AlertType.DOOR_OPEN)); assertEquals(1, alerts(other, AlertType.DOOR_OPEN));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM alert_rule_email_deliveries d JOIN device_alerts a ON a.id=d.alert_id WHERE a.device_id=? AND d.recipient='ops@example.test'", Integer.class, other.getId()));
-        // Provider is off in tests: the job is permitted by the rule, attempted, and kept for retry.
+        // Provider is off in tests: the job is permitted by the rule (and the vehicle's licence), attempted, and kept for retry.
+        license(other);
         for (int i = 0; i < 50 && emailOutbox.runOneRule(); i++) {}
         assertEquals("RETRY", jdbc.queryForObject("SELECT d.status FROM alert_rule_email_deliveries d JOIN device_alerts a ON a.id=d.alert_id WHERE a.device_id=?", String.class, other.getId()));
     }

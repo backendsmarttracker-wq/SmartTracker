@@ -39,6 +39,8 @@ public class TripEntity {
     @Column(name = "last_location_at")
     private Instant lastLocationAt;
     @Column(name="stationary_since") private Instant stationarySince;
+    @Column(name="last_moving_at") private Instant lastMovingAt;
+    public Instant getLastMovingAt(){return lastMovingAt;}public void setLastMovingAt(Instant value){lastMovingAt=value;}
     public Instant getStationarySince(){return stationarySince;}public void setStationarySince(Instant value){stationarySince=value;}
 
     @Column(name = "created_at", nullable = false, updatable = false)

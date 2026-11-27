@@ -24,17 +24,20 @@ public class StaleGpsScheduler {
         Instant now=Instant.now();
         var ids=jdbc.queryForList("SELECT id FROM devices WHERE archived_at IS NULL AND id>? AND lower(device_type)<>'fuel sensor' ORDER BY id LIMIT 200",UUID.class,cursor);
         if(ids.isEmpty()){cursor=new UUID(0,0);return;}
+        var allowed=licences.permitted(ids,"control");
         for(UUID id:ids){cursor=id;var device=devices.findById(id).orElse(null);
-            if(device==null||device.getLastCommunicationAt()==null||device.getLastCommunicationAt().isBefore(now.minusSeconds(900))||!licences.permits(id,"control")||!rules.enabled(device,AlertType.GPS_SIGNAL_LOSS))continue;
-            var fixes=jdbc.queryForList("SELECT event_time FROM telemetry_events WHERE device_id=? AND latitude IS NOT NULL AND longitude IS NOT NULL AND gps_fix IS DISTINCT FROM false AND (?>=event_time) ORDER BY event_time DESC,received_at DESC,id DESC LIMIT 1",id,Timestamp.from(now));
-            Instant fix=fixes.isEmpty()?device.getCreatedAt():SqlInstant.read(fixes.get(0).get("event_time"));
+            if(device==null||device.getLastCommunicationAt()==null||device.getLastCommunicationAt().isBefore(now.minusSeconds(900))||!allowed.contains(id)||!rules.enabled(device,AlertType.GPS_SIGNAL_LOSS))continue;
+            Instant boundary=device.getDataVisibleFrom()==null?Instant.EPOCH:device.getDataVisibleFrom();
+            var fixes=jdbc.queryForList("SELECT event_time FROM telemetry_events WHERE device_id=? AND latitude IS NOT NULL AND longitude IS NOT NULL AND gps_fix IS DISTINCT FROM false AND event_time<=? AND event_time>=? ORDER BY event_time DESC,received_at DESC,id DESC LIMIT 1",id,Timestamp.from(now),Timestamp.from(boundary));
+            Instant fix=fixes.isEmpty()?(device.getDataVisibleFrom()==null?device.getCreatedAt():device.getDataVisibleFrom()):SqlInstant.read(fixes.get(0).get("event_time"));
             double minutes=rules.threshold(device,AlertType.GPS_SIGNAL_LOSS,"minutes").orElse(5);
             String key="gps-stale:"+id+":fix";
-            if(fix==null||Duration.between(fix,now).toSeconds()<minutes*60||fix.toString().equals(state.get(key)))continue;
-            alerts.fire(AlertEvent.builder().deviceId(id).imei(device.getImei()).orgId(device.getOrganisation()==null?null:device.getOrganisation().getId())
+            if(fix==null||Duration.between(fix,now).toSeconds()<minutes*60)continue;
+            if(fix.toString().equals(state.get(key))){state.put(key,fix.toString(),Duration.ofDays(2));continue;}
+            boolean created=alerts.fire(AlertEvent.builder().deviceId(id).imei(device.getImei()).orgId(device.getOrganisation()==null?null:device.getOrganisation().getId())
                 .alertType(AlertType.GPS_SIGNAL_LOSS).severity(AlertSeverity.MEDIUM).alertTime(now).durationSeconds(Duration.between(fix,now).getSeconds())
                 .message("Tracker is communicating, but its GPS fix is stale. Check antenna position and satellite reception.").build());
-            state.put(key,fix.toString(),Duration.ofDays(30));
+            if(created)state.put(key,fix.toString(),Duration.ofDays(2));
         }
     }
 }

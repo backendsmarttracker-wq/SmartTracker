@@ -19,7 +19,7 @@ public class FleetReadScope {
         if(!Set.of("control","history","fuel","video","reports","maintenance","ai").contains(module))throw new BadRequestException("Unknown fleet module");
         var selection=scope.resolve(selected);
         String filter=switch(kind){case "all"->"";case "sensors"->" AND lower(coalesce(d.device_type,''))='fuel sensor'";case "cameras"->" AND lower(coalesce(d.device_type,''))='dashcam'";case "vehicles"->" AND lower(coalesce(d.device_type,''))<>'fuel sensor' AND (lower(coalesce(d.device_type,''))<>'dashcam' OR d.gateway_device_id IS NULL)";default->throw new BadRequestException("Unknown device kind");};
-        var ids=jdbc.queryForList("SELECT d.id FROM devices d WHERE "+DeviceScope.predicate()+filter+" ORDER BY d.id LIMIT 1001",selection.parameters(),UUID.class);
+        var ids=jdbc.queryForList("SELECT d.id FROM devices d WHERE "+DeviceScope.predicate()+("fuel".equals(module)&&"sensors".equals(kind)?FuelInputPredicate.SQL:filter)+" ORDER BY d.id LIMIT 1001",selection.parameters(),UUID.class);
         if(ids.size()>1000)throw new BadRequestException("Synchronous analytics supports at most 1000 registry devices. Select a narrower account scope.");
         var rows=new HashMap<UUID,DeviceEntity>();
         for(int offset=0;offset<ids.size();offset+=200){

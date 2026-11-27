@@ -151,6 +151,7 @@ public class AdminDeviceService {
     public AdminDeviceDto update(UUID deviceId, AdminDeviceUpdateRequest req) {
         DeviceEntity d = deviceRepository.findById(deviceId)
                 .orElseThrow(() -> new NotFoundException("Device not found"));
+        if(measurementBoundary!=null)measurementBoundary.lock(d);
 
         if (req.deviceType() != null
                 && ("fuel sensor".equalsIgnoreCase(req.deviceType().trim())
@@ -330,22 +331,24 @@ public class AdminDeviceService {
                                               Integer measurementRange, Double tankCapacityLiters,
                                               String calibrationJson, Integer batteryLowMv) {
         if (!"fuel sensor".equalsIgnoreCase(device.getDeviceType())) return;
-        device.setManufacturer("ESCORT");
-        if (device.getModel() == null || device.getModel().isBlank()) device.setModel("TD-BLE");
-        if (macAddress != null) device.setBleMacAddress(normaliseMac(macAddress));
-        if (device.getBleMacAddress() == null || device.getBleMacAddress().isBlank()) {
-            throw new BadRequestException("BLE MAC address is required for an Escort TD-BLE sensor");
+        Double oldCapacity=device.getTankCapacityLiters();String oldCurve=device.getFuelCalibrationJson();
+        if(macAddress!=null&&!macAddress.isBlank()||device.getBleMacAddress()!=null&&!device.getBleMacAddress().isBlank()){
+            device.setManufacturer("ESCORT");
+            if (device.getModel() == null || device.getModel().isBlank()) device.setModel("TD-BLE");
         }
+        if (macAddress != null) device.setBleMacAddress(normaliseMac(macAddress));
         int range = measurementRange == null ? 4095 : measurementRange;
         if (range != 1023 && range != 4095) throw new BadRequestException("Fuel measurement range must be 1023 or 4095");
-        if (tankCapacityLiters == null || tankCapacityLiters <= 0) throw new BadRequestException("Tank capacity must be greater than zero");
+        if (tankCapacityLiters == null || !Double.isFinite(tankCapacityLiters) || tankCapacityLiters <= 0 || tankCapacityLiters>30000) throw new BadRequestException("Tank capacity must be greater than zero and at most 30000 litres");
         int threshold = batteryLowMv == null ? 3200 : batteryLowMv;
         if (threshold < 2500 || threshold > 4000) throw new BadRequestException("Sensor battery threshold must be between 2500 and 4000 mV");
         device.setFuelMeasurementRange(range);
         device.setTankCapacityLiters(tankCapacityLiters);
         device.setFuelCalibrationJson(calibrationJson == null || calibrationJson.isBlank() ? null : calibrationJson.trim());
         device.setSensorBatteryLowMv(threshold);
+        if(measurementBoundary!=null)measurementBoundary.changed(device,oldCapacity,oldCurve);
     }
+    @org.springframework.beans.factory.annotation.Autowired private FuelMeasurementBoundary measurementBoundary;
 
     private static String normaliseMac(String value) {
         String compact = value.replaceAll("[^0-9A-Fa-f]", "").toUpperCase();

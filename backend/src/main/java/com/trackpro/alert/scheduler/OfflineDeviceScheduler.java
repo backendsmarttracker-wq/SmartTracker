@@ -31,6 +31,9 @@ public class OfflineDeviceScheduler {
     private final Optional<AlertRuleCache> cache;
     private final AlertService alertService;
     private final AlertThresholds thresholds;
+    private UUID cursor=new UUID(0,0);
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.alert.service.AlertRuleStateStore durableState;
+    @org.springframework.beans.factory.annotation.Autowired private com.trackpro.licensing.DeviceLicenceGate licences;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.trackpro.alert.service.AlertRuleConfig ruleConfig;
@@ -47,15 +50,16 @@ public class OfflineDeviceScheduler {
 
     @Scheduled(fixedRate = 60000)
     public void checkOfflineDevices() {
-        if (cache.isEmpty()) return;
-        AlertRuleCache c = cache.get();
         Instant now = Instant.now();
         int defaultThresholdMinutes = thresholds.deviceOffline().thresholdMinutes();
         int escalationMinutes = thresholds.deviceOffline().escalationMinutes();
 
-        List<DeviceEntity> activeDevices = deviceRepository.findAll().stream().filter(device->!"fuel sensor".equalsIgnoreCase(device.getDeviceType())).toList();
+        List<DeviceEntity> activeDevices = deviceRepository.connectivityBatch(cursor,org.springframework.data.domain.PageRequest.of(0,200));
+        if(activeDevices.isEmpty()){cursor=new UUID(0,0);return;}
+        var allowed=licences.permitted(activeDevices.stream().map(DeviceEntity::getId).toList(),"control");
         for (DeviceEntity device : activeDevices) {
             UUID deviceId = device.getId();
+            cursor=deviceId;if(!allowed.contains(deviceId))continue;
             // Accounts choose the offline threshold per rule; no enabled rule means no offline alert for this vehicle.
             int thresholdMinutes = defaultThresholdMinutes;
             if (ruleConfig != null && device.getOrganisation() != null) {
@@ -63,11 +67,13 @@ public class OfflineDeviceScheduler {
                 var rule = ruleConfig.threshold(device, AlertType.DEVICE_OFFLINE, "minutes");
                 if (rule.isPresent()) thresholdMinutes = (int) Math.ceil(rule.getAsDouble());
             }
-            Instant lastSeen = device.getLastCommunicationAt()!=null?device.getLastCommunicationAt():c.getLastSeen(deviceId).orElse(device.getCreatedAt());
+            Instant lastSeen = device.getLastCommunicationAt()!=null?device.getLastCommunicationAt():cache.flatMap(c->c.getLastSeen(deviceId)).orElse(device.getCreatedAt());
+            if(lastSeen==null)continue;
+            String key="offline:"+deviceId+":episode",episode=lastSeen.toString();
             long offlineMinutes = Duration.between(lastSeen, now).toMinutes();
 
             if (offlineMinutes > thresholdMinutes) {
-                if (!c.isOfflineAlertSent(deviceId)) {
+                if (!episode.equals(durableState.get(key))) {
                     AlertSeverity severity = offlineMinutes > escalationMinutes ? AlertSeverity.HIGH : AlertSeverity.MEDIUM;
                     AlertEvent event = AlertEvent.builder()
                             .deviceId(deviceId)
@@ -79,13 +85,10 @@ public class OfflineDeviceScheduler {
                             .alertTime(now)
                             .durationSeconds(Duration.between(lastSeen, now).getSeconds())
                             .build();
-                    alertService.fire(event);
-                    c.setOfflineAlertSent(deviceId, true);
-                }
+                    if(alertService.fire(event))durableState.put(key,episode,Duration.ofDays(2));
+                }else durableState.put(key,episode,Duration.ofDays(2));
             } else {
-                if (c.isOfflineAlertSent(deviceId)) {
-                    c.setOfflineAlertSent(deviceId, false);
-                }
+                durableState.remove(key);
             }
         }
     }

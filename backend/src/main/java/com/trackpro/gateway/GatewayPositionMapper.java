@@ -12,7 +12,11 @@ public final class GatewayPositionMapper {
         JsonNode a=p.attributes();
         var raw=mapper.createObjectNode();raw.put("gateway","traccar");raw.put("positionId",p.id());
         raw.put("protocol",p.protocol());raw.put("serverTime",p.serverTime().toString());raw.set("attributes",a);
-        boolean positioned=p.valid()&&!Boolean.TRUE.equals(bool(a,"approximate"));
+        // Gateway decoders normalize dilution values; e.g. Teltonika IO182 is already divided by 10 upstream.
+        // DOP is dimensionless and must never be substituted for horizontal accuracy in metres.
+        Double hdop=number(a,"hdop"),pdop=number(a,"pdop");
+        boolean dilutionOk=(hdop==null||hdop>0&&hdop<=10)&&(pdop==null||pdop>0&&pdop<=15);
+        boolean positioned=p.valid()&&dilutionOk&&!Boolean.TRUE.equals(bool(a,"approximate"));
         Double voltage=number(a,"power");Double odometer=number(a,"odometer");
         if(odometer==null)odometer=number(a,"obdOdometer");
         return DeviceFrame.builder().imei(imei).eventTime(p.fixTime())

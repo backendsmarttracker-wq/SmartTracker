@@ -65,6 +65,7 @@ public class FuelAnomalyRule implements AlertRule {
                     .alertType(AlertType.LOW_FUEL)
                     .severity(AlertSeverity.LOW)
                     .message(String.format("Low fuel: %.1f%%", currentLevel))
+                    .fuelPercent(currentLevel)
                     .alertTime(now)
                     .latitude(current.latitude())
                     .longitude(current.longitude())
