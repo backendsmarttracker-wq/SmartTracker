@@ -34,6 +34,8 @@ public class GatewayHistoryReader {
         config.setPoolName("gateway-history");config.setMaximumPoolSize(2);config.setMinimumIdle(0);
         config.setConnectionTimeout(3000);config.setValidationTimeout(2000);config.setReadOnly(true);
         config.setConnectionInitSql("SET statement_timeout = '5000ms'");
+        // Never block application start-up on the gateway database: an unreachable gateway only pauses gateway intake.
+        config.setInitializationFailTimeout(-1);
         pool=new HikariDataSource(config);jdbc=new JdbcTemplate(pool);jdbc.setQueryTimeout(5);
     }
     public boolean enabled(){return jdbc!=null;}
