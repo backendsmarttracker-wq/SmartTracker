@@ -14,7 +14,7 @@ public class VideoLocalFiles {
     private final Path root;private final ObjectMapper json;
     public record Local(UUID id,UUID device,String originalName,long bytes,Instant receivedAt,String contentType,String extension,VideoMediaPolicy.Kind kind,UUID organisationHint,Instant ownershipBoundaryHint){}
     public VideoLocalFiles(@Value("${trackpro.mettax.upload-directory:./uploads/mettax}") String directory,ObjectMapper json){root=Path.of(directory).toAbsolutePath().normalize();this.json=json;}
-    public Path path(UUID device,UUID id){Path nativePath=root.resolve("native").resolve(device.toString()).resolve(id+".data");if(Files.exists(nativePath)||Files.exists(nativePath.resolveSibling(id+".json")))return nativePath;return root.resolve(device.toString()).resolve(id+".data");}
+    public Path path(UUID device,UUID id){Path derived=root.resolve("derived").resolve(device.toString()).resolve(id+".data");if(Files.exists(derived)||Files.exists(derived.resolveSibling(id+".json")))return derived;Path nativePath=root.resolve("native").resolve(device.toString()).resolve(id+".data");if(Files.exists(nativePath)||Files.exists(nativePath.resolveSibling(id+".json")))return nativePath;return root.resolve(device.toString()).resolve(id+".data");}
     public Local read(UUID device,UUID id)throws IOException{
         Path data=path(device,id),metadata=data.resolveSibling(id+".json");
         if(Files.isSymbolicLink(root)||Files.isSymbolicLink(data.getParent())||Files.isSymbolicLink(data.getParent().getParent())||Files.isSymbolicLink(data)||Files.isSymbolicLink(metadata)||!Files.isRegularFile(data,LinkOption.NOFOLLOW_LINKS)||Files.size(metadata)>8192)throw new IOException("Invalid local evidence path");

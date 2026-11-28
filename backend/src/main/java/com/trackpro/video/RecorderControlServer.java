@@ -62,12 +62,12 @@ public class RecorderControlServer implements InitializingBean,DisposableBean {
                 identities.validate(identity);
                 switch(message.id()){
                     case 0x0002->{if(message.body().length!=0)throw new IllegalArgumentException("Invalid heartbeat");identities.touch(identity);ack(context,message,0);}
-                    case 0x0001->{commands.acknowledge(identity,message.body());reports.accept(identity.device(),message,"jt808");}
+                    case 0x0001->{commands.acknowledge(identity,message.body());reports.accept(identity.device(),message,"jt808",identity);}
                     case 0x1003->{commands.capabilities(identity,message.body());ack(context,message,0);}
                     case 0x0104->{commands.parameterReply(identity,message.body());ack(context,message,0);}
                     case 0x1205,0x1206->{commands.recordingReply(identity,message.id(),message.body());ack(context,message,0);}
                     case 0x0005->{if(!commands.resend(identity,message.body(),session))ack(context,message,1);}
-                    case 0x0200,0x0704,0x0805,0x0900,0x0e10->{reports.accept(identity.device(),message,"jt808");ack(context,message,0);}
+                    case 0x0200,0x0704,0x0805,0x0900,0x0e10->{reports.accept(identity.device(),message,"jt808",identity);ack(context,message,0);}
                     case 0x0003->context.close();
                     default->ack(context,message,3);
                 }

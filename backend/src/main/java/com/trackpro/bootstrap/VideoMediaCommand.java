@@ -59,7 +59,7 @@ public class VideoMediaCommand {
     }
     private static void migrate(Environment env,VideoStorage storage)throws Exception{
         var source=new DriverManagerDataSource(env.getRequiredProperty("spring.datasource.url"),env.getRequiredProperty("spring.datasource.username"),env.getRequiredProperty("spring.datasource.password"));
-        var jdbc=new JdbcTemplate(source);var catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source));
+        var jdbc=new JdbcTemplate(source);var catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source),new VideoEvidenceContext(jdbc));
         var local=new VideoLocalFiles(env.getProperty("trackpro.mettax.upload-directory","./uploads/mettax"),new ObjectMapper());var migration=new VideoLocalMigration(local,catalogue);
         int inspected=0,queued=0,known=0,review=0,processed=0;
         try(var worker=new VideoMediaWorker(storage,local,catalogue)){
@@ -74,7 +74,7 @@ public class VideoMediaCommand {
     }
     private static void retention(Environment env,VideoStorage storage){
         var source=new DriverManagerDataSource(env.getRequiredProperty("spring.datasource.url"),env.getRequiredProperty("spring.datasource.username"),env.getRequiredProperty("spring.datasource.password"));
-        var jdbc=new JdbcTemplate(source);var catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source));
+        var jdbc=new JdbcTemplate(source);var catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source),new VideoEvidenceContext(jdbc));
         var local=new VideoLocalFiles(env.getProperty("trackpro.mettax.upload-directory","./uploads/mettax"),new ObjectMapper());
         int processed=0;
         try(var worker=new VideoMediaWorker(storage,local,catalogue)){

@@ -1,10 +1,20 @@
-import importlib.util,struct,unittest
+import importlib.util,struct,unittest,datetime,types
+from unittest.mock import Mock
 from pathlib import Path
 
 spec=importlib.util.spec_from_file_location('recorder_simulator',Path(__file__).with_name('recorder-simulator.py'))
 simulator=importlib.util.module_from_spec(spec);spec.loader.exec_module(simulator)
 
 class RecorderSimulatorTest(unittest.TestCase):
+    def test_recording_playback_pause_resume_seek_and_stop_use_the_requested_window(self):
+        args=types.SimpleNamespace(clip=str(Path(__file__).with_name('fixtures')/'recorder-simulator.h264'),terminal='999000123456',modern=False)
+        recorder=simulator.Recorder(args);recorder.ack=Mock();recorder.spawn=Mock();begin=datetime.datetime(2026,11,28,12);end=begin+datetime.timedelta(seconds=10)
+        body=simulator.lp('127.0.0.1')+struct.pack('>HH',5264,0)+bytes([1,2,1,1,0,0])+simulator.timestamp(begin)+simulator.timestamp(end)
+        recorder.command(0x9201,1,body);recorder.spawn.assert_called_with(recorder.video,'127.0.0.1',5264,1,10)
+        for action,paused in ((1,True),(0,False)):
+            recorder.command(0x9202,2,bytes([1,action,0])+bytes(6));self.assertEqual(paused,recorder.video_pauses[1].is_set())
+        recorder.command(0x9202,3,bytes([1,5,0])+simulator.timestamp(begin+datetime.timedelta(seconds=3)));recorder.spawn.assert_called_with(recorder.video,'127.0.0.1',5264,1,7,3)
+        recorder.command(0x9202,4,bytes([1,2,0])+bytes(6));self.assertNotIn(1,recorder.playbacks)
     def test_control_roundtrip_preserves_escaped_payload_and_both_header_formats(self):
         for modern in (False,True):
             wire=simulator.encode('999000123456',0x0900,7,b'\x7d\x7e\x00',modern)

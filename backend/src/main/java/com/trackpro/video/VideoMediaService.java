@@ -19,7 +19,7 @@ public class VideoMediaService {
     private final VideoMediaCatalogue catalogue;private final VideoStorage storage;private final DeviceDirectoryService directory;
     private final DeviceLicenceGate licences;private final JdbcTemplate jdbc;private final TransactionTemplate tx;private final ObjectMapper json;
     public record Link(String url,Instant expiresAt,String contentType,long size,String sha256){}
-    public record Summary(UUID id,UUID deviceId,String kind,String contentType,long size,String sha256,Instant capturedAt,Instant receivedAt,String retentionClass,Instant expiresAt,boolean legalHold,String state,Instant deletedAt){}
+    public record Summary(UUID id,UUID deviceId,String kind,String contentType,long size,String sha256,Instant capturedAt,Instant receivedAt,String retentionClass,Instant expiresAt,boolean legalHold,String state,Instant deletedAt,UUID sourceMediaId,String processingState,String processingError,com.fasterxml.jackson.databind.JsonNode mediaMetadata){}
     public VideoMediaService(VideoMediaCatalogue catalogue,VideoStorage storage,DeviceDirectoryService directory,DeviceLicenceGate licences,JdbcTemplate jdbc,PlatformTransactionManager manager,ObjectMapper json){this.catalogue=catalogue;this.storage=storage;this.directory=directory;this.licences=licences;this.jdbc=jdbc;this.json=json;tx=new TransactionTemplate(manager);tx.setTimeout(15);}
     private VideoMediaCatalogue.Row require(UUID id,PlatformCapability capability){
         var row=catalogue.find(id).orElseThrow(()->new NotFoundException("Video evidence not found"));
@@ -43,14 +43,17 @@ public class VideoMediaService {
         return tx.execute(status->{
             var row=require(id,PlatformCapability.DEVICE_MANAGE);
             jdbc.queryForList("SELECT id FROM devices WHERE id=? FOR UPDATE",row.device());
-            jdbc.queryForList("SELECT id FROM video_media WHERE id=? FOR UPDATE",id);row=require(id,PlatformCapability.DEVICE_MANAGE);
+            var origin=jdbc.queryForMap("SELECT source_media_id FROM video_media WHERE id=?",id);UUID root=origin.get("source_media_id")==null?id:(UUID)origin.get("source_media_id");
+            var group=jdbc.queryForList("SELECT id,upload_state,deleted_at FROM video_media WHERE (id=? OR source_media_id=?) AND device_id=? AND organisation_id=? ORDER BY id FOR UPDATE",root,root,row.device(),row.organisation());row=require(root,PlatformCapability.DEVICE_MANAGE);
             if(row.deleted()!=null||!row.state().equals("STORED"))throw new ResponseStatusException(HttpStatus.CONFLICT,"A legal hold requires stored evidence; deletion or upload may already be in progress");
-            jdbc.update("UPDATE video_media SET legal_hold=? WHERE id=?",enabled,id);
-            jdbc.update("INSERT INTO security_audit_events(id,event_type,actor_id,subject_id,occurred_at,details) VALUES(?,'VIDEO_LEGAL_HOLD',?,?,CURRENT_TIMESTAMP,?)",UUID.randomUUID(),CurrentUser.userId(),id,json.createObjectNode().put("enabled",enabled).put("previous",row.legalHold()).put("reason",reason.trim()).toString());
+            if(group.stream().anyMatch(member->member.get("deleted_at")!=null||Set.of("DELETING","DELETED").contains(member.get("upload_state"))))throw new ResponseStatusException(HttpStatus.CONFLICT,"Related evidence has already been removed or is being deleted");
+            jdbc.update("UPDATE video_media SET legal_hold=? WHERE (id=? OR source_media_id=?) AND device_id=? AND organisation_id=?",enabled,root,root,row.device(),row.organisation());
+            jdbc.update("INSERT INTO security_audit_events(id,event_type,actor_id,subject_id,occurred_at,details) VALUES(?,'VIDEO_LEGAL_HOLD',?,?,CURRENT_TIMESTAMP,?)",UUID.randomUUID(),CurrentUser.userId(),root,json.createObjectNode().put("enabled",enabled).put("previous",row.legalHold()).put("relatedFiles",group.size()).put("reason",reason.trim()).toString());
             return summary(id);
         });
     }
-    public Summary summary(UUID id){var row=require(id,PlatformCapability.DEVICE_READ);var metadata=jdbc.queryForMap("SELECT kind,retention_class FROM video_media WHERE id=?",id);return new Summary(id,row.device(),(String)metadata.get("kind"),row.contentType(),row.bytes(),row.sha256(),row.captured(),row.received(),(String)metadata.get("retention_class"),row.expires(),row.legalHold(),row.state(),row.deleted());}
+    public Summary summary(UUID id){var row=require(id,PlatformCapability.DEVICE_READ);var metadata=jdbc.queryForMap("SELECT kind,retention_class,source_media_id,processing_state,process_error,media_metadata FROM video_media WHERE id=?",id);com.fasterxml.jackson.databind.JsonNode details;try{details=json.readTree((String)metadata.get("media_metadata"));}catch(Exception invalid){details=json.createObjectNode();}return new Summary(id,row.device(),(String)metadata.get("kind"),row.contentType(),row.bytes(),row.sha256(),row.captured(),row.received(),(String)metadata.get("retention_class"),row.expires(),row.legalHold(),row.state(),row.deleted(),(UUID)metadata.get("source_media_id"),(String)metadata.get("processing_state"),(String)metadata.get("process_error"),details);}
+    public List<Summary> family(UUID id){var row=require(id,PlatformCapability.DEVICE_READ);var metadata=jdbc.queryForMap("SELECT source_media_id FROM video_media WHERE id=?",id);UUID root=metadata.get("source_media_id")==null?id:(UUID)metadata.get("source_media_id");return jdbc.queryForList("SELECT id FROM video_media WHERE (id=? OR source_media_id=?) AND device_id=? AND organisation_id=? ORDER BY source_media_id NULLS FIRST,kind,id",root,root,row.device(),row.organisation()).stream().map(member->summary((UUID)member.get("id"))).toList();}
     public byte[] telemetry(UUID device,UUID id,long offset,int limit){
         var row=require(id,PlatformCapability.DEVICE_READ);if(!row.device().equals(device))throw new NotFoundException("Video evidence not found");
         if(!row.state().equals("STORED")||row.deleted()!=null||!row.legalHold()&&!row.expires().isAfter(Instant.now()))throw new ResponseStatusException(HttpStatus.GONE,"Video evidence is unavailable");

@@ -235,6 +235,11 @@ trackpro:
         immobilise-command: ${SMS_ATC700_IMMOBILISE_COMMAND:RELAY,1#}
         mobilise-command: ${SMS_ATC700_MOBILISE_COMMAND:RELAY,0#}
   video:
+    processing:
+      enabled: ${VIDEO_PROCESSING_ENABLED:true}
+      ffmpeg: ${VIDEO_FFMPEG:ffmpeg}
+      ffprobe: ${VIDEO_FFPROBE:ffprobe}
+      timeout-seconds: ${VIDEO_PROCESSING_TIMEOUT_SECONDS:600}
     live:
       enabled: ${VIDEO_LIVE_ENABLED:false}
       ingress-port: ${VIDEO_LIVE_INGRESS_PORT:5264}

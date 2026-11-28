@@ -106,4 +106,12 @@ class MettaReportBehaviorTest {
         .containsEntry("latitude", 6.5)
         .containsEntry("unparsedOptionalHex", "ff6301");
   }
+  @Test void rolledBackAlarmDoesNotPoisonTheRetryDeduplicationCache(){
+    UUID id=UUID.randomUUID();var devices=mock(DeviceRepository.class);var events=mock(DashcamEventRepository.class);var alerts=mock(AlertService.class);var camera=mock(DeviceEntity.class);when(camera.getId()).thenReturn(id);when(camera.getImei()).thenReturn("999000123456789");when(devices.findById(id)).thenReturn(Optional.of(camera));when(devices.getReferenceById(id)).thenReturn(camera);
+    var service=new MettaReportService(devices,events,mock(TelemetryService.class),new ObjectMapper(),mock(MettaCommandService.class),alerts,mock(MettaFiles.class),"UTC");when(alerts.fire(any())).thenThrow(new IllegalStateException("transaction failed")).thenReturn(true);var message=new Message(0x0200,"999000123456",1,-1,1,1,point(alert(1,8),0x65));
+    org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+    try{assertThatThrownBy(()->service.accept(id,message)).isInstanceOf(IllegalStateException.class);for(var callback:org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())callback.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);}
+    finally{org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();}
+    service.accept(id,message);verify(alerts,times(2)).fire(any());verify(events,times(2)).save(any());
+  }
 }

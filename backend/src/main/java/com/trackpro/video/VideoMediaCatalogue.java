@@ -12,9 +12,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Short database transactions surround leased I/O; no database connection is held during a media transfer. */
 @Service
 public class VideoMediaCatalogue {
-    private final JdbcTemplate jdbc;private final TransactionTemplate tx;
+    private final JdbcTemplate jdbc;private final TransactionTemplate tx;private final VideoEvidenceContext context;
     public record Row(UUID id,UUID organisation,UUID device,String key,String contentType,long bytes,String sha256,Instant captured,Instant received,Instant expires,boolean legalHold,String state,Instant deleted,UUID token){}
-    public VideoMediaCatalogue(JdbcTemplate jdbc,PlatformTransactionManager manager){this.jdbc=jdbc;tx=new TransactionTemplate(manager);tx.setTimeout(15);tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);}
+    public VideoMediaCatalogue(JdbcTemplate jdbc,PlatformTransactionManager manager){this(jdbc,manager,null);}
+    @org.springframework.beans.factory.annotation.Autowired
+    public VideoMediaCatalogue(JdbcTemplate jdbc,PlatformTransactionManager manager,VideoEvidenceContext context){this.jdbc=jdbc;this.context=context;tx=new TransactionTemplate(manager);tx.setTimeout(15);tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);}
     static Row row(Map<String,Object> row){return new Row((UUID)row.get("id"),(UUID)row.get("organisation_id"),(UUID)row.get("device_id"),(String)row.get("object_key"),(String)row.get("content_type"),((Number)row.get("size_bytes")).longValue(),(String)row.get("sha256"),at(row.get("captured_at")),at(row.get("received_at")),at(row.get("expires_at")),Boolean.TRUE.equals(row.get("legal_hold")),(String)row.get("upload_state"),at(row.get("deleted_at")),(UUID)row.get("lease_token"));}
     private static Instant at(Object value){return value==null?null:SqlInstant.read(value);}
     public Optional<Row> find(UUID id){return jdbc.queryForList("SELECT * FROM video_media WHERE id=?",id).stream().findFirst().map(VideoMediaCatalogue::row);}
@@ -30,11 +32,13 @@ public class VideoMediaCatalogue {
             return false;
         }
         String key=VideoMediaPolicy.key(organisation,file.device(),file.id(),file.receivedAt(),file.kind(),file.extension());
-        // Attachment requests carry alarm evidence. Without a trusted event classification retain the safer alarm tier.
+        var source=context==null?new VideoEvidenceContext.Context(null,VideoMediaPolicy.Retention.ALARM,null):context.resolve(file,organisation);
+        if(source.captured()!=null&&boundary!=null&&source.captured().isBefore(boundary))throw new IllegalStateException("Recorded evidence predates the current account assignment");
+        Instant captured=source.captured()!=null&&!source.captured().isAfter(file.receivedAt().plusSeconds(300))?source.captured():null;
         jdbc.update("""
-            INSERT INTO video_media(id,organisation_id,device_id,kind,object_key,content_type,size_bytes,received_at,retention_class,expires_at,legal_hold,upload_state,upload_attempts,delete_attempts,next_upload_at,local_cleanup_pending,original_name,created_at)
-            VALUES(?,?,?,?,?,?,?,?,'ALARM',?,false,'PENDING',0,0,CURRENT_TIMESTAMP,true,?,CURRENT_TIMESTAMP)
-            """,file.id(),organisation,file.device(),file.kind().name(),key,file.contentType(),file.bytes(),Timestamp.from(file.receivedAt()),Timestamp.from(VideoMediaPolicy.Retention.ALARM.expires(file.receivedAt())),file.originalName());
+            INSERT INTO video_media(id,organisation_id,device_id,event_id,kind,object_key,content_type,size_bytes,captured_at,received_at,retention_class,expires_at,legal_hold,upload_state,upload_attempts,delete_attempts,next_upload_at,local_cleanup_pending,original_name,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,false,'PENDING',0,0,CURRENT_TIMESTAMP,true,?,CURRENT_TIMESTAMP)
+            """,file.id(),organisation,file.device(),source.event(),file.kind().name(),key,file.contentType(),file.bytes(),captured==null?null:Timestamp.from(captured),Timestamp.from(file.receivedAt()),source.retention().name(),Timestamp.from(source.retention().expires(file.receivedAt())),file.originalName());
         return true;
     }));}
     public Row claimUpload(){return tx.execute(status->{

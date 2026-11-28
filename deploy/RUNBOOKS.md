@@ -434,3 +434,48 @@ optionally `VIDEO_TEST_FFMPEG`/`VIDEO_TEST_FFPROBE` to the local binaries, then 
 uses the original H.264 fixture, temporary loopback ports, private HLS session handling, ffprobe,
 the scoped media proxy and WebRTC SDP negotiation. It does not certify a physical camera or a
 browser's external ICE path. Final commissioning must verify those paths from outside the VPS.
+
+## 17. Recording playback and evidence processing
+
+An SD-card query uses the managed recorder `recordings` command (0x9205). Read its accumulated,
+deduplicated resource list with `GET /api/v1/video/recorders/{device}/recordings/{request}`; pages
+contain at most 100 resources. A partial 0x1205 reply is not a complete list. Resources outside the
+requested channel/window or the current ownership boundary are rejected. A changing recorder total
+requires a fresh query.
+
+Start a listed resource with `POST /api/v1/video/playback` and `{deviceId,resourceId,quality}`.
+The returned viewer uses the same signed `/video/live/{viewer}` media, heartbeat and stop routes.
+The recorder receives 0x9201, and closing its last viewer sends 0x9202 end. A channel cannot publish
+live and recorded video simultaneously. The same recording/quality can share a stream. Playback
+controls at `POST /api/v1/video/playback/{viewer}/control` accept `{action:"pause"}`, `resume`, or
+`{action:"seek",seekTime:"<UTC instant>"}` inside the admitted recording. Another operator's active
+viewer prevents shared playback controls. Intentional pause does not trigger live recovery.
+Recorder recording times use the configured device timezone; verify that setting during commissioning.
+0x9206/0x9207 remain the managed path for retrieving originals into the evidence store.
+
+Alarm evidence requests are committed with their events before a downlink can be sent. The durable
+worker retries missing files after 10 minutes, 30 minutes and 2 hours using the same transfer identity.
+At two hours an empty request shows `NO_MEDIA`; late original transfers retain a further 30-minute
+admission. Received local files remain `RECEIVING` until all expected originals are verified in cloud
+storage. Only then is the request `READY`. This receipt state is separate from playable-copy readiness.
+Clock/ownership or licence violations cancel admission instead of reassigning an old recording.
+
+`VIDEO_PROCESSING_ENABLED=true` enables one globally leased conversion at a time after cloud hash
+verification. `VIDEO_PROCESSING_TIMEOUT_SECONDS` defaults to 600 (10–900). The backend image includes
+ffmpeg/ffprobe; no additional public listener is needed. Originals remain unchanged. Supported video
+gets a browser-compatible H.264 MP4 and WebP previews at maximum widths 480, 960 and 1920; previews
+do not enlarge a smaller source. Still images get previews. Raw streams with unverified timing are
+explicitly marked in media metadata. Unsupported, oversized or repeatedly failing media remains
+available as its original and has processing state `REVIEW`; it must never produce a placeholder clip.
+Conversions have bounded bytes, threads, runtime and local-file-only input protocols.
+
+`GET /api/v1/video/media/{id}/family` lists the original and its derived copies. Each has its own
+verified upload state, hash and short-lived playback link. An administrator's legal hold applies to
+the whole family, including future derived copies, with a single reasoned audit entry. Deletion in
+progress cannot be reversed through a hold. Temporary conversion files use a dedicated spool and
+derived receipts live separately from original-file discovery, preserving retry identities.
+
+Local codec verification: set `VIDEO_TEST_FFMPEG` and `VIDEO_TEST_FFPROBE`, then run
+`./mvnw -q -Dtest=VideoEvidenceTranscoderIntegrationTest,VideoProcessingCatalogueTest,VideoPlaybackAdmissionTest,VideoProcessingWorkerTest test`.
+Physical SD playback, recorder clock configuration, attachment retry behaviour and cloud conversion
+under simultaneous live-stream load remain final commissioning checks.

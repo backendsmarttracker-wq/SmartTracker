@@ -27,6 +27,7 @@ class VideoMediaCatalogueTest {
             for(String sql:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split(";"))if(!sql.isBlank()&&!sql.stripLeading().startsWith("CREATE INDEX"))jdbc.execute(sql);
         }
         organisation=UUID.randomUUID();device=UUID.randomUUID();jdbc.update("INSERT INTO organisations VALUES(?)",organisation);jdbc.update("INSERT INTO devices(id,organisation_id,device_type) VALUES(?,?,'Dashcam')",device,organisation);
+        jdbc.execute("ALTER TABLE video_media ADD COLUMN source_media_id UUID");jdbc.execute("ALTER TABLE video_media ADD COLUMN processing_state VARCHAR(16) DEFAULT 'PENDING'");jdbc.execute("ALTER TABLE video_media ADD COLUMN process_error VARCHAR(160)");jdbc.execute("ALTER TABLE video_media ADD COLUMN media_metadata TEXT DEFAULT '{}'");
         catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source));files=new VideoLocalFiles(root.toString(),new ObjectMapper());
         storage=mock(VideoStorage.class);when(storage.configured()).thenReturn(true);worker=new VideoMediaWorker(storage,files,catalogue);
         var local=new MettaFiles(root.toString(),new ObjectMapper());file=local.store(device,new byte[]{1,2,3,4},"../name is never an object key".replace("../",""),2).id();

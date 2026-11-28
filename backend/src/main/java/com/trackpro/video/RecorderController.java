@@ -11,6 +11,7 @@ public class RecorderController {
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @org.springframework.beans.factory.annotation.Autowired private com.fasterxml.jackson.databind.ObjectMapper json;
     @org.springframework.beans.factory.annotation.Autowired private RecorderMediaMetrics metrics;
+    @org.springframework.beans.factory.annotation.Autowired private RecordingResourceStore resources;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<RecorderControlServer> controls;
     public RecorderController(RecorderIdentityService identities,RecorderCommandService commands){this.identities=identities;this.commands=commands;}
     @PostMapping("/enrolment") public RecorderIdentityService.Enrolment enrol(@PathVariable UUID device){return identities.enrol(device);}
@@ -23,6 +24,7 @@ public class RecorderController {
     }
     @PostMapping("/commands") public RecorderCommandService.Result send(@PathVariable UUID device,@RequestBody Command request){return commands.send(device,request.command(),request.arguments(),request.requestId());}
     @GetMapping("/commands") public List<RecorderCommandService.Result> history(@PathVariable UUID device,@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="0") int offset){return commands.history(device,limit,offset);}
+    @GetMapping("/recordings/{request}") public RecordingResourceStore.Page recordings(@PathVariable UUID device,@PathVariable UUID request,@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="0") int offset){return resources.page(device,request,limit,offset);}
     public record RecordingRequest(UUID requestId,JsonNode filter){}
     @PostMapping("/recording-upload") public RecorderCommandService.Result recording(@PathVariable UUID device,@RequestBody RecordingRequest request){return recordings.request(device,request.requestId(),request.filter());}
     public record RecordingControl(UUID operationId,Integer action){}

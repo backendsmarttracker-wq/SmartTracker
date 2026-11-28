@@ -10,6 +10,7 @@ public class VideoMediaController {
     public VideoMediaController(VideoMediaService media){this.media=media;}
     @GetMapping("/media/{id}/link") public ResponseEntity<VideoMediaService.Link> link(@PathVariable UUID id){return ResponseEntity.ok().header("Cache-Control","private, no-store").body(media.link(id));}
     @GetMapping("/media/{id}") public VideoMediaService.Summary summary(@PathVariable UUID id){return media.summary(id);}
+    @GetMapping("/media/{id}/family") public java.util.List<VideoMediaService.Summary> family(@PathVariable UUID id){return media.family(id);}
     public record Hold(boolean enabled,String reason){}
     @PutMapping("/media/{id}/legal-hold") public VideoMediaService.Summary hold(@PathVariable UUID id,@RequestBody Hold request){return media.hold(id,request.enabled(),request.reason());}
 }
