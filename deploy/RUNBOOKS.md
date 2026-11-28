@@ -284,6 +284,7 @@ After release, run these minimal commands with the current release SHA and produ
 cd /var/www/smarttracker/deploy
 IMAGE_TAG=<full-sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm --no-deps backend video-storage-check
 IMAGE_TAG=<full-sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm --no-deps backend video-media-migrate
+IMAGE_TAG=<full-sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm --no-deps backend video-media-retention
 ```
 
 The first command uploads, verifies, signs, downloads and deletes only a random disposable probe.
@@ -294,6 +295,10 @@ restart or provider recovery. Unresolved ownership, invalid metadata or pending 
 nonzero exit status while preserving originals. Automatic discovery also runs in bounded batches.
 After verified upload, original `.data` bytes are removed; small JSON receipts stay for legacy links.
 No new recorder ports or firewall rules are introduced by storage alone.
+
+`video-media-retention` explicitly runs the same leased expiry/hold-aware deletion path as the
+daily job, for at most 100 items. It never deletes non-expired or held objects. It reports processed
+items and pending delete retries, returning nonzero when provider deletions still require retry.
 
 Rollback keeps the additive catalogue schema and every cloud object. A release predating cloud
 storage cannot serve originals that have already been moved off disk: restore a compatible application

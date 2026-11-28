@@ -17,10 +17,10 @@ import org.springframework.jdbc.datasource.*;
 @Configuration(proxyBeanMethods=false) @Profile(VideoMediaCommand.PROFILE)
 public class VideoMediaCommand {
     public static final String PROFILE="video-media-command";
-    public static final Set<String> NAMES=Set.of("video-storage-check","video-media-migrate");
+    public static final Set<String> NAMES=Set.of("video-storage-check","video-media-migrate","video-media-retention");
     private static int result;
     public static void validateArguments(String[] args){
-        if(args==null||args.length!=1||!NAMES.contains(args[0]))throw new IllegalArgumentException("Use video-storage-check or video-media-migrate without further arguments; configuration comes from the environment");
+        if(args==null||args.length!=1||!NAMES.contains(args[0]))throw new IllegalArgumentException("Use video-storage-check, video-media-migrate or video-media-retention without further arguments; configuration comes from the environment");
     }
     public static int run(String[] args){
         try{validateArguments(args);}catch(IllegalArgumentException invalid){System.err.println(invalid.getMessage());return 2;}
@@ -32,6 +32,7 @@ public class VideoMediaCommand {
         try(var storage=new VideoStorage(Binder.get(env).bind("trackpro.video.storage",Bindable.of(VideoStorageProperties.class)).orElseGet(()->new VideoStorageProperties("","","","","","","")))){
             if(!storage.configured()){System.out.println("Video storage: "+storage.health().state());result=1;return;}
             if(args.getSourceArgs()[0].equals("video-storage-check"))check(storage);
+            else if(args.getSourceArgs()[0].equals("video-media-retention"))retention(env,storage);
             else migrate(env,storage);
             result=0;
         }catch(Exception failure){System.err.println("Video media command failed ("+failure.getClass().getSimpleName()+"); original media is retained for retry");result=1;}
@@ -69,6 +70,18 @@ public class VideoMediaCommand {
             var counts=jdbc.queryForList("SELECT upload_state,count(*) AS count FROM video_media GROUP BY upload_state ORDER BY upload_state");
             System.out.println("Video media migration: inspected="+inspected+", queued="+queued+", known="+known+", requiresReview="+review+", processed="+processed+", catalogue="+counts);
             if(review>0||jdbc.queryForObject("SELECT count(*) FROM video_media WHERE upload_state IN ('PENDING','UPLOADING','RETRY')",Long.class)>0)throw new IllegalStateException("Some media requires retry or ownership review");
+        }
+    }
+    private static void retention(Environment env,VideoStorage storage){
+        var source=new DriverManagerDataSource(env.getRequiredProperty("spring.datasource.url"),env.getRequiredProperty("spring.datasource.username"),env.getRequiredProperty("spring.datasource.password"));
+        var jdbc=new JdbcTemplate(source);var catalogue=new VideoMediaCatalogue(jdbc,new DataSourceTransactionManager(source));
+        var local=new VideoLocalFiles(env.getProperty("trackpro.mettax.upload-directory","./uploads/mettax"),new ObjectMapper());
+        int processed=0;
+        try(var worker=new VideoMediaWorker(storage,local,catalogue)){
+            while(processed<100&&worker.purgeOne())processed++;
+            long retrying=jdbc.queryForObject("SELECT count(*) FROM video_media WHERE deleted_at IS NULL AND legal_hold=false AND expires_at<=CURRENT_TIMESTAMP AND last_delete_error IS NOT NULL",Long.class);
+            System.out.println("Video retention: processed="+processed+", pendingDeleteRetries="+retrying);
+            if(retrying>0)throw new IllegalStateException("Expired evidence deletion requires retry");
         }
     }
 }
