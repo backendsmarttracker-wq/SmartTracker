@@ -37,7 +37,10 @@ FROM unnest(ARRAY[
     'alert_notification_setting_vehicles',  -- @ElementCollection replacement on save
     'fleet_records',                        -- FleetRecord/Operations/AdminAccess controllers
     'maintenance_records','expenses','documents','vendors','consigners','elock_devices','tyre_records',
-    'geofences','route_definitions'
+    'geofences','route_definitions',
+    -- Video configuration rows replaced on save (JDBC delete-then-insert): VideoRecorderSettings
+    -- (channels, usage policy, parameter values) and VideoVendorService (external device binding).
+    'video_camera_channels','video_usage_policies','video_parameter_values','video_vendor_devices'
 ]) AS t
 WHERE to_regclass('public.'||quote_ident(t)) IS NOT NULL
 \gexec
