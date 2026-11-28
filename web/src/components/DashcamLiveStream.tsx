@@ -4,12 +4,35 @@ import Hls from "hls.js";
 import { LiveStreamSession } from "@/lib/liveStreamSession";
 import { useEffect, useRef, useState } from "react";
 import { FiCamera, FiPlay, FiRefreshCw, FiSquare } from "react-icons/fi";
+import ManagedVideoPlayer from "@/components/ManagedVideoPlayer";
 
 const streamSession = new LiveStreamSession();
 
 export type StreamCamera = { id: string; name: string; online: boolean };
 
 export default function DashcamLiveStream({ camera, autoStart = false }: { camera: StreamCamera; autoStart?: boolean }) {
+  return <CameraStream key={camera.id} camera={camera} autoStart={autoStart} />;
+}
+
+function CameraStream({ camera, autoStart }: { camera: StreamCamera; autoStart: boolean }) {
+  const [native, setNative] = useState<{ connected: boolean; maxVideoChannels?: number | null } | null | undefined>(undefined);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/api/video/recorders/${encodeURIComponent(camera.id)}/status`, { cache: "no-store", signal: controller.signal }).then(async response => {
+      if (response.status === 404) { setNative(null); return; }
+      if (!response.ok) { const body = await response.json().catch(() => null); throw new Error(body?.message || "Unable to check video access. Refresh and retry."); }
+      setNative(await response.json());
+    }).catch(cause => { if (!controller.signal.aborted) setFailure(cause instanceof Error ? cause.message : "Video service unavailable"); });
+    return () => controller.abort();
+  }, [camera.id]);
+  if (failure) return <p role="alert" className="rounded-xl border border-[var(--st-line,#d9e3e5)] p-4 text-sm text-[var(--st-amber,#9a5405)]">{failure}</p>;
+  if (native === undefined) return <div role="status" className="grid aspect-video place-items-center rounded-xl bg-[#111718] text-sm text-white">Checking camera connection…</div>;
+  if (native) return <ManagedVideoPlayer camera={{ ...camera, online: native.connected, maxVideoChannels: native.maxVideoChannels }} autoStart={autoStart} />;
+  return <LegacyDashcamLiveStream camera={camera} autoStart={autoStart} />;
+}
+
+function LegacyDashcamLiveStream({ camera, autoStart = false }: { camera: StreamCamera; autoStart?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [channel, setChannel] = useState(1);
   const [requested, setRequested] = useState(autoStart);

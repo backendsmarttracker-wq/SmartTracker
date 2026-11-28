@@ -38,6 +38,24 @@ class RecorderIdentityTest {
         var principal=new TrackProUserPrincipal(actor,"commissioning@example.test","",true,List.of("ADMIN"));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));
     }
     @AfterEach void close(){source.destroy();SecurityContextHolder.clearContext();}
+    @Test void liveViewersShareOneBudgetSlotAndRevocationOrClosingEndsTheirAdmission()throws Exception{
+        try(var input=new org.springframework.core.io.ClassPathResource("db/migration/V91__video_live_sessions.sql").getInputStream()){
+            for(String sql:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split(";"))if(!sql.isBlank()&&!sql.stripLeading().startsWith("CREATE INDEX")&&!sql.stripLeading().startsWith("CREATE UNIQUE INDEX"))jdbc.execute(sql);
+        }
+        identities.enrol(device);var tokens=new VideoLiveTokens();var live=new VideoLiveSessions(jdbc,identities,new VideoLiveProperties(true,5264,8555,8888,8889,9997,"ffmpeg",1,1),tokens,new DataSourceTransactionManager(source));
+        var first=live.start(device,1,"SD");assertEquals(first.id(),live.start(device,1,"SD").id());assertEquals(1,live.active().size());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->live.start(device,2,"SD"));
+        assertThrows(com.trackpro.exception.BadRequestException.class,()->live.start(device,1,"HD"));
+        assertEquals(device,live.authorise(first.id(),first.token()).device());
+        UUID other=UUID.randomUUID();jdbc.update("INSERT INTO users VALUES(?)",other);var principal=new TrackProUserPrincipal(other,"viewer@example.test","",true,List.of("ADMIN"));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));
+        assertThrows(com.trackpro.exception.NotFoundException.class,()->live.view(first.id(),false));
+        var second=live.start(device,1,"SD");assertEquals(first.streamId(),second.streamId());assertNotEquals(first.id(),second.id());assertEquals(1,live.active().size());
+        live.stop(second.id());assertTrue(live.hasViewers(first.streamId()));
+        principal=new TrackProUserPrincipal(actor,"commissioning@example.test","",true,List.of("ADMIN"));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));
+        identities.enrol(device);assertThrows(com.trackpro.exception.NotFoundException.class,()->live.authorise(first.id(),first.token()));
+        live.stop(first.id());assertFalse(live.hasViewers(first.streamId()));live.ended(first.streamId());assertTrue(live.active().isEmpty());
+        assertNotEquals(first.streamId(),live.start(device,1,"HD").streamId());
+    }
     byte[] code(){return cipher.decrypt(jdbc.queryForObject("SELECT auth_code_encrypted FROM video_recorders WHERE device_id=?",String.class,device)).getBytes(java.nio.charset.StandardCharsets.US_ASCII);}
     @Test void registrationNeedsAWindowAndAuthenticationNeedsTheIssuedCredential(){
         assertThrows(IllegalArgumentException.class,()->identities.registrationCode("999000123456"));

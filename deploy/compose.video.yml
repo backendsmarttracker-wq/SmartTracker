@@ -1,0 +1,35 @@
+# Enable with VIDEO_LIVE_ENABLED=true after recorder and public ICE commissioning.
+services:
+  backend:
+    # Reserve room for two bounded native video encoders alongside the Java API.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m -Xss512k -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=96m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
+    ports:
+      - "5264:5264/tcp"
+      - "8189:8189/tcp"
+      - "8189:8189/udp"
+  mediamtx:
+    image: ${MEDIAMTX_IMAGE:-bluenviron/mediamtx:1.21.4}
+    restart: unless-stopped
+    network_mode: "service:backend"
+    depends_on:
+      backend:
+        condition: service_started
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    pids_limit: 64
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${VIDEO_RECORDER_PUBLIC_IPV4:?set VIDEO_RECORDER_PUBLIC_IPV4}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

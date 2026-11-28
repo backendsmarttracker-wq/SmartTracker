@@ -9,6 +9,9 @@ RUN mvn -q -B -DskipTests package
 # Select the maintained distro explicitly so a moving default cannot change the runtime OS.
 FROM eclipse-temurin:17-jre-noble
 WORKDIR /app
+# Local native media conversion; the application launches ffmpeg without a shell.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
 # Unprivileged runtime identity; uploads is the only writable application path (a volume in production).
 RUN groupadd --system --gid 10001 smarttracker \
  && useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin smarttracker \

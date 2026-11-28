@@ -1,0 +1,84 @@
+package com.trackpro.video;
+
+import com.trackpro.exception.*;
+import com.trackpro.security.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class VideoLiveSessions {
+    public record Stream(UUID id,UUID device,UUID organisation,long version,int channel,String quality,String state,int attempts,Instant lastStart,Instant lastFrame,String error) {
+        String path(){return "native-"+id.toString().replace("-","");}
+    }
+    public record View(UUID id,UUID streamId,UUID deviceId,int channel,String quality,String state,String error,String token,Instant expiresAt){}
+    private final JdbcTemplate jdbc;private final RecorderIdentityService identities;private final VideoLiveProperties properties;private final VideoLiveTokens tokens;private final TransactionTemplate tx;
+    public VideoLiveSessions(JdbcTemplate jdbc,RecorderIdentityService identities,VideoLiveProperties properties,VideoLiveTokens tokens,PlatformTransactionManager manager){this.jdbc=jdbc;this.identities=identities;this.properties=properties;this.tokens=tokens;tx=new TransactionTemplate(manager);tx.setTimeout(15);}
+    static Stream stream(Map<String,Object> row){return new Stream((UUID)row.get("id"),(UUID)row.get("device_id"),(UUID)row.get("organisation_id"),((Number)row.get("credential_version")).longValue(),((Number)row.get("channel")).intValue(),(String)row.get("quality"),(String)row.get("state"),((Number)row.get("attempts")).intValue(),instant(row.get("last_start_at")),instant(row.get("last_frame_at")),(String)row.get("error"));}
+    private static Instant instant(Object value){return value==null?null:com.trackpro.service.SqlInstant.read(value);}
+    public View start(UUID device,int channel,String quality){
+        if(!properties.enabled())throw new BadRequestException("Live video service is disabled");
+        var identity=identities.require(device,PlatformCapability.DEVICE_READ);
+        if(channel<1||channel>32||!Set.of("SD","HD").contains(quality))throw new BadRequestException("Choose a valid channel and SD or HD");
+        Integer max=jdbc.queryForObject("SELECT max_video_channels FROM video_recorders WHERE device_id=?",Integer.class,device);if(max!=null&&channel>max)throw new BadRequestException("Channel exceeds recorder capability");
+        UUID actor=CurrentUser.userId();
+        UUID viewer=tx.execute(status->{
+            jdbc.queryForList("SELECT id FROM video_live_budget WHERE id=1 FOR UPDATE");identities.validate(identity);
+            var active=jdbc.queryForList("SELECT * FROM video_live_streams WHERE device_id=? AND channel=? AND ended_at IS NULL",device,channel);UUID streamId;
+            if(active.isEmpty()){
+                int global=jdbc.queryForObject("SELECT count(*) FROM video_live_streams WHERE ended_at IS NULL",Integer.class);
+                int organisation=jdbc.queryForObject("SELECT count(*) FROM video_live_streams WHERE organisation_id=? AND ended_at IS NULL",Integer.class,identity.organisation());
+                if(global>=properties.globalLimit()||organisation>=properties.organisationLimit())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"Concurrent video stream limit reached");
+                streamId=UUID.randomUUID();jdbc.update("INSERT INTO video_live_streams(id,device_id,organisation_id,credential_version,channel,quality,state) VALUES(?,?,?,?,?,?,'QUEUED')",streamId,device,identity.organisation(),identity.version(),channel,quality);
+            }else{
+                var stream=stream(active.get(0));if(stream.version()!=identity.version()||!stream.organisation().equals(identity.organisation()))throw new BadRequestException("Previous recorder session is closing; retry shortly");
+                if(!stream.quality().equals(quality))throw new BadRequestException("Close this channel's viewers before changing video quality");
+                if("FAILED".equals(stream.state()))throw new BadRequestException("Close the failed stream before retrying");streamId=stream.id();
+            }
+            var previous=jdbc.queryForList("SELECT id FROM video_live_viewers WHERE stream_id=? AND actor_id=? AND closed_at IS NULL AND expires_at>?",streamId,actor,Timestamp.from(Instant.now()));
+            if(!previous.isEmpty())return (UUID)previous.get(0).get("id");
+            if(jdbc.queryForObject("SELECT count(*) FROM video_live_viewers WHERE closed_at IS NULL AND expires_at>?",Integer.class,Timestamp.from(Instant.now()))>=64||jdbc.queryForObject("SELECT count(*) FROM video_live_viewers WHERE stream_id=? AND closed_at IS NULL AND expires_at>?",Integer.class,streamId,Timestamp.from(Instant.now()))>=16)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"Concurrent video viewer limit reached");
+            UUID id=UUID.randomUUID();jdbc.update("INSERT INTO video_live_viewers(id,stream_id,actor_id,expires_at) VALUES(?,?,?,?)",id,streamId,actor,Timestamp.from(Instant.now().plusSeconds(45)));
+            jdbc.update("INSERT INTO security_audit_events(id,event_type,actor_id,subject_id,occurred_at,details) VALUES(?,'VIDEO_LIVE_START',?,?,CURRENT_TIMESTAMP,?)",UUID.randomUUID(),actor,device,"{\"viewer\":\""+id+"\",\"channel\":"+channel+"}");return id;
+        });return view(viewer,true);
+    }
+    public View view(UUID viewer,boolean heartbeat){
+        var row=viewer(viewer);UUID actor=CurrentUser.userId();Stream stream=get((UUID)row.get("stream_id"));identities.require(stream.device(),PlatformCapability.DEVICE_READ);
+        if(heartbeat)jdbc.update("UPDATE video_live_viewers SET expires_at=? WHERE id=? AND closed_at IS NULL",Timestamp.from(Instant.now().plusSeconds(45)),viewer);
+        return new View(viewer,stream.id(),stream.device(),stream.channel(),stream.quality(),stream.state(),stream.error(),tokens.issue(viewer,actor,Instant.now().getEpochSecond()),heartbeat?Instant.now().plusSeconds(45):instant(row.get("expires_at")));
+    }
+    private Map<String,Object> viewer(UUID viewer){
+        var rows=jdbc.queryForList("SELECT * FROM video_live_viewers WHERE id=? AND actor_id=? AND closed_at IS NULL AND expires_at>?",viewer,CurrentUser.userId(),Timestamp.from(Instant.now()));
+        if(rows.isEmpty())throw new NotFoundException("Live viewing session not found");return rows.get(0);
+    }
+    public Stream authorise(UUID viewer,String token){
+        if(!tokens.valid(token,viewer,CurrentUser.userId(),Instant.now().getEpochSecond()))throw new org.springframework.security.access.AccessDeniedException("Video link expired; refresh the viewing session");
+        var row=viewer(viewer);Stream stream=get((UUID)row.get("stream_id"));var identity=identities.require(stream.device(),PlatformCapability.DEVICE_READ);
+        if(identity.version()!=stream.version()||!identity.organisation().equals(stream.organisation())||Set.of("FAILED","STOPPED").contains(stream.state()))throw new NotFoundException("Live stream is no longer available");return stream;
+    }
+    public void stop(UUID viewer){
+        var rows=jdbc.queryForList("SELECT * FROM video_live_viewers WHERE id=? AND actor_id=?",viewer,CurrentUser.userId());if(rows.isEmpty())throw new NotFoundException("Live viewing session not found");
+        var stream=get((UUID)rows.get(0).get("stream_id"));identities.require(stream.device(),PlatformCapability.DEVICE_READ);
+        jdbc.update("UPDATE video_live_viewers SET closed_at=CURRENT_TIMESTAMP WHERE id=? AND closed_at IS NULL",viewer);
+    }
+    Stream get(UUID id){var rows=jdbc.queryForList("SELECT * FROM video_live_streams WHERE id=?",id);if(rows.isEmpty())throw new NotFoundException("Live stream not found");return stream(rows.get(0));}
+    Stream admitted(UUID device,int channel){
+        var rows=jdbc.queryForList("SELECT s.* FROM video_live_streams s WHERE device_id=? AND channel=? AND ended_at IS NULL AND state IN ('STARTING','PLAYING','RECOVERING') AND EXISTS(SELECT 1 FROM video_live_viewers v WHERE v.stream_id=s.id AND v.closed_at IS NULL AND v.expires_at>?)",device,channel,Timestamp.from(Instant.now()));
+        if(rows.size()!=1)throw new IllegalArgumentException("Recorder media has no viewing admission");var stream=stream(rows.get(0));var identity=identities.transport(device);if(stream.version()!=identity.version()||!stream.organisation().equals(identity.organisation()))throw new IllegalArgumentException("Recorder media ownership changed");return stream;
+    }
+    List<Stream> active(){return jdbc.queryForList("SELECT * FROM video_live_streams WHERE ended_at IS NULL ORDER BY created_at,id").stream().map(VideoLiveSessions::stream).toList();}
+    boolean hasViewers(UUID id){return jdbc.queryForObject("SELECT count(*) FROM video_live_viewers WHERE stream_id=? AND closed_at IS NULL AND expires_at>?",Integer.class,id,Timestamp.from(Instant.now()))>0;}
+    void state(UUID id,String state,String error){jdbc.update("UPDATE video_live_streams SET state=?,error=? WHERE id=? AND ended_at IS NULL",state,error,id);}
+    void started(UUID id){jdbc.update("UPDATE video_live_streams SET state='STARTING',attempts=attempts+1,last_start_at=CURRENT_TIMESTAMP,last_frame_at=NULL,error=NULL WHERE id=? AND ended_at IS NULL",id);}
+    void ended(UUID id){tx.executeWithoutResult(status->{jdbc.queryForList("SELECT id FROM video_live_budget WHERE id=1 FOR UPDATE");jdbc.update("UPDATE video_live_streams SET state='STOPPED',ended_at=CURRENT_TIMESTAMP WHERE id=? AND ended_at IS NULL",id);jdbc.update("UPDATE video_live_viewers SET closed_at=CURRENT_TIMESTAMP WHERE stream_id=? AND closed_at IS NULL",id);});}
+    void received(UUID id,long bytes){jdbc.update("UPDATE video_live_streams SET last_frame_at=CURRENT_TIMESTAMP,received_bytes=received_bytes+? WHERE id=? AND ended_at IS NULL",bytes,id);}
+    void resource(UUID viewer,String path){jdbc.update("UPDATE video_live_viewers SET whep_resource=? WHERE id=? AND actor_id=? AND closed_at IS NULL",path,viewer,CurrentUser.userId());}
+    String resource(UUID viewer){return (String)viewer(viewer).get("whep_resource");}
+    UUID hlsSession(UUID viewer){return (UUID)viewer(viewer).get("hls_session");}
+    void hlsSession(UUID viewer,UUID session){jdbc.update("UPDATE video_live_viewers SET hls_session=? WHERE id=? AND actor_id=? AND closed_at IS NULL",session,viewer,CurrentUser.userId());}
+    void reserveResource(UUID viewer){viewer(viewer);if(jdbc.update("UPDATE video_live_viewers SET whep_resource='NEGOTIATING' WHERE id=? AND actor_id=? AND closed_at IS NULL AND whep_resource IS NULL",viewer,CurrentUser.userId())!=1)throw new BadRequestException("A video negotiation is already active");}
+}

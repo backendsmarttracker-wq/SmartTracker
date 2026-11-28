@@ -1,0 +1,47 @@
+# Shared backend network namespace: only ICE is published by Compose.
+logLevel: warn
+logDestinations: [stdout]
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 256
+authMethod: internal
+authInternalUsers:
+  - user: any
+    ips: [127.0.0.1, '::1']
+    permissions:
+      - action: publish
+        path: '~^native-[a-f0-9]{32}$'
+      - action: read
+        path: '~^native-[a-f0-9]{32}$'
+      - action: api
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: false
+pprof: false
+playback: false
+rtsp: true
+rtspAddress: 127.0.0.1:8555
+rtspTransports: [tcp]
+rtmp: false
+srt: false
+moq: false
+hls: true
+hlsAddress: 127.0.0.1:8888
+hlsAlwaysRemux: true
+hlsVariant: mpegts
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsSegmentMaxSize: 8M
+hlsMuxerCloseAfter: 30s
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: false
+# Compose supplies the commissioned public IPv4 through MTX_WEBRTCADDITIONALHOSTS.
+webrtcAdditionalHosts: [127.0.0.1]
+webrtcAllowOrigins: [https://smarttracker.cloud, https://www.smarttracker.cloud]
+paths:
+  '~^native-[a-f0-9]{32}$':
+    source: publisher
+    overridePublisher: false

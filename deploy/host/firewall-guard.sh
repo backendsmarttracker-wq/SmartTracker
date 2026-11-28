@@ -6,6 +6,8 @@
 #   SSH_PORT=<port>                    required
 #   ADMIN_ALLOW_IPS="<cidr> ..."|any   SSH sources (default: any)
 #   METTAX_PORTS_ENABLED=true          opens 5016-5018/tcp and 5270-5289/tcp
+#   VIDEO_RECORDER_ENABLED=true        opens 5019, 5020, 2121 and 53000-53031/tcp
+#   VIDEO_LIVE_ENABLED=true            opens 5264/tcp and 8189/tcp+udp
 #   MQTT_TLS_ENABLED=true              opens 8883/tcp
 #   TRACCAR_EXTRA_PORTS="5001 5002/udp" extra installed-model gateway ports (tcp unless /udp given)
 #
@@ -24,6 +26,8 @@ fix() { CHANGES=$((CHANGES + 1)); note "correction: $*"; }
 SSH_PORT=$(grep -E '^SSH_PORT=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
 ADMIN_ALLOW_IPS=$(grep -E '^ADMIN_ALLOW_IPS=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
 METTAX_PORTS_ENABLED=$(grep -E '^METTAX_PORTS_ENABLED=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
+VIDEO_RECORDER_ENABLED=$(grep -E '^VIDEO_RECORDER_ENABLED=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
+VIDEO_LIVE_ENABLED=$(grep -E '^VIDEO_LIVE_ENABLED=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
 MQTT_TLS_ENABLED=$(grep -E '^MQTT_TLS_ENABLED=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
 TRACCAR_EXTRA_PORTS=$(grep -E '^TRACCAR_EXTRA_PORTS=' "$CONF" | tail -n1 | cut -d= -f2- | tr -d '"')
 [[ "${SSH_PORT:-}" =~ ^[0-9]+$ ]] || { note "SSH_PORT invalid in $CONF"; exit 1; }
@@ -32,6 +36,8 @@ ADMIN_ALLOW_IPS=${ADMIN_ALLOW_IPS:-any}
 # Public service ports: "<port or range>/<proto>"
 PUBLIC=(80/tcp 443/tcp 5023/tcp 5027/tcp 5015/tcp 5263/tcp)
 [ "${METTAX_PORTS_ENABLED:-}" = true ] && PUBLIC+=(5016:5018/tcp 5270:5289/tcp)
+[ "${VIDEO_RECORDER_ENABLED:-}" = true ] && PUBLIC+=(5019/tcp 5020/tcp 2121/tcp 53000:53031/tcp)
+[ "${VIDEO_LIVE_ENABLED:-}" = true ] && PUBLIC+=(5264/tcp 8189/tcp 8189/udp)
 [ "${MQTT_TLS_ENABLED:-}" = true ] && PUBLIC+=(8883/tcp)
 for p in ${TRACCAR_EXTRA_PORTS:-}; do
     case "$p" in */udp|*/tcp) PUBLIC+=("$p");; *) PUBLIC+=("$p/tcp");; esac
