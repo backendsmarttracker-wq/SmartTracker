@@ -13,5 +13,6 @@ const ICONS: Record<string, IconType> = {
 
 /** Icon for an alert type; unknown types fall back to a bell. */
 export function alertIcon(type: unknown): IconType {
+  if (String(type ?? "").toUpperCase().startsWith("VIDEO_")) return FiVideo;
   return ICONS[String(type ?? "").trim().toUpperCase()] ?? FiBell;
 }

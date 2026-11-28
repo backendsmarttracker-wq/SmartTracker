@@ -7,15 +7,16 @@ import { FiCamera, FiPlay, FiRefreshCw, FiSquare } from "react-icons/fi";
 
 const sessions = new ManagedVideoSession();
 type Camera = { id: string; name: string; online: boolean; maxVideoChannels?: number | null };
+type Recording = { id: string; channel: number; start: string; end: string };
 
-export default function ManagedVideoPlayer({ camera, autoStart = false }: { camera: Camera; autoStart?: boolean }) {
-  const [requested, setRequested] = useState(autoStart), [channel, setChannel] = useState(1), [quality, setQuality] = useState<"SD" | "HD">("SD");
+export default function ManagedVideoPlayer({ camera, autoStart = false, recording }: { camera: Camera; autoStart?: boolean; recording?: Recording }) {
+  const [requested, setRequested] = useState(autoStart), [channel, setChannel] = useState(recording?.channel ?? 1), [quality, setQuality] = useState<"SD" | "HD">("SD");
   const [attempt, setAttempt] = useState(0);
-  return <ManagedVideoFeed key={`${camera.id}:${camera.online}:${requested}:${channel}:${quality}:${attempt}`} camera={camera} requested={requested} channel={channel} quality={quality} onChannel={setChannel} onQuality={setQuality} onStart={() => { setRequested(true); setAttempt(value => value + 1); }} onStop={() => setRequested(false)} onRetry={() => setAttempt(value => value + 1)} />;
+  return <ManagedVideoFeed key={`${camera.id}:${camera.online}:${requested}:${channel}:${quality}:${attempt}`} camera={camera} recording={recording} requested={requested} channel={channel} quality={quality} onChannel={setChannel} onQuality={setQuality} onStart={() => { setRequested(true); setAttempt(value => value + 1); }} onStop={() => setRequested(false)} onRetry={() => setAttempt(value => value + 1)} />;
 }
 
-function ManagedVideoFeed({ camera, requested, channel, quality, onChannel, onQuality, onStart, onStop, onRetry }: {
-  camera: Camera; requested: boolean; channel: number; quality: "SD" | "HD";
+function ManagedVideoFeed({ camera, recording, requested, channel, quality, onChannel, onQuality, onStart, onStop, onRetry }: {
+  camera: Camera; recording?: Recording; requested: boolean; channel: number; quality: "SD" | "HD";
   onChannel: (channel: number) => void; onQuality: (quality: "SD" | "HD") => void;
   onStart: () => void; onStop: () => void; onRetry: () => void;
 }) {
@@ -27,10 +28,12 @@ function ManagedVideoFeed({ camera, requested, channel, quality, onChannel, onQu
     const close = sessions.open(camera.id, channel, quality, next => {
       grant.current = next; setView(next);
       if (next.state === "RECOVERING") setPhase("Recovering camera video…");
-    }, cause => { setError(cause.message); setPhase("Video unavailable"); });
+      if (next.state === "PAUSED") setPhase("Recording paused");
+      if (next.state === "COMPLETED") setPhase("Recording playback completed");
+    }, cause => { setError(cause.message); setPhase("Video unavailable"); }, recording?.id);
     const leaving = () => close(); window.addEventListener("pagehide", leaving);
     return () => { window.removeEventListener("pagehide", leaving); close(); grant.current = null; };
-  }, [camera.id, camera.online, channel, quality, requested]);
+  }, [camera.id, camera.online, channel, quality, requested, recording?.id]);
 
   const viewer = view?.id;
   useEffect(() => {
@@ -44,9 +47,9 @@ function ManagedVideoFeed({ camera, requested, channel, quality, onChannel, onQu
     const freshUrl = (url: string) => { const target = new URL(url, window.location.origin); target.searchParams.set("token", grant.current?.token ?? ""); return target.toString(); };
     const closePeer = () => { peer?.close(); peer = undefined; if (resource) { void fetch(freshUrl(resource), { method: "DELETE", keepalive: true }).catch(() => {}); resource = null; } element.srcObject = null; };
     const play = () => { void element.play().catch(() => { if (!disposed) setError("Tap play to watch live video."); }); };
-    const playing = () => { if (!disposed) { lastFrame = Date.now(); setPhase(mode === "webrtc" ? "Live" : "Live · compatible mode"); setError(""); } };
+    const playing = () => { if (!disposed) { lastFrame = Date.now(); setPhase(recording ? "Recorded video" : mode === "webrtc" ? "Live" : "Live · compatible mode"); setError(""); } };
     const reload = () => {
-      if (disposed) return;
+      if (disposed || grant.current?.state === "PAUSED" || grant.current?.state === "COMPLETED") return;
       if (++retries > 3) { setError("Video is not progressing. Check the camera connection, then retry."); setPhase("Video unavailable"); return; }
       setPhase("Recovering video…"); lastFrame = Date.now();
       if (hls) hls.loadSource(mediaUrl("hls/index.m3u8"));
@@ -93,7 +96,7 @@ function ManagedVideoFeed({ camera, requested, channel, quality, onChannel, onQu
     };
     void negotiate();
     const watch = setInterval(() => {
-      if (disposed) return;
+      if (disposed || grant.current?.state === "PAUSED" || grant.current?.state === "COMPLETED") return;
       if (!element.paused && element.currentTime !== lastTime) { lastTime = element.currentTime; lastFrame = Date.now(); }
       if (element.paused && element.readyState >= 2) return;
       if (Date.now() - lastFrame > 15000) { if (mode === "webrtc") fallback(); else if (retries <= 3) reload(); }
@@ -101,19 +104,25 @@ function ManagedVideoFeed({ camera, requested, channel, quality, onChannel, onQu
       if (mode === "hls" && !hls && nativeToken && Number(nativeToken.split(".")[0]) * 1000 - Date.now() < 45000 && nativeToken !== grant.current?.token) { nativeToken = grant.current?.token ?? ""; element.src = mediaUrl("hls/index.m3u8"); element.load(); play(); }
     }, 3000);
     return () => { disposed = true; clearInterval(watch); timers.forEach(clearTimeout); closePeer(); hls?.destroy(); element.removeEventListener("playing", playing); element.removeEventListener("error", failed); element.pause(); element.removeAttribute("src"); element.load(); };
-  }, [viewer]);
+  }, [viewer, recording]);
 
   const channels = Math.min(32, Math.max(1, camera.maxVideoChannels ?? 2));
   return <section className="overflow-hidden rounded-xl border border-[var(--st-line,#d9e3e5)] bg-[#111718] text-white">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-3">
       <span role="status" className="text-xs font-semibold">{camera.online ? phase : "Camera offline"}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs">Channel <select aria-label="Camera channel" value={channel} onChange={event => onChannel(Number(event.target.value))} className="ml-1 min-h-10 rounded-md border border-white/20 bg-[#1b292b] px-2">{Array.from({ length: channels }, (_, index) => <option key={index} value={index + 1}>{index + 1}{index === 0 ? " · Road" : index === 1 ? " · Cabin" : ""}</option>)}</select></label>
+        <label className="text-xs">Channel <select aria-label="Camera channel" disabled={!!recording} value={channel} onChange={event => onChannel(Number(event.target.value))} className="ml-1 min-h-10 rounded-md border border-white/20 bg-[#1b292b] px-2">{Array.from({ length: channels }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}</select></label>
         <label className="text-xs">Quality <select aria-label="Video quality" value={quality} onChange={event => onQuality(event.target.value as "SD" | "HD")} className="ml-1 min-h-10 rounded-md border border-white/20 bg-[#1b292b] px-2"><option value="SD">SD · less data</option><option value="HD">HD</option></select></label>
       </div>
     </header>
     <div className="relative aspect-video bg-black"><video ref={video} controls autoPlay muted playsInline aria-label={`${camera.name}, channel ${channel} live video`} className="h-full w-full object-contain" />{!view && <div className="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center"><div><FiCamera className="mx-auto mb-3 text-3xl text-[#55bcb4]" /><p className="text-sm">{!camera.online ? "Camera is not connected" : requested ? "Connecting to camera…" : "Ready to watch live video"}</p></div></div>}</div>
     {error && <p role="alert" className="px-3 pt-3 text-sm text-amber-200">{error}</p>}
-    <footer className="flex flex-wrap gap-2 p-3"><button type="button" disabled={!camera.online} onClick={onStart} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#27837d] px-4 text-xs font-bold disabled:opacity-50"><FiPlay />{requested ? "Reconnect" : "Watch live"}</button><button type="button" onClick={onStop} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-4 text-xs font-bold"><FiSquare />Stop</button><button type="button" onClick={onRetry} aria-label="Retry live video" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-4 text-xs font-bold"><FiRefreshCw />Retry</button></footer>
+    <footer className="flex flex-wrap gap-2 p-3"><button type="button" disabled={!camera.online} onClick={onStart} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#27837d] px-4 text-xs font-bold disabled:opacity-50"><FiPlay />{requested ? "Reconnect" : recording ? "Play recording" : "Watch live"}</button><button type="button" onClick={onStop} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-4 text-xs font-bold"><FiSquare />Stop</button><button type="button" onClick={onRetry} aria-label="Retry video" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-4 text-xs font-bold"><FiRefreshCw />Retry</button></footer>
+    {recording && viewer && <RecordingControls viewer={viewer} recording={recording} paused={view?.state === "PAUSED"} />}
   </section>;
+}
+function RecordingControls({ viewer, recording, paused }: { viewer: string; recording: Recording; paused: boolean }) {
+  const [seek, setSeek] = useState(recording.start.slice(0, 19)), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  async function control(action: string) { setBusy(true); setError(""); try { const response = await fetch(`/api/video/playback/${viewer}/control`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...(action === "seek" ? { seekTime: seek + "Z" } : {}) }) }); const body = await response.json(); if (!response.ok) throw new Error(body.message || "Playback control unavailable"); } catch (cause) { setError(cause instanceof Error ? cause.message : "Playback control failed"); } finally { setBusy(false); } }
+  return <div className="flex flex-wrap items-center gap-3 border-t border-white/10 p-3 text-xs"><button className="min-h-10 rounded-lg bg-white/10 px-3" disabled={busy} onClick={() => void control(paused ? "resume" : "pause")}>{paused ? "Resume recording" : "Pause recorder"}</button><label>Seek (UTC) <input className="min-h-10 rounded bg-white/10 px-2" type="datetime-local" step="1" value={seek} min={recording.start.slice(0, 19)} max={recording.end.slice(0, 19)} onChange={event => setSeek(event.target.value)} /></label><button className="min-h-10 rounded-lg bg-white/10 px-3" disabled={busy} onClick={() => void control("seek")}>Seek</button>{error && <span role="alert" className="text-amber-200">{error}</span>}</div>;
 }

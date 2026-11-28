@@ -1415,7 +1415,7 @@ function FleetPage() {
     name: string;
   } | null>(null);
   const [detailsDeviceId, setDetailsDeviceId] = useState<string | null>(null);
-  const [mapStyle, setMapStyle] = useState("outdoors");
+  const [mapStyle, setMapStyle] = useState("hybrid");
   const [vehiclePanelOpen, setVehiclePanelOpen] = useState(true);
   const [pins, setPins] = useState<string[]>([]);
   const [fleetSort, setFleetSort] = useState("updated");
