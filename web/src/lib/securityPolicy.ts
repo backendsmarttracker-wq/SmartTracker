@@ -26,18 +26,26 @@ export function rejectCrossOriginWrite(request: Request, origins: Set<string>): 
   return false;
 }
 
-export function browserSecurityHeaders(nonce: string, production: boolean, apiOrigin?: string): Record<string,string> {
+export function browserSecurityHeaders(nonce: string, production: boolean, apiOrigin?: string, storageEndpoint?: string): Record<string,string> {
   if (!/^[A-Za-z0-9+/=]+$/.test(nonce)) throw new Error('Invalid CSP nonce');
   const api = apiOrigin && exactOrigin(apiOrigin) ? apiOrigin : '';
   const socket = api ? api.replace(/^http/, 'ws') : '';
+  // Trust the configured account endpoint only; no bucket-wide/cloud-provider wildcard.
+  let media = '';
+  try {
+    if (storageEndpoint) {
+      const endpoint = new URL(storageEndpoint);
+      if (endpoint.protocol === 'https:' && endpoint.hostname.endsWith('.r2.cloudflarestorage.com') && !endpoint.username && !endpoint.password && !endpoint.port && !endpoint.search && !endpoint.hash && ['', '/'].includes(endpoint.pathname)) media = endpoint.origin;
+    }
+  } catch { /* Invalid storage configuration grants no extra browser destination. */ }
   const policy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${production ? '' : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: https://api.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com ${api}`,
+    `img-src 'self' data: blob: https://api.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com ${api} ${media}`,
     "font-src 'self' data:",
-    `connect-src 'self' https://api.mapbox.com https://events.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com ${api} ${socket}${production ? '' : ' ws://localhost:3000 ws://127.0.0.1:3000'}`,
-    "worker-src 'self' blob:", "media-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+    `connect-src 'self' https://api.mapbox.com https://events.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com ${api} ${socket} ${media}${production ? '' : ' ws://localhost:3000 ws://127.0.0.1:3000'}`,
+    "worker-src 'self' blob:", `media-src 'self' blob: ${media}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
     ...(production ? ['upgrade-insecure-requests'] : []),
   ].join('; ').replace(/\s+/g, ' ').trim();
   return {

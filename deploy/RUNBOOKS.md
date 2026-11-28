@@ -3,8 +3,9 @@
 Target: one Hostinger VPS (4 vCPU, 16 GB RAM, 200 GB disk), Ubuntu 26.04 LTS, no control panel.
 The Compose limits retain the conservative 4 GB baseline until measured tuning is justified.
 Everything runs from the repository checkout at `/var/www/smarttracker` with secrets in
-`/etc/smarttracker/smarttracker.env` (root, 0600). Images come from CI only:
-`ghcr.io/<repo>/{backend,web}:<git-sha>`. Nothing is built on the server.
+`/etc/smarttracker/smarttracker.env` (root, 0600). Verify locally and build release images on
+the server using §2.1; hosted runners are disabled. Images retain the names
+`ghcr.io/<repo>/{backend,web}:<git-sha>`.
 
 | Path | Purpose |
 |---|---|
@@ -85,7 +86,7 @@ explicitly chooses temporary local-only backups, set `DEPLOY_BACKUP_MODE=local`;
 and checksum checks still gate migrations, but uploads are skipped and VPS loss would lose the backups.
 Switch back to `offsite` once remote storage is available. This command does not bootstrap those services.
 
-1. Confirm the CI run for the commit passed every job and published both images.
+1. Complete the workstation checks and build the exact revision using §2.1.
 2. `cd /var/www/smarttracker && sudo git fetch --prune && sudo git checkout --detach <sha>` (deploy scripts and
    configuration come from the same revision as the images).
 3. `sudo deploy/deploy.sh <sha>`. The script: checks the env file and disk, pulls images, starts the data
@@ -237,3 +238,63 @@ freshness, container health, device sockets and watchdog liveness. Failing timer
 `smarttracker-alert@.service`. Configure `ALERT_WEBHOOK_URL` and/or `ALERT_EMAIL_TO` (msmtp with
 `/etc/msmtprc`, mode 600). External uptime checks of `https://app.<domain>/login` and TCP 5023/5015 from
 outside the VPS are still required (not provided here).
+
+## 14. Private video evidence storage
+
+The backend uses private S3-compatible R2 storage with IPv4-only DNS, path-style requests and
+bounded multipart transfers. Set `VIDEO_STORAGE_ENDPOINT`, `VIDEO_STORAGE_BUCKET`,
+`VIDEO_STORAGE_REGION=auto`, `VIDEO_STORAGE_ACCESS_KEY_ID` and `VIDEO_STORAGE_SECRET_ACCESS_KEY`
+only in `/etc/smarttracker/smarttracker.env`. Keep the writer limited to this bucket and the VPS IPv4.
+The writer needs object read/write/delete and list permission; it cannot change bucket CORS.
+
+Direct browser playback needs a second bucket-scoped, **read-only** key with no source-IP restriction:
+`VIDEO_STORAGE_SIGNING_ACCESS_KEY_ID` and `VIDEO_STORAGE_SIGNING_SECRET_ACCESS_KEY`. This key stays
+on the server and only signs short-lived GET requests; users never receive its secret. The private
+bucket must allow GET/HEAD CORS from `https://smarttracker.cloud` and `https://www.smarttracker.cloud`,
+including the `Range` request header and exposed `Content-Length`, `Content-Range`, `Accept-Ranges`
+and `ETag` headers. Do not enable public bucket access. A writer-signed link may work on the VPS
+but fail with 403 in a user's browser because the signature retains the writer's IP restriction.
+Without both signing variables, uploads remain available but playback returns 503 and storage health
+reports `SIGNING_NOT_CONFIGURED`. Validate from outside the VPS before accepting this release.
+
+Empty storage settings allow local fallback. Partial/invalid settings leave the application running
+with storage unavailable and block local download fallback. A configured but unavailable provider
+keeps original files on the persistent upload volume and durable upload retries in `video_media`.
+No original is removed until the uploaded bytes pass SHA-256 verification and the database receipt
+commits. Provider exception messages, signed URLs and storage credentials must never enter logs.
+
+`GET /api/v1/video/media/{id}/link` enforces organisation/device scope, video licensing and the
+ownership boundary before issuing a private GET link. Links expire after at most 15 minutes and
+cannot outlive the object's retention deadline unless it is held. The legacy recorder file route
+redirects the browser to storage; it does not proxy a large media body through the API or web server.
+Legal holds require device-management access plus an administrator role and a reason, are audited,
+and cannot be set once deletion has been claimed. Already issued links remain valid until expiry.
+
+Routine, alarm and critical retention periods are 30, 90 and 180 days. Unclassified legacy recorder
+attachments use the conservative alarm tier. Their old timestamp is receipt time; `captured_at`
+remains unknown instead of fabricating a capture time. Device/ownership conflicts require review.
+The upload worker runs on a separate bounded executor so provider delays do not block tracking jobs.
+Daily retention runs at **03:30 Africa/Lagos**, skips holds and processes at most 100 expired items.
+Provider deletion success creates a retained catalogue tombstone. Failed deletion records a sanitized
+error class and waits until the next daily run. Monitor growing retry/backlog counts.
+
+After release, run these minimal commands with the current release SHA and production environment:
+
+```sh
+cd /var/www/smarttracker/deploy
+IMAGE_TAG=<full-sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm --no-deps backend video-storage-check
+IMAGE_TAG=<full-sha> docker compose --env-file /etc/smarttracker/smarttracker.env run --rm --no-deps backend video-media-migrate
+```
+
+The first command uploads, verifies, signs, downloads and deletes only a random disposable probe.
+It prints booleans, never a signed URL. It still requires a separate external-browser/CORS check.
+The migration scans UUID-named `.data` files and adjacent JSON receipts under `/app/uploads/mettax`,
+queues idempotent catalogue entries and attempts at most 10,000 uploads. Repeat safely after a
+restart or provider recovery. Unresolved ownership, invalid metadata or pending retries produce a
+nonzero exit status while preserving originals. Automatic discovery also runs in bounded batches.
+After verified upload, original `.data` bytes are removed; small JSON receipts stay for legacy links.
+No new recorder ports or firewall rules are introduced by storage alone.
+
+Rollback keeps the additive catalogue schema and every cloud object. A release predating cloud
+storage cannot serve originals that have already been moved off disk: restore a compatible application
+release to regain playback. Do not delete cloud objects, receipts or catalogue rows during rollback.

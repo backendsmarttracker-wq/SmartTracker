@@ -1,8 +1,8 @@
 # Smart Tracker production stack for one 4 GB VPS (Ubuntu 24.04, Docker Compose v2).
 #
 # Run only through deploy/deploy.sh (or `docker compose --env-file /etc/smarttracker/smarttracker.env -f compose.yml ...`).
-# Application images are built, scanned and published by CI as ghcr.io/<repo>/{backend,web}:<git-sha>;
-# nothing is built on the server. Every service receives only the variables it needs: the API never
+# Application images are verified locally and built by deploy/build-on-server.sh as
+# ghcr.io/<repo>/{backend,web}:<git-sha>. Every service receives only the variables it needs: the API never
 # receives migration credentials and the migrate job never receives API/provider secrets.
 #
 # Memory budget (4 GB): OS+Docker 400M · PostgreSQL 1G · API 1G · Traccar 512M · web 300M ·
@@ -187,6 +187,13 @@ services:
       TRACKPRO_MQTT_USER: ${TRACKPRO_MQTT_USER:-}
       TRACKPRO_MQTT_PASS: ${TRACKPRO_MQTT_PASS:-}
       TRACKPRO_METTAX_ENABLED: ${TRACKPRO_METTAX_ENABLED:-false}
+      VIDEO_STORAGE_ENDPOINT: ${VIDEO_STORAGE_ENDPOINT:-}
+      VIDEO_STORAGE_BUCKET: ${VIDEO_STORAGE_BUCKET:-}
+      VIDEO_STORAGE_REGION: ${VIDEO_STORAGE_REGION:-auto}
+      VIDEO_STORAGE_ACCESS_KEY_ID: ${VIDEO_STORAGE_ACCESS_KEY_ID:-}
+      VIDEO_STORAGE_SECRET_ACCESS_KEY: ${VIDEO_STORAGE_SECRET_ACCESS_KEY:-}
+      VIDEO_STORAGE_SIGNING_ACCESS_KEY_ID: ${VIDEO_STORAGE_SIGNING_ACCESS_KEY_ID:-}
+      VIDEO_STORAGE_SIGNING_SECRET_ACCESS_KEY: ${VIDEO_STORAGE_SIGNING_SECRET_ACCESS_KEY:-}
       TRACKPRO_METTAX_DEVICE_TIMEZONE: ${TRACKPRO_METTAX_DEVICE_TIMEZONE:-UTC}
       TRACKPRO_METTAX_UPLOAD_DIRECTORY: /app/uploads/mettax
       TRACKPRO_DASHCAM_STREAMING_ENABLED: ${TRACKPRO_DASHCAM_STREAMING_ENABLED:-false}
@@ -262,6 +269,8 @@ services:
       NODE_OPTIONS: "--max-old-space-size=192"
       TRACKPRO_API_BASE_URL: http://backend:8080
       SMARTTRACKER_ALLOWED_ORIGINS: ${WEB_ALLOWED_ORIGINS:?set WEB_ALLOWED_ORIGINS}
+      # Public account endpoint for CSP only; storage credentials never reach the web service.
+      VIDEO_STORAGE_ENDPOINT: ${VIDEO_STORAGE_ENDPOINT:-}
     tmpfs:
       - /tmp:size=32m
       - /app/.next/cache:size=64m,uid=65532,gid=65532

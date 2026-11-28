@@ -18,8 +18,19 @@
     <postgresql.version>42.7.14</postgresql.version>
     <log4j2.version>2.25.5</log4j2.version>
     <paho.version>1.2.5</paho.version>
+    <aws-sdk.version>2.59.10</aws-sdk.version>
   </properties>
   <dependencies>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <version>${aws-sdk.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>apache5-client</artifactId>
+      <version>${aws-sdk.version}</version>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-cache</artifactId>

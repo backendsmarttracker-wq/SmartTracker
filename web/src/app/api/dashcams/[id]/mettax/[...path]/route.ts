@@ -25,8 +25,15 @@ async function proxy(req: Request, context: { params: Promise<{ id: string; path
   }
   try {
     const response = await userFetch(`/api/v1/dashcams/${encodeURIComponent(id)}/mettax/${path.map(encodeURIComponent).join("/")}${new URL(req.url).search}`, {
-      method: req.method, headers, body,
+      method: req.method, headers, body, redirect: "manual",
     });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location=response.headers.get("location");
+      if (!location || path[0] !== "files" || path.length !== 2) return NextResponse.json({ message: "Invalid camera redirect" }, { status: 502 });
+      const destination=new URL(location);
+      if (destination.protocol !== "https:" || !destination.hostname.endsWith(".r2.cloudflarestorage.com")) return NextResponse.json({ message: "Invalid media destination" }, { status: 502 });
+      return new NextResponse(null, { status: 302, headers: { location, "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
+    }
     const responseHeaders = new Headers({ "cache-control": "no-store", "X-Content-Type-Options": "nosniff" });
     for (const key of ["content-type", "content-disposition", "content-length"]) { const value = response.headers.get(key); if (value) responseHeaders.set(key, value); }
     return new NextResponse(response.body, { status: response.status, headers: responseHeaders });

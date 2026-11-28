@@ -258,6 +258,11 @@ class MettaApplicationTest {
     before = commands.saveAndFlush(before);
     var file = files.store(camera.getId(), new byte[] {1, 2, 3}, "before.jpg", 0);
     mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
+        .andExpect(status().isForbidden());
+    UUID pack=UUID.randomUUID();
+    jdbc.update("INSERT INTO licence_packs(id,organisation_id,plan,duration_seconds,revoked,created_by,created_at) VALUES(?,?,'VIDEO_AI',86400,false,?,CURRENT_TIMESTAMP)",pack,camera.getOrganisation().getId(),((TrackProUserPrincipal)owner.getPrincipal()).userId());
+    jdbc.update("INSERT INTO licence_slots(id,pack_id,mint_pack_id,device_id,remaining_seconds,expires_at,assigned_at) VALUES(?,?,?,?,0,?,CURRENT_TIMESTAMP)",UUID.randomUUID(),pack,pack,camera.getId(),java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(3600)));
+    mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
         .andExpect(status().isOk());
     camera.setDataVisibleFrom(java.time.Instant.now().plusSeconds(1));
     camera = devices.saveAndFlush(camera);

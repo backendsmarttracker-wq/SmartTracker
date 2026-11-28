@@ -234,6 +234,15 @@ trackpro:
         status-command: ${SMS_ATC700_STATUS_COMMAND:${SMS_TELTONIKA_STATUS_COMMAND:STATUS}}
         immobilise-command: ${SMS_ATC700_IMMOBILISE_COMMAND:RELAY,1#}
         mobilise-command: ${SMS_ATC700_MOBILISE_COMMAND:RELAY,0#}
+  video:
+    storage:
+      endpoint: ${VIDEO_STORAGE_ENDPOINT:}
+      bucket: ${VIDEO_STORAGE_BUCKET:}
+      region: ${VIDEO_STORAGE_REGION:auto}
+      access-key-id: ${VIDEO_STORAGE_ACCESS_KEY_ID:}
+      secret-access-key: ${VIDEO_STORAGE_SECRET_ACCESS_KEY:}
+      signing-access-key-id: ${VIDEO_STORAGE_SIGNING_ACCESS_KEY_ID:}
+      signing-secret-access-key: ${VIDEO_STORAGE_SIGNING_SECRET_ACCESS_KEY:}
   scorecard:
     starting-score: 100
     deductions:

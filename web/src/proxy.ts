@@ -8,7 +8,7 @@ export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   let apiOrigin: string | undefined;
   try { apiOrigin = new URL(process.env.TRACKPRO_API_BASE_URL || 'http://localhost:8080').origin; } catch { /* Invalid server URL is rejected by the server helper. */ }
-  const security = browserSecurityHeaders(nonce, production, apiOrigin);
+  const security = browserSecurityHeaders(nonce, production, apiOrigin, process.env.VIDEO_STORAGE_ENDPOINT);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', security['Content-Security-Policy']);

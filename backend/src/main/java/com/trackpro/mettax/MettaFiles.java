@@ -22,7 +22,9 @@ public class MettaFiles {
    * {@code capturedAtEpochMs} is when this server began receiving the file (epoch milliseconds, kept numeric so any
    * mapper configuration can round-trip it); null only for files stored before it was recorded.
    */
-  public record Stored(UUID id, String name, long size, Long capturedAtEpochMs) {}
+  public record Stored(UUID id, String name, long size, Long capturedAtEpochMs,Integer type) {
+    public Stored(UUID id,String name,long size,Long capturedAtEpochMs){this(id,name,size,capturedAtEpochMs,null);}
+  }
 
   public static final class Upload {
     public final UUID deviceId, id = UUID.randomUUID();
@@ -47,6 +49,9 @@ public class MettaFiles {
   private final ObjectMapper json;
   private final ConcurrentMap<String, Grant> grants = new ConcurrentHashMap<>();
   private final Set<Upload> uploads = ConcurrentHashMap.newKeySet();
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.VideoMediaCatalogue catalogue;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.VideoLocalFiles mediaFiles;
+  private static final org.slf4j.Logger log=org.slf4j.LoggerFactory.getLogger(MettaFiles.class);
 
   public MettaFiles(
       @Value("${trackpro.mettax.upload-directory:./uploads/mettax}") String directory,
@@ -127,6 +132,10 @@ public class MettaFiles {
     if (u == null || !u.name.equals(name) || u.type != type || u.size != size)
       throw new IllegalArgumentException("Unexpected upload completion");
     synchronized (u) {
+      if(!uploads.contains(u)){
+        if(Files.isRegularFile(root.resolve(u.deviceId.toString()).resolve(u.id+".json")))return new Writer().string8(name).u8(type).u8(0).u8(0).array();
+        throw new IllegalArgumentException("Attachment transfer is no longer active");
+      }
       List<long[]> gaps = new ArrayList<>();
       long cursor = 0;
       for (var range : u.ranges.entrySet()) {
@@ -143,14 +152,13 @@ public class MettaFiles {
       for (int i = 0; i < Math.min(gaps.size(), 255); i++)
         w.u32(gaps.get(i)[0]).u32(gaps.get(i)[1]);
       if (gaps.isEmpty()) {
-        Files.move(
-            u.part,
-            root.resolve(u.deviceId.toString()).resolve(u.id + ".data"),
-            StandardCopyOption.ATOMIC_MOVE);
-        json.writeValue(
-            root.resolve(u.deviceId.toString()).resolve(u.id + ".json").toFile(),
-            new Stored(u.id, name, size, u.started.toEpochMilli()));
+        Path metadata=root.resolve(u.deviceId.toString()).resolve(u.id+".json"),temporary=metadata.resolveSibling(u.id+".json.part");
+        json.writeValue(temporary.toFile(),new Stored(u.id,name,size,u.started.toEpochMilli(),type));
+        Files.move(temporary,metadata,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        Files.move(u.part,root.resolve(u.deviceId.toString()).resolve(u.id+".data"),StandardCopyOption.ATOMIC_MOVE);
         uploads.remove(u);
+        if(catalogue!=null&&mediaFiles!=null)try{catalogue.stage(mediaFiles.read(u.deviceId,u.id));}
+        catch(RuntimeException|IOException deferred){log.warn("Video catalogue enqueue deferred ({})",deferred.getClass().getSimpleName());}
       }
       return w.array();
     }
@@ -179,7 +187,7 @@ public class MettaFiles {
           offset,
           Arrays.copyOfRange(bytes, offset, Math.min(bytes.length, offset + 65536)));
     completion(u, name, type, bytes.length);
-    return new Stored(u.id, name, u.size, u.started.toEpochMilli());
+    return new Stored(u.id, name, u.size, u.started.toEpochMilli(),type);
   }
 
   public Path path(UUID device, UUID file) {

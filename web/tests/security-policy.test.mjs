@@ -29,3 +29,10 @@ test('development eval allowance is not present in production and nonce cannot i
   assert.ok(browserSecurityHeaders('bm9uY2U=',false)['Content-Security-Policy'].includes('unsafe-eval'));
   assert.throws(()=>browserSecurityHeaders("bad'; default-src *",true));
 });
+test('private media permits only the configured account endpoint in media, image and fetch policies',()=>{
+  const endpoint='https://test-account.r2.cloudflarestorage.com';
+  const policy=browserSecurityHeaders('bm9uY2U=',true,undefined,endpoint)['Content-Security-Policy'];
+  for(const directive of ['media-src','img-src','connect-src'])assert.ok(policy.split(';').find(value=>value.trim().startsWith(directive)).includes(endpoint));
+  assert.ok(!policy.includes('https://*.r2.cloudflarestorage.com'));
+  for(const invalid of ['https://attacker.example','http://test-account.r2.cloudflarestorage.com','https://name:secret@test-account.r2.cloudflarestorage.com','https://test-account.r2.cloudflarestorage.com/injected','https://test-account.r2.cloudflarestorage.com:4430'])assert.ok(!browserSecurityHeaders('bm9uY2U=',true,undefined,invalid)['Content-Security-Policy'].includes('test-account'));
+});

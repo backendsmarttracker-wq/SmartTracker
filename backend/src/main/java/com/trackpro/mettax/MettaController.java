@@ -19,6 +19,9 @@ public class MettaController {
   private final MettaConnections connections;
   private final MettaFiles files;
   private final org.springframework.beans.factory.ObjectProvider<MettaMediaServer> media;
+  @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.VideoStorage videoStorage;
+  @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.VideoMediaService videoMedia;
+  @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.VideoMediaCatalogue videoCatalogue;
 
   public MettaController(
       MettaCommandService commands,
@@ -124,7 +127,7 @@ public class MettaController {
       @PathVariable UUID fileId,
       @RequestParam(defaultValue = "0") int offset,
       @RequestParam(defaultValue = "100") int limit) {
-    var device = dashcams.requireAccessibleDashcam(deviceId);
+    var device = dashcams.requireLicensedDashcam(deviceId);
     if (offset < 0 || limit < 1 || limit > 100)
       throw new com.trackpro.exception.BadRequestException("Invalid telemetry page");
     try {
@@ -133,7 +136,10 @@ public class MettaController {
         throw new com.trackpro.exception.BadRequestException(
             "This file does not contain 64-byte telemetry records");
       List<Object> rows = new ArrayList<>();
-      try (var input = new java.io.RandomAccessFile(files.path(deviceId, fileId).toFile(), "r")) {
+      if(videoStorage!=null&&videoStorage.required()){
+        byte[] data=videoMedia.telemetry(deviceId,fileId,offset,limit);
+        for(int i=0;i+64<=data.length;i+=64)rows.add(MettaReports.attachmentTelemetry(java.util.Arrays.copyOfRange(data,i,i+64)));
+      }else try (var input = new java.io.RandomAccessFile(files.path(deviceId, fileId).toFile(), "r")) {
         input.seek((long) offset * 64);
         for (int i = 0; i < limit && input.getFilePointer() < input.length(); i++) {
           byte[] record = new byte[64];
@@ -151,9 +157,14 @@ public class MettaController {
 
   @GetMapping("/files/{fileId}")
   public ResponseEntity<Resource> file(@PathVariable UUID deviceId, @PathVariable UUID fileId) {
-    var device = dashcams.requireAccessibleDashcam(deviceId);
+    var device = dashcams.requireLicensedDashcam(deviceId);
     try {
       var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom());
+      if(videoStorage!=null&&videoStorage.required()){
+        var row=videoCatalogue.find(fileId).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Video evidence is awaiting cloud storage"));
+        if(!row.device().equals(deviceId))throw new NotFoundException("Camera file not found");
+        return ResponseEntity.status(HttpStatus.FOUND).header("Cache-Control","private, no-store").location(java.net.URI.create(videoMedia.link(fileId).url())).build();
+      }
       Resource resource = new FileSystemResource(files.path(deviceId, fileId));
       if (!resource.exists()) throw new NotFoundException("Camera file not found");
       return ResponseEntity.ok()

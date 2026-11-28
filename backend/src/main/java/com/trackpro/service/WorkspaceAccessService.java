@@ -72,7 +72,7 @@ public class WorkspaceAccessService {
             return module.equals("sims")?"control":"maintenance";
         }
         if(path.startsWith("/api/v1/reports/fuel-")||path.startsWith("/api/v1/fuel")||path.startsWith("/api/v1/telemetry/fuel"))return "fuel";
-        if(path.startsWith("/api/v1/reports/video-")||path.startsWith("/api/v1/dashcams")||path.startsWith("/api/v1/scorecards")||path.startsWith("/api/v1/driver-scores"))return "video";
+        if(path.startsWith("/api/v1/reports/video-")||path.startsWith("/api/v1/video")||path.startsWith("/api/v1/dashcams")||path.startsWith("/api/v1/scorecards")||path.startsWith("/api/v1/driver-scores"))return "video";
         if(path.startsWith("/api/v1/reports/maintenance-")||List.of("maintenance","documents","document-files","expenses","vendors","consigners","elock","tyres").stream().anyMatch(module->path.startsWith("/api/v1/"+module)))return "maintenance";
         if(path.startsWith("/api/v1/reports/"))return "reports";
         if(path.startsWith("/api/v1/playback")||path.startsWith("/api/v1/trips")||path.startsWith("/api/v1/routes"))return "history";
