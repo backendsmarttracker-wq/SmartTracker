@@ -17,8 +17,9 @@ public class VideoProcessingWorker implements AutoCloseable {
         if(!properties.enabled()||!storage.configured())return false;var job=catalogue.claim();if(job==null)return false;Path directory=null;
         try{
             if(job.source().bytes()>VideoEvidenceTranscoder.MAX_INPUT)throw new VideoEvidenceTranscoder.Review("Original retained; evidence exceeds the conversion size limit");directory=files.work(job.lease());Path input=directory.resolve("source.data");long bytes=0,nextRenew=8L*1024*1024;
+            long downloadDeadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(5);
             try(var source=storage.get(job.source().key());var output=Files.newOutputStream(input,StandardOpenOption.CREATE_NEW)){
-                byte[] buffer=new byte[65536];int size;while((size=source.read(buffer))!=-1){bytes+=size;if(bytes>job.source().bytes())throw new IOException("Stored evidence size changed");output.write(buffer,0,size);if(bytes>=nextRenew){catalogue.renew(job);nextRenew=bytes+8L*1024*1024;}}
+                byte[] buffer=new byte[65536];int size;while((size=source.read(buffer))!=-1){if(System.nanoTime()>downloadDeadline||Thread.currentThread().isInterrupted())throw new IOException("Evidence download exceeded its processing time budget");bytes+=size;if(bytes>job.source().bytes())throw new IOException("Stored evidence size changed");output.write(buffer,0,size);if(bytes>=nextRenew){catalogue.renew(job);nextRenew=bytes+8L*1024*1024;}}
             }
             if(bytes!=job.source().bytes()||!VideoStorage.sha256(input).equals(job.source().sha256()))throw new IOException("Stored evidence integrity mismatch");
             var probe=transcode.probe(input);catalogue.renew(job);
@@ -31,6 +32,6 @@ public class VideoProcessingWorker implements AutoCloseable {
         return true;
     }
     @org.springframework.scheduling.annotation.Scheduled(initialDelay=45000,fixedDelay=15000)
-    public void drain(){if(!properties.enabled()||!storage.configured()||!active.compareAndSet(false,true))return;executor.execute(()->{try{processOne();}finally{active.set(false);}});}
+    public void drain(){if(!properties.enabled()||!storage.configured()||!active.compareAndSet(false,true))return;executor.execute(()->{try{catalogue.reconcile(100);processOne();}catch(Exception unavailable){org.slf4j.LoggerFactory.getLogger(VideoProcessingWorker.class).warn("Evidence recovery deferred ({})",unavailable.getClass().getSimpleName());}finally{active.set(false);}});}
     @Override @jakarta.annotation.PreDestroy public void close(){executor.shutdownNow();}
 }

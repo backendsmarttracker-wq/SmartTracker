@@ -18,6 +18,8 @@ public class RecorderCommandService {
     private final JdbcTemplate jdbc;private final RecorderIdentityService identities;private final MettaConnections connections;private final ObjectMapper json;private final TransactionTemplate tx;
     @org.springframework.beans.factory.annotation.Autowired private RecorderProperties properties;
     @org.springframework.beans.factory.annotation.Autowired(required=false) private RecordingResourceStore resources;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.beans.factory.ObjectProvider<VideoRecorderSettings> settings;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private VideoCommandClock commandClock;
     @org.springframework.beans.factory.annotation.Value("${trackpro.mettax.device-timezone:Africa/Lagos}") private String deviceTimezone="Africa/Lagos";
     private record Downlink(long version,int protocolVersion,Instant expires,List<byte[]> packets){}
     private final Map<String,Downlink> downlinks=new java.util.concurrent.ConcurrentHashMap<>();
@@ -25,17 +27,25 @@ public class RecorderCommandService {
     public record Result(UUID id,String command,String status,int sequence,int messageId,String arguments,String response,Instant createdAt){}
     private static Result result(Map<String,Object> row){return new Result((UUID)row.get("id"),(String)row.get("command"),(String)row.get("status"),((Number)row.get("sequence")).intValue(),((Number)row.get("message_id")).intValue(),(String)row.get("arguments"),(String)row.get("response"),com.trackpro.service.SqlInstant.read(row.get("created_at")));}
     private static String fingerprint(String command,byte[] bytes){try{var digest=MessageDigest.getInstance("SHA-256");digest.update(command.getBytes(StandardCharsets.UTF_8));return HexFormat.of().formatHex(digest.digest(bytes));}catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
+    private static JsonNode canonical(JsonNode value){if(value.isObject()){var result=com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();var keys=new TreeSet<String>();value.fieldNames().forEachRemaining(keys::add);for(String key:keys)if(!key.equals("_clock"))result.set(key,canonical(value.get(key)));return result;}if(value.isArray()){var result=com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();value.forEach(item->result.add(canonical(item)));return result;}return value;}
     public Result send(UUID device,String command,JsonNode args,UUID request){
-        if(command!=null&&Set.of("live","liveControl","playback","playbackControl").contains(command))throw new BadRequestException("Use the managed video viewing and playback controls");
+        if("passthrough".equals(command))VideoCabinService.administrator();
+        if(command!=null&&Set.of("live","liveControl","playback","playbackControl","upload","uploadControl").contains(command))throw new BadRequestException("Use the managed video viewing and recording controls");
         return issue(identities.require(device,PlatformCapability.DEVICE_MANAGE),command,args,request,CurrentUser.userId());
     }
     Result managed(RecorderIdentityService.Identity identity,String command,JsonNode args,UUID request){
         identities.validate(identity);return issue(identity,command,args,request,null);
     }
+    Result recording(RecorderIdentityService.Identity identity,JsonNode args,UUID request,UUID actor){identities.validate(identity);return issue(identity,"upload",args,request,actor);}
+    Result recordingControl(RecorderIdentityService.Identity identity,JsonNode args,UUID request,UUID actor){identities.validate(identity);return issue(identity,"uploadControl",args,request,actor);}
     private Result issue(RecorderIdentityService.Identity identity,String command,JsonNode args,UUID request,UUID actor){
         if(request==null)throw new BadRequestException("A command request ID is required");
+        if(command==null||args==null||!args.isObject()||args.toString().length()>20000)throw new BadRequestException("Provide bounded recorder command arguments");
+        String hash=fingerprint(command,canonical(args).toString().getBytes(StandardCharsets.UTF_8));
+        var replay=jdbc.queryForList("SELECT * FROM video_recorder_commands WHERE id=?",request);if(!replay.isEmpty()){var row=replay.get(0);identities.validate(identity);if(!identity.device().equals(row.get("device_id"))||!identity.organisation().equals(row.get("organisation_id"))||identity.version()!=((Number)row.get("credential_version")).longValue()||!Objects.equals(actor,row.get("actor_id"))||!hash.equals(row.get("request_hash")))throw new BadRequestException("Command request ID was already used for another action");return result(row);}
+        if(commandClock!=null&&Set.of("recordings","upload","playback","playbackControl").contains(command))try{args=commandClock.prepare(identity.device(),args);}catch(java.time.DateTimeException invalid){throw new BadRequestException("Choose valid recording times");}
         if(command!=null&&Set.of("recordings","upload","playback").contains(command)&&identity.boundary()!=null){
-            try{String start=args==null?"":args.path("startTime").asText();if(start.isBlank()||java.time.LocalDateTime.parse(start).atZone(java.time.ZoneId.of(deviceTimezone)).toInstant().isBefore(identity.boundary()))throw new BadRequestException("Recordings must start after this vehicle's account assignment");}
+            try{Instant start=VideoCommandClock.platformTime(args,"startTime",java.time.ZoneId.of(deviceTimezone));if(start==null||start.isBefore(identity.boundary()))throw new BadRequestException("Recordings must start after this vehicle's account assignment");}
             catch(java.time.DateTimeException invalid){throw new BadRequestException("Choose a valid recording start time");}
         }
         UUID device=identity.device();final RecorderProtocol.Command encoded;
@@ -45,7 +55,6 @@ public class RecorderCommandService {
         }
         try{encoded=RecorderProtocol.encode(command,args);}catch(IllegalArgumentException invalid){throw new BadRequestException(invalid.getMessage());}
         if(args.has("channel")){int selected=args.path("channel").asInt();var channels=jdbc.queryForObject("SELECT max_video_channels FROM video_recorders WHERE device_id=?",Integer.class,device);if(channels!=null&&selected>channels)throw new BadRequestException("This channel exceeds the recorder's reported capability");}
-        String hash=fingerprint(command,encoded.body());
         Result claimed=tx.execute(status->{
             jdbc.queryForList("SELECT id FROM devices WHERE id=? FOR UPDATE",device);identities.validate(identity);
             jdbc.queryForList("SELECT device_id FROM video_recorders WHERE device_id=? FOR UPDATE",device);
@@ -114,7 +123,7 @@ public class RecorderCommandService {
         jdbc.update("UPDATE video_recorder_commands SET status=?,response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND sequence=? AND message_id=? AND status IN ('SENT','ACCEPTED')",status,json.createObjectNode().put("result",code).toString(),identity.device(),identity.version(),sequence,message);
     }
     public void capabilities(RecorderIdentityService.Identity identity,byte[] bytes){var capabilities=RecorderProtocol.capabilities(bytes);jdbc.update("UPDATE video_recorders SET max_video_channels=?,capabilities=?,capabilities_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=?",capabilities.get("supportedVideoChannels"),json.valueToTree(capabilities).toString(),identity.device(),identity.version());jdbc.update("UPDATE video_recorder_commands SET status='COMPLETED',response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND message_id=36867 AND status IN ('SENT','ACCEPTED')",json.valueToTree(capabilities).toString(),identity.device(),identity.version());}
-    public void parameterReply(RecorderIdentityService.Identity identity,byte[] bytes){var reply=RecorderProtocol.parameterReply(bytes);jdbc.update("UPDATE video_recorder_commands SET status='COMPLETED',response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND sequence=? AND message_id=33028 AND status IN ('SENT','ACCEPTED')",json.valueToTree(reply).toString(),identity.device(),identity.version(),reply.get("responseSequence"));}
+    public void parameterReply(RecorderIdentityService.Identity identity,byte[] bytes){var reply=RecorderProtocol.parameterReply(bytes);int changed=jdbc.update("UPDATE video_recorder_commands SET status='COMPLETED',response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND sequence=? AND message_id=33028 AND status IN ('SENT','ACCEPTED')",json.valueToTree(reply).toString(),identity.device(),identity.version(),reply.get("responseSequence"));if(changed>0&&settings!=null&&settings.getIfAvailable()!=null)settings.getObject().received(identity,reply);}
     public void recordingReply(RecorderIdentityService.Identity identity,int message,byte[] bytes){
         if(message==0x1205&&resources!=null){resources.accept(identity,bytes);return;}
         var reader=new MettaCodec.Reader(bytes);int sequence=reader.u16();var response=json.createObjectNode();String status;int command;

@@ -14,7 +14,8 @@ class AlertRuleCatalogueTest {
     @Test void migrationSeedMatchesTheCatalogue() throws Exception {
         String sql = Files.readString(Path.of("src/main/resources/db/migration/V75__alert_rules.sql"))
                 + Files.readString(Path.of("src/main/resources/db/migration/V79__fuel_history_reconciliation.sql"))
-                + Files.readString(Path.of("src/main/resources/db/migration/V88__licence_expiry_notices.sql"));
+                + Files.readString(Path.of("src/main/resources/db/migration/V88__licence_expiry_notices.sql"))
+                + Files.readString(Path.of("src/main/resources/db/migration/V93__video_event_operations.sql"));
         var row = Pattern.compile("[(]'([^']+)', '([A-Z_]+)', (true|false), '([^']*)'[)]").matcher(sql);
         var seeded = new LinkedHashMap<String, Boolean>();
         while (row.find()) {

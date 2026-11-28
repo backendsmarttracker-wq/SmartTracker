@@ -5,7 +5,7 @@ import com.trackpro.alert.AlertType;
 /** Keys shared with the existing alert-preference form. Unknown kinds never imply opt-in. */
 public final class AlertPreferenceKey {
     private AlertPreferenceKey(){}
-    public static String of(AlertType type){return switch(type){
+    public static String of(AlertType type){if(type.name().startsWith("VIDEO_")||type==AlertType.DASHCAM_ALERT)return "dashcam";return switch(type){
         case OVERSPEED->"overspeed";case HARSH_ACCEL->"acceleration";case HARSH_BRAKE->"braking";case HARSH_CORNERING->"cornering";
         case LOW_FUEL,FUEL_DRAINAGE->"fuelTheft";case GEOFENCE_ENTER,GEOFENCE_EXIT,POI_ENTER,POI_EXIT->"geofence";
         case LOW_INTERNAL_BATTERY->"deviceLowBattery";case LOW_EXTERNAL_BATTERY->"vehicleBatteryLimit";
@@ -18,5 +18,5 @@ public final class AlertPreferenceKey {
         case DEVICE_TAMPER->"antennaTamper";case TOWING->"unexpectedMovement";case POWER_RESTORED->"powerCut";case DEVICE_OFFLINE->"gpsSignalLoss";
         default->null;
     };}
-    public static String module(AlertType type){return switch(type){case LOW_FUEL,FUEL_DRAINAGE,FUEL_REFUEL->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
+    public static String module(AlertType type){if(type.name().startsWith("VIDEO_"))return "video";return switch(type){case LOW_FUEL,FUEL_DRAINAGE,FUEL_REFUEL->"fuel";case DASHCAM_ALERT->"video";default->"control";};}
 }

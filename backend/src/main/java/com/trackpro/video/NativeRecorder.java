@@ -19,4 +19,8 @@ public class NativeRecorder {
     @Column(name="last_seen_at") public Instant lastSeenAt;
     @Column(name="capabilities_at") public Instant capabilitiesAt;
     @Column(name="created_at",nullable=false) public Instant createdAt;
+    @Column(name="protocol_profile",nullable=false,length=20) @org.hibernate.annotations.ColumnDefault("'STANDARD'") public String protocolProfile="STANDARD";
+    @Column(name="device_timezone",length=64) public String deviceTimezone;
+    @Column(name="clock_offset_ms") public Long clockOffsetMs;
+    @Column(name="clock_confirmed_at") public Instant clockConfirmedAt;
 }

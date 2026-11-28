@@ -108,7 +108,7 @@ public class RealtimeAuthorization {
                 if(destination.endsWith("/alerts")&&body.path("alertType").asText().contains("FUEL")){
                     if(!snapshot.permits("/api/v1/telemetry/fuel/latest","GET"))return false;module="fuel";
                 }
-                if(destination.endsWith("/alerts")&&body.path("alertType").asText().equals("DASHCAM_ALERT")){
+                if(destination.endsWith("/alerts")&&(body.path("alertType").asText().equals("DASHCAM_ALERT")||body.path("alertType").asText().startsWith("VIDEO_"))){
                     if(!snapshot.permits("/api/v1/dashcams","GET"))return false;module="video";
                 }
                 return grant(session.userId(),deviceId,module).permits(capturedAt(body));

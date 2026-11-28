@@ -30,11 +30,15 @@ public class VideoMediaService {
         licences.require(device.getId(),"video");return row;
     }
     public Link link(UUID id){
+        return link(id,false);
+    }
+    public Link link(UUID id,boolean download){
         var row=require(id,PlatformCapability.DEVICE_READ);
         if(row.deleted()!=null||!row.legalHold()&&!row.expires().isAfter(Instant.now())||row.state().equals("DELETING"))throw new ResponseStatusException(HttpStatus.GONE,"Video evidence has expired or been removed");
         if(!row.state().equals("STORED"))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Video evidence is awaiting verified cloud storage");
         Instant now=Instant.now();var lifetime=row.legalHold()||row.expires().isAfter(now.plus(VideoStorage.LINK_LIFETIME))?VideoStorage.LINK_LIFETIME:java.time.Duration.between(now,row.expires());
-        try{return new Link(storage.presignedGet(row.key(),lifetime),now.plus(lifetime),row.contentType(),row.bytes(),row.sha256());}
+        String extension=switch(row.contentType()){case "video/mp4"->"mp4";case "image/webp"->"webp";case "image/jpeg"->"jpg";case "image/png"->"png";default->"bin";};
+        try{return new Link(download?storage.presignedGet(row.key(),lifetime,"evidence-"+id+"."+extension):storage.presignedGet(row.key(),lifetime),now.plus(lifetime),row.contentType(),row.bytes(),row.sha256());}
         catch(RuntimeException unavailable){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Video playback signing is unavailable");}
     }
     public Summary hold(UUID id,boolean enabled,String reason){

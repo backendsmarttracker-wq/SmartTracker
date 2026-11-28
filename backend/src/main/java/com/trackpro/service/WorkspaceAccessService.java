@@ -21,7 +21,7 @@ public class WorkspaceAccessService {
             String module=moduleFor(path);if(module==null)return true;
             String access=moduleAccess.getOrDefault(module,"NONE");if(access.equals("NONE"))return false;
             boolean read=List.of("GET","HEAD","OPTIONS").contains(method);
-            boolean personal=path.equals("/api/v1/users/me")||path.startsWith("/api/v1/fleet-records/preferences")||path.startsWith("/api/v1/telemetry/alert-settings");
+            boolean personal=path.equals("/api/v1/video/preferences")||path.equals("/api/v1/users/me")||path.startsWith("/api/v1/fleet-records/preferences")||path.startsWith("/api/v1/telemetry/alert-settings");
             boolean assistantRead=(path.startsWith("/api/v1/assistant")||path.startsWith("/api/fleet-ai"))&&!path.contains("/actions");
             return read||personal||assistantRead||access.equals("WRITE");
         }
@@ -51,6 +51,7 @@ public class WorkspaceAccessService {
     }
     private JsonNode parse(String json){try{return mapper.readTree(json);}catch(com.fasterxml.jackson.core.JsonProcessingException malformed){throw new IllegalStateException("Workspace access policy could not be read",malformed);}}
     public static String moduleFor(String path){
+        if(path.startsWith("/api/v1/public/video-evidence/"))return null; // Public capabilities are revalidated by the evidence handler.
         if(path.startsWith("/api/v1/public/location-shares/"))return null; // Public token and expiry boundary enforced by its handler.
         if(path.equals("/api/v1/location-shares")||path.startsWith("/api/v1/location-shares/"))return "control";
         if(path.startsWith("/api/v1/reports/fuel-"))return "fuel";

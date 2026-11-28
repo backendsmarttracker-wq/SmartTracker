@@ -109,6 +109,10 @@ public final class AlertRuleCatalogue {
                 "Tracker reports GPS jamming.");
         add(AlertType.POWER_RESTORED, "Power restored", POWER, AlertSeverity.LOW, List.of(), none, false,
                 "Tracker reconnected to the vehicle battery.");
+        for(var type:AlertType.values())if(type.name().startsWith("VIDEO_")){
+            String label=type.name().substring(6).toLowerCase(Locale.ROOT).replace('_',' ');label=Character.toUpperCase(label.charAt(0))+label.substring(1);
+            add(type,label,VIDEO,type==AlertType.VIDEO_FORWARD_COLLISION||type==AlertType.VIDEO_PEDESTRIAN_COLLISION?AlertSeverity.CRITICAL:type==AlertType.VIDEO_SMOKING?AlertSeverity.MEDIUM:AlertSeverity.HIGH,List.of(),none,true,"Recorder-reported "+label.toLowerCase(Locale.ROOT)+"; configure recipients and cooldown in the alert rule.");
+        }
     }
 
     /** Every enum value has an entry; a value added later without a catalogue row gets a neutral, opt-in entry. */

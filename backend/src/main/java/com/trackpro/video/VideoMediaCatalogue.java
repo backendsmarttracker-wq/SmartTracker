@@ -68,13 +68,14 @@ public class VideoMediaCatalogue {
             SELECT * FROM video_media WHERE legal_hold=false AND deleted_at IS NULL AND expires_at<=CURRENT_TIMESTAMP
               AND (next_delete_at IS NULL OR next_delete_at<=CURRENT_TIMESTAMP)
               AND (upload_state='STORED' OR (upload_state='DELETING' AND lease_until<CURRENT_TIMESTAMP))
-            ORDER BY expires_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+            ORDER BY coalesce(next_delete_at,expires_at),expires_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
             """);if(rows.isEmpty())return null;
         UUID id=(UUID)rows.get(0).get("id"),token=UUID.randomUUID();
         jdbc.update("UPDATE video_media SET upload_state='DELETING',delete_attempts=delete_attempts+1,lease_token=?,lease_until=? WHERE id=? AND legal_hold=false",token,Timestamp.from(Instant.now().plusSeconds(300)),id);
         return row(jdbc.queryForMap("SELECT * FROM video_media WHERE id=?",id));
     });}
     public void deleted(Row row){jdbc.update("UPDATE video_media SET upload_state='DELETED',deleted_at=CURRENT_TIMESTAMP,last_delete_error=NULL,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=? AND upload_state='DELETING' AND legal_hold=false",row.id(),row.token());}
-    public void deleteFailed(Row row,Exception error){jdbc.update("UPDATE video_media SET upload_state='STORED',last_delete_error=?,next_delete_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=? AND upload_state='DELETING'",safeError(error),Timestamp.from(Instant.now().plus(Duration.ofHours(23))),row.id(),row.token());}
+    public void deleteFailed(Row row,Exception error){Integer attempts=jdbc.queryForObject("SELECT delete_attempts FROM video_media WHERE id=?",Integer.class,row.id());long delay=Math.min(3600,60L<<Math.min(6,Math.max(0,(attempts==null?1:attempts)-1)));jdbc.update("UPDATE video_media SET upload_state='STORED',last_delete_error=?,next_delete_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=? AND upload_state='DELETING'",safeError(error),Timestamp.from(Instant.now().plusSeconds(delay)),row.id(),row.token());}
+    public boolean hasDeleteBacklog(){return !jdbc.queryForList("SELECT id FROM video_media WHERE deleted_at IS NULL AND legal_hold=false AND expires_at<=CURRENT_TIMESTAMP AND upload_state IN ('STORED','DELETING') LIMIT 1").isEmpty();}
     static String safeError(Exception error){return error.getClass().getSimpleName();}
 }
