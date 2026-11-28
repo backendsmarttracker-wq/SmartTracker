@@ -1,5 +1,6 @@
 "use client";
 
+import RouteDownloads from "@/components/signature/RouteDownloads";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -44,6 +45,20 @@ type Playback = {
   maxSpeedKph: number;
   truncated?: boolean;
   sampled?: boolean;
+  trips?: Trip[];
+  movingSeconds?: number;
+  idleSeconds?: number;
+  stoppedSeconds?: number;
+};
+type Trip = {
+  number: number;
+  startTime: string;
+  endTime: string;
+  distanceM: number;
+  durationSeconds: number;
+  idleSeconds: number;
+  maxSpeedKph: number;
+  averageSpeedKph: number;
 };
 type Segment = {
   startIndex: number;
@@ -81,6 +96,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [queryRequested, setQueryRequested] = useState(validRange && !!initial.get("deviceId"));
@@ -214,6 +230,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
     }
     if (value === "six-hours")
       start.setTime(end.getTime() - 6 * 60 * 60 * 1000);
+    if (value === "day") start.setTime(end.getTime() - 24 * 60 * 60 * 1000);
+    if (value === "week") start.setTime(end.getTime() - 7 * 24 * 60 * 60 * 1000);
     if (value !== "custom") {
       setFrom(localInput(start));
       setTo(localInput(end));
@@ -221,27 +239,14 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   }
 
   function exportPlayback() {
-    if (!points.length) return;
-    const csv = [
-      "time,latitude,longitude,speed_kph,heading,ignition,voltage_mv",
-      ...points.map((point) =>
-        [
-          point.eventTime,
-          point.latitude,
-          point.longitude,
-          point.speedKph ?? 0,
-          point.headingDeg ?? 0,
-          point.ignition ?? false,
-          point.voltageMv ?? "",
-        ].join(","),
-      ),
-    ].join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${playback?.deviceName || "vehicle"}-history.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    setDownloadsOpen((open) => !open);
+  }
+
+  function jumpToTrip(trip: Trip) {
+    const begin = new Date(trip.startTime).getTime();
+    const index = points.findIndex((point) => new Date(point.eventTime).getTime() >= begin);
+    setCursor(index < 0 ? 0 : index);
+    setPlaying(true);
   }
 
   return (
@@ -311,6 +316,23 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           }}
         />
 
+        {downloadsOpen && deviceId && from && to && <RouteDownloads deviceId={deviceId} from={from} to={to} scope={scope} onClose={() => setDownloadsOpen(false)} />}
+        {playback?.trips && playback.trips.length > 0 && (
+          <section className="st-card st-card-body" aria-label="Trips" style={{ margin: "8px 12px" }}>
+            <strong>{playback.trips.length} trip{playback.trips.length === 1 ? "" : "s"}</strong>
+            <small className="st-muted" style={{ display: "block" }}>Moving {formatDuration(playback.movingSeconds ?? 0)} · Idle {formatDuration(playback.idleSeconds ?? 0)} · Parked {formatDuration(playback.stoppedSeconds ?? 0)}</small>
+            <ol style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+              {playback.trips.map((trip) => (
+                <li key={trip.number}>
+                  <button type="button" className="st-button" onClick={() => jumpToTrip(trip)} style={{ width: "100%", height: "auto", padding: "6px 10px", display: "flex", justifyContent: "space-between", gap: 8, textAlign: "left" }} aria-label={`Replay trip ${trip.number}`}>
+                    <span><b>Trip {trip.number}</b><small className="st-muted" style={{ display: "block" }}>{new Date(trip.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – {new Date(trip.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {formatDuration(trip.durationSeconds)}</small></span>
+                    <span style={{ textAlign: "right" }}>{formatDistance(trip.distanceM)}<small className="st-muted" style={{ display: "block" }}>max {Math.round(trip.maxSpeedKph)} km/h</small></span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         {playback?.truncated && <p className="st-error" role="status">This period has more than 200,000 positions; the replay and totals stop there. Choose a shorter period.</p>}
         {playback?.sampled && <p className="st-muted" role="status">The route is sampled for this period. Choose a shorter period to inspect individual fixes.</p>}
         {geometry.breaks.length > 0 && <p className="st-muted" role="status">{geometry.breaks.length} trail breaks: reporting gaps or suspect jumps are not connected.</p>}
@@ -451,7 +473,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                 title="Playback speed"
                 aria-label="Playback speed"
                 onClick={() =>
-                  setSpeed((value) => (value === 4 ? 0.5 : value * 2))
+                  setSpeed((value) => (value >= 16 ? 1 : value * 2))
                 }
                 className="st-replay-control"
               >

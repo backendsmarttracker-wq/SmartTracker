@@ -45,4 +45,11 @@ public interface DeviceAlertRepository extends JpaRepository<DeviceAlert, UUID> 
             + "AND a.alertTime BETWEEN :from AND :to ORDER BY a.alertTime DESC")
     List<DeviceAlert> findForFleetBetween(@Param("userId") UUID userId, @Param("orgId") UUID orgId,
                                           @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    /** Alerts raised while a vehicle drove a replayed period, with the geofence name, in time order. */
+    @Query("select new com.trackpro.history.RouteEvent(a.id,a.alertTime,a.alertType,a.severity,a.message,a.latitude,a.longitude,a.speedKph,g.name)"
+            + " from DeviceAlert a left join a.relatedGeofence g where a.device.id=:deviceId and a.alertTime between :from and :to"
+            + " order by a.alertTime asc, a.id asc")
+    List<com.trackpro.history.RouteEvent> findRouteEvents(@Param("deviceId") UUID deviceId, @Param("from") Instant from,
+            @Param("to") Instant to, Pageable pageable);
 }

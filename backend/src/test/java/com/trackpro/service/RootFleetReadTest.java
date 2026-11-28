@@ -36,7 +36,7 @@ class RootFleetReadTest {
     @Test void rootDetailAndReplayCanOpenForeignFleetVehicle(){
         login("SUPER_ADMIN");when(devices.findById(deviceId)).thenReturn(Optional.of(vehicle()));when(directory.require(deviceId,com.trackpro.security.PlatformCapability.DEVICE_READ)).thenReturn(vehicle());assertEquals(deviceId,service.getMine(deviceId).id());
         var from=Instant.parse("2026-11-01T00:00:00Z");when(telemetry.findPlaybackSamples(eq(deviceId),eq(from),eq(from.plusSeconds(3600)),any())).thenReturn(List.of());
-        when(directory.require(deviceId,com.trackpro.security.PlatformCapability.DEVICE_READ)).thenReturn(vehicle());var replay=new PlaybackController(directory,telemetry,mock(com.trackpro.licensing.DeviceLicenceGate.class));assertEquals(deviceId,replay.playback(deviceId,from,from.plusSeconds(3600),100,null).deviceId());
+        when(directory.require(deviceId,com.trackpro.security.PlatformCapability.DEVICE_READ)).thenReturn(vehicle());var replay=new PlaybackController(directory,telemetry,mock(com.trackpro.licensing.DeviceLicenceGate.class),mock(com.trackpro.repository.DeviceAlertRepository.class));assertEquals(deviceId,replay.playback(deviceId,from,from.plusSeconds(3600),100,null).deviceId());
         assertThrows(BadRequestException.class,()->replay.playback(deviceId,from,from.plusSeconds(31L*86400+1),100,null));
     }
     @Test void ordinaryUserStillCannotReadForeignVehicle(){

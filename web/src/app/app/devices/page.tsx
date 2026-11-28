@@ -37,6 +37,7 @@ import {
   FiClock,
 } from "react-icons/fi";
 import HistorySearch from "@/components/signature/HistorySearch";
+import RouteDownloads from "@/components/signature/RouteDownloads";
 import MapFuelPanel from "@/components/signature/MapFuelPanel";
 import MapTripsPanel from "@/components/signature/MapTripsPanel";
 import { useSearchParams } from "next/navigation";
@@ -995,7 +996,7 @@ function HistoryPanel({
   const [history, setHistory] = useState<PlaybackHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
 
   function changePeriod(value: string) {
     setPeriod(value);
@@ -1010,6 +1011,8 @@ function HistoryPanel({
     }
     if (value === "six-hours")
       start.setTime(end.getTime() - 6 * 60 * 60 * 1000);
+    if (value === "day") start.setTime(end.getTime() - 24 * 60 * 60 * 1000);
+    if (value === "week") start.setTime(end.getTime() - 7 * 24 * 60 * 60 * 1000);
     if (value !== "custom") {
       setFrom(localDateTime(start));
       setTo(localDateTime(end));
@@ -1047,27 +1050,7 @@ function HistoryPanel({
   }
 
   function exportHistory() {
-    const points = history?.points ?? [];
-    if (!points.length) return;
-    const csv = [
-      "time,latitude,longitude,speed_kph,ignition,voltage_mv",
-      ...points.map((point) =>
-        [
-          point.eventTime,
-          point.latitude,
-          point.longitude,
-          point.speedKph ?? 0,
-          point.ignition ?? false,
-          point.voltageMv ?? "",
-        ].join(","),
-      ),
-    ].join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `vehicle-history-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    setDownloadsOpen((open) => !open);
   }
 
   const points = (history?.points ?? []).filter(
@@ -1099,6 +1082,7 @@ function HistoryPanel({
         onExport={exportHistory}
         onClear={() => setHistory(null)}
       />
+      {downloadsOpen && deviceId && from && to && <RouteDownloads deviceId={deviceId} from={from} to={to} onClose={() => setDownloadsOpen(false)} />}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-[11px] font-semibold text-red-700">
