@@ -55,6 +55,13 @@ public class DashcamService {
     private String mediaHost;
     @org.springframework.beans.factory.annotation.Value("${trackpro.mettax.media-port:5018}")
     private int mettaMediaPort;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate videoJdbc;
+
+    private void requireLegacyStream(UUID deviceId) {
+        if (videoJdbc != null && videoJdbc.queryForObject("SELECT count(*) FROM video_recorders WHERE device_id=?", Integer.class, deviceId) > 0)
+            throw new BadRequestException("Use the managed Video Hub player for this recorder");
+    }
 
     public List<DashcamDeviceDto> listMine() {
         UUID userId = CurrentUser.userId();
@@ -103,6 +110,7 @@ public class DashcamService {
 
     public void startStream(UUID deviceId, int channel) {
         DeviceEntity device = requireLicensedDashcam(deviceId);
+        requireLegacyStream(deviceId);
         int selected = validChannel(channel);
         if (mettaConnections != null && mettaConnections.online(deviceId)) {
             providerId(device); // Register the same terminal with the media gateway before media arrives.
@@ -114,6 +122,7 @@ public class DashcamService {
 
     public void stopStream(UUID deviceId, int channel) {
         DeviceEntity device = requireAccessibleDashcam(deviceId);
+        requireLegacyStream(deviceId);
         int selected = validChannel(channel);
         if (mettaConnections != null && mettaConnections.online(deviceId)) {
             mettaConnections.send(deviceId, 0x9102, mettaConnections.sequence(deviceId), new byte[] {(byte) selected, 0, 0, 0});
@@ -122,11 +131,13 @@ public class DashcamService {
 
     public byte[] playlist(UUID deviceId, int channel) {
         DeviceEntity device = requireLicensedDashcam(deviceId);
+        requireLegacyStream(deviceId);
         return traccar.playlist(providerId(device), validChannel(channel));
     }
 
     public byte[] segment(UUID deviceId, int channel, int index) {
         DeviceEntity device = requireLicensedDashcam(deviceId);
+        requireLegacyStream(deviceId);
         if (index < 0) throw new BadRequestException("Invalid stream segment");
         return traccar.segment(providerId(device), validChannel(channel), index);
     }

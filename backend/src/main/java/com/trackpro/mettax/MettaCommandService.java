@@ -40,12 +40,28 @@ public class MettaCommandService {
   @org.springframework.beans.factory.annotation.Autowired
   private com.trackpro.service.CommandDispatchGuard guard;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
   public MettaCommandLog send(UUID id, String key, JsonNode args) {
     return send(id, key, args, null);
   }
 
+  public void requireManagement(UUID id) {
+    directory.require(id, com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+  }
+
   public MettaCommandLog send(UUID id, String key, JsonNode args, String idempotencyKey) {
-    var device = dashcams.requireAccessibleDashcam(id);
+    if (key == null || key.isBlank()) throw new BadRequestException("Choose a camera command");
+    var device = dashcams.requireLicensedDashcam(id);
+    directory.require(id, com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
+    if (Set.of("live", "liveControl", "playback", "playbackControl", "attachments").contains(key)
+        && jdbc.queryForObject("SELECT count(*) FROM video_recorders WHERE device_id=?", Integer.class, id) > 0)
+      throw new BadRequestException("Use the managed video viewing and playback controls");
+    if ("transparent".equals(key)
+        && com.trackpro.security.CurrentUser.principal().roles().stream()
+            .noneMatch(Set.of("SUPER_ADMIN", "ADMIN", "TENANT_ADMIN", "PLATFORM_ADMIN")::contains))
+      throw new org.springframework.security.access.AccessDeniedException("Administrator access required");
     if ("relay".equals(key)) return relay(device, args, idempotencyKey);
     return issue(id, key, args);
   }
@@ -174,8 +190,14 @@ public class MettaCommandService {
     log.status = "SENT";
     ObjectNode safe = arguments.deepCopy();
     safe.remove("password");
+    if ("transparent".equals(key)) safe.put("dataHex", "[masked]");
     log.arguments = safe.toString();
     repository.saveAndFlush(log);
+    if ("transparent".equals(key))
+      jdbc.update(
+          "INSERT INTO security_audit_events(id,event_type,actor_id,subject_id,occurred_at,details) VALUES(?,'VIDEO_PASSTHROUGH',?,?,CURRENT_TIMESTAMP,?)",
+          UUID.randomUUID(), com.trackpro.security.CurrentUser.userId(), id,
+          json.createObjectNode().put("commandId", log.id.toString()).toString());
     if (key.equals("attachments")) {
       try {
         files.authorize(

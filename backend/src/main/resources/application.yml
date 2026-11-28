@@ -235,6 +235,15 @@ trackpro:
         immobilise-command: ${SMS_ATC700_IMMOBILISE_COMMAND:RELAY,1#}
         mobilise-command: ${SMS_ATC700_MOBILISE_COMMAND:RELAY,0#}
   video:
+    recorder:
+      enabled: ${VIDEO_RECORDER_ENABLED:false}
+      control-port: ${VIDEO_RECORDER_CONTROL_PORT:5019}
+      attachment-port: ${VIDEO_RECORDER_ATTACHMENT_PORT:5020}
+      ftp-port: ${VIDEO_RECORDER_FTP_PORT:2121}
+      passive-from: ${VIDEO_RECORDER_PASSIVE_FROM:53000}
+      passive-to: ${VIDEO_RECORDER_PASSIVE_TO:53031}
+      public-host: ${VIDEO_RECORDER_PUBLIC_HOST:${TRACKPRO_SERVER_HOST:api.smarttracker.cloud}}
+      public-ipv4: ${VIDEO_RECORDER_PUBLIC_IPV4:}
     storage:
       endpoint: ${VIDEO_STORAGE_ENDPOINT:}
       bucket: ${VIDEO_STORAGE_BUCKET:}

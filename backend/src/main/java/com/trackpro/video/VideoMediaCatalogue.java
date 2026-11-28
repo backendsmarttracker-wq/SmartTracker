@@ -24,6 +24,7 @@ public class VideoMediaCatalogue {
         var device=devices.get(0);Instant boundary=at(device.get("data_visible_from"));
         if(boundary!=null&&file.receivedAt().isBefore(boundary))throw new IllegalStateException("Historical evidence ownership requires review");
         UUID organisation=(UUID)device.get("organisation_id");
+        if(file.organisationHint()!=null&&(!organisation.equals(file.organisationHint())||!Objects.equals(boundary,file.ownershipBoundaryHint())))throw new IllegalStateException("Recorder request ownership changed before evidence receipt");
         var existing=find(file.id());if(existing.isPresent()){
             if(!file.device().equals(existing.get().device())||!organisation.equals(existing.get().organisation())||file.bytes()!=existing.get().bytes())throw new IllegalStateException("Evidence identity conflict");
             return false;

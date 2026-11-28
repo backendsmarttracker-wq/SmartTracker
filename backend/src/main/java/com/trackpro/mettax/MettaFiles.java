@@ -22,12 +22,14 @@ public class MettaFiles {
    * {@code capturedAtEpochMs} is when this server began receiving the file (epoch milliseconds, kept numeric so any
    * mapper configuration can round-trip it); null only for files stored before it was recorded.
    */
-  public record Stored(UUID id, String name, long size, Long capturedAtEpochMs,Integer type) {
-    public Stored(UUID id,String name,long size,Long capturedAtEpochMs){this(id,name,size,capturedAtEpochMs,null);}
+  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+  public record Stored(UUID id, String name, long size, Long capturedAtEpochMs,Integer type,UUID organisationHint,String ownershipBoundaryHint) {
+    public Stored(UUID id,String name,long size,Long capturedAtEpochMs){this(id,name,size,capturedAtEpochMs,null,null,null);}
+    public Stored(UUID id,String name,long size,Long capturedAtEpochMs,Integer type){this(id,name,size,capturedAtEpochMs,type,null,null);}
   }
 
   public static final class Upload {
-    public final UUID deviceId, id = UUID.randomUUID();
+    public final UUID deviceId,id;
     public final String name;
     public final int type;
     public final long size;
@@ -35,9 +37,12 @@ public class MettaFiles {
     private final Path part;
     private final TreeMap<Long, Long> ranges = new TreeMap<>();
     private Instant touched = Instant.now();
+    private UUID organisationHint;
+    private Instant ownershipBoundaryHint;
 
-    private Upload(UUID deviceId, String name, int type, long size, Path path) {
+    private Upload(UUID deviceId,UUID id, String name, int type, long size, Path path) {
       this.deviceId = deviceId;
+      this.id=id;
       this.name = name;
       this.type = type;
       this.size = size;
@@ -76,11 +81,20 @@ public class MettaFiles {
   }
 
   public synchronized Upload begin(UUID id, String name, int type, long size) throws IOException {
+    return begin(id,name,type,size,UUID.randomUUID());
+  }
+
+  public synchronized Upload begin(UUID id,String name,int type,long size,UUID fileId)throws IOException {
+    return beginAt(id,name,type,size,fileId,root.resolve(id.toString()));
+  }
+
+  private Upload beginAt(UUID id,String name,int type,long size,UUID fileId,Path dir)throws IOException {
     if (type < 0
         || type > 4
         || size < 0
         || size > 100L * 1024 * 1024
         || uploads.size() >= 128
+        || uploads.stream().anyMatch(u->u.id.equals(fileId))
         || uploads.stream().filter(u -> u.deviceId.equals(id)).count() >= 8)
       throw new IllegalArgumentException("Attachment size/count exceeds receiver limits");
     if (name.isBlank()
@@ -88,12 +102,18 @@ public class MettaFiles {
         || name.indexOf('\0') >= 0
         || name.contains("/")
         || name.contains("\\")) throw new IllegalArgumentException("Invalid attachment name");
-    Path dir = root.resolve(id.toString());
     Files.createDirectories(dir);
+    if(Files.isSymbolicLink(root)||Files.isSymbolicLink(dir)||Files.isSymbolicLink(dir.getParent()))throw new IllegalArgumentException("Invalid recorder evidence directory");
+    if(Files.exists(dir.resolve(fileId+".data")))throw new IllegalArgumentException("Evidence already received");
     Path part = Files.createTempFile(dir, "transfer-", ".part");
-    Upload u = new Upload(id, name, type, size, part);
+    Upload u = new Upload(id,fileId, name, type, size, part);
     uploads.add(u);
     return u;
+  }
+
+  public synchronized Upload beginBound(UUID device,String name,int type,long size,UUID fileId,UUID organisation,Instant boundary)throws IOException{
+    if(organisation==null)throw new IllegalArgumentException("Bound evidence requires an account");
+    Upload upload=beginAt(device,name,type,size,fileId,root.resolve("native").resolve(device.toString()));upload.organisationHint=organisation;upload.ownershipBoundaryHint=boundary;return upload;
   }
 
   public void chunk(Upload u, String name, long offset, byte[] data) throws IOException {
@@ -107,6 +127,10 @@ public class MettaFiles {
     synchronized (u) {
       if (!uploads.contains(u)) throw new IllegalArgumentException("Attachment transfer expired");
       try (RandomAccessFile file = new RandomAccessFile(u.part.toFile(), "rw")) {
+        for(var range:u.ranges.entrySet()){
+          long start=Math.max(offset,range.getKey()),end=Math.min(offset+data.length,range.getValue());
+          if(start<end){byte[] previous=new byte[(int)(end-start)];file.seek(start);file.readFully(previous);if(!Arrays.equals(previous,Arrays.copyOfRange(data,(int)(start-offset),(int)(end-offset))))throw new IllegalArgumentException("Conflicting retransmitted attachment bytes");}
+        }
         file.seek(offset);
         file.write(data);
       }
@@ -133,7 +157,7 @@ public class MettaFiles {
       throw new IllegalArgumentException("Unexpected upload completion");
     synchronized (u) {
       if(!uploads.contains(u)){
-        if(Files.isRegularFile(root.resolve(u.deviceId.toString()).resolve(u.id+".json")))return new Writer().string8(name).u8(type).u8(0).u8(0).array();
+        if(Files.isRegularFile(u.part.getParent().resolve(u.id+".json")))return new Writer().string8(name).u8(type).u8(0).u8(0).array();
         throw new IllegalArgumentException("Attachment transfer is no longer active");
       }
       List<long[]> gaps = new ArrayList<>();
@@ -152,10 +176,10 @@ public class MettaFiles {
       for (int i = 0; i < Math.min(gaps.size(), 255); i++)
         w.u32(gaps.get(i)[0]).u32(gaps.get(i)[1]);
       if (gaps.isEmpty()) {
-        Path metadata=root.resolve(u.deviceId.toString()).resolve(u.id+".json"),temporary=metadata.resolveSibling(u.id+".json.part");
-        json.writeValue(temporary.toFile(),new Stored(u.id,name,size,u.started.toEpochMilli(),type));
+        Path metadata=u.part.getParent().resolve(u.id+".json"),temporary=metadata.resolveSibling(u.id+".json.part");
+        json.writeValue(temporary.toFile(),new Stored(u.id,name,size,u.started.toEpochMilli(),type,u.organisationHint,u.ownershipBoundaryHint==null?null:u.ownershipBoundaryHint.toString()));
         Files.move(temporary,metadata,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-        Files.move(u.part,root.resolve(u.deviceId.toString()).resolve(u.id+".data"),StandardCopyOption.ATOMIC_MOVE);
+        Files.move(u.part,u.part.getParent().resolve(u.id+".data"),StandardCopyOption.ATOMIC_MOVE);
         uploads.remove(u);
         if(catalogue!=null&&mediaFiles!=null)try{catalogue.stage(mediaFiles.read(u.deviceId,u.id));}
         catch(RuntimeException|IOException deferred){log.warn("Video catalogue enqueue deferred ({})",deferred.getClass().getSimpleName());}
@@ -190,13 +214,26 @@ public class MettaFiles {
     return new Stored(u.id, name, u.size, u.started.toEpochMilli(),type);
   }
 
+  /** The receiver owns this bounded spool path; atomic moves keep the transfer off the heap. */
+  public Stored storeSpool(UUID device,UUID media,Path source,String name,UUID organisation,Instant boundary)throws IOException{
+    Path normalized=source.toAbsolutePath().normalize(),spool=root.resolve("recorder-spool");
+    if(!normalized.startsWith(spool)||Files.isSymbolicLink(spool)||Files.isSymbolicLink(normalized)||!Files.isRegularFile(normalized,LinkOption.NOFOLLOW_LINKS))throw new IllegalArgumentException("Invalid recording spool path");
+    long size=Files.size(normalized);if(size<1||size>100L*1024*1024)throw new IllegalArgumentException("Invalid spooled recording size");
+    Upload upload=beginBound(device,name,2,size,media,organisation,boundary);
+    try{Files.move(normalized,upload.part,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+      upload.ranges.put(0L,size);completion(upload,name,2,size);return metadata(device,media);
+    }catch(IOException|RuntimeException failure){abandon(upload);throw failure;}
+  }
+
   public Path path(UUID device, UUID file) {
+    Path nativePath=root.resolve("native").resolve(device.toString()).resolve(file+".data");
+    if(Files.exists(nativePath)||Files.exists(nativePath.resolveSibling(file+".json")))return nativePath;
     return root.resolve(device.toString()).resolve(file + ".data");
   }
 
   public Stored metadata(UUID device, UUID file) throws IOException {
     return json.readValue(
-        root.resolve(device.toString()).resolve(file + ".json").toFile(), Stored.class);
+        path(device,file).resolveSibling(file + ".json").toFile(), Stored.class);
   }
 
   /**
@@ -204,13 +241,19 @@ public class MettaFiles {
    * boundary are reported as missing.
    */
   public Stored visibleMetadata(UUID device, UUID file, Instant visibleFrom) throws IOException {
+    return visibleMetadata(device,file,visibleFrom,null);
+  }
+
+  public Stored visibleMetadata(UUID device, UUID file, Instant visibleFrom,UUID organisation) throws IOException {
     Stored stored = metadata(device, file);
+    if(stored.organisationHint()!=null&&(!stored.organisationHint().equals(organisation)||!Objects.equals(stored.ownershipBoundaryHint(),visibleFrom==null?null:visibleFrom.toString())))
+      throw new NoSuchFileException("Camera file not found");
     if (visibleFrom == null) return stored;
     Instant captured =
         stored.capturedAtEpochMs() == null ? null : Instant.ofEpochMilli(stored.capturedAtEpochMs());
     if (captured == null)
       captured =
-          Files.getLastModifiedTime(root.resolve(device.toString()).resolve(file + ".json"))
+          Files.getLastModifiedTime(path(device,file).resolveSibling(file + ".json"))
               .toInstant();
     if (captured.isBefore(visibleFrom)) throw new NoSuchFileException("Camera file not found");
     return stored;
