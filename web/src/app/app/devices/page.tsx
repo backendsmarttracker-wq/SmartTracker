@@ -1298,9 +1298,12 @@ function NotificationsTable({
   );
 }
 
-function vehicleFuelText(fuel?: DeviceRow) {
-  if (!fuel || fuel.state === "NOT_CONFIGURED") return "Fuel not configured";
-  if (fuel.state === "UNLICENSED") return "Fuel licence required";
+/**
+ * Fuel line for a vehicle row. The server only sends fuel for vehicles whose licence includes fuel, so a vehicle
+ * without a fuel licence, or with no tank set up, shows no fuel line at all.
+ */
+function vehicleFuelText(fuel?: DeviceRow): string | null {
+  if (!fuel || fuel.state === "NOT_CONFIGURED" || fuel.state === "UNLICENSED") return null;
   if (fuel.complete === false) return "Fuel unavailable · incomplete tank readings";
   const parts: string[] = [];
   if (fuel.fuelLiters != null) parts.push(`${Number(fuel.fuelLiters).toFixed(1)} L`);
@@ -1308,8 +1311,15 @@ function vehicleFuelText(fuel?: DeviceRow) {
   if (fuel.fuelLevelPct != null) parts.push(`${Number(fuel.fuelLevelPct).toFixed(0)}%`);
   return (parts.join(" · ") || "Fuel unavailable") + (fuel.stale ? " · stale" : "");
 }
+/** Camera line: only vehicles whose licence includes video and that have a camera assigned. */
+function vehicleCameraText(camera?: DeviceRow): string | null {
+  if (!camera) return null;
+  const status = String(camera.status ?? "").trim();
+  return `Camera${status ? ` · ${status[0].toUpperCase()}${status.slice(1).toLowerCase()}` : ""}`;
+}
 type FleetRowProps = {
-  fuelText: string;
+  fuelText: string | null;
+  cameraText: string | null;
   id: string;
   name: string;
   status: string;
@@ -1323,7 +1333,7 @@ type FleetRowProps = {
   onTogglePin: (id: string) => void;
 };
 /** Only primitives plus two stable callbacks, so a row re-renders only when what it shows changes. */
-const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, fuelText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
+const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, fuelText, cameraText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
   return (
     <article
       className={`st-vehicle-row${selected ? " is-selected" : ""}`}
@@ -1364,7 +1374,8 @@ const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, 
         <span title={location}>{location}</span>
         <strong>{speedText}</strong>
       </div>
-      <div className="st-vehicle-row-fuel"><FiDroplet aria-hidden="true" /><span>{fuelText}</span></div>
+      {fuelText && <div className="st-vehicle-row-fuel"><FiDroplet aria-hidden="true" /><span>{fuelText}</span></div>}
+      {cameraText && <div className="st-vehicle-row-fuel"><FiCamera aria-hidden="true" /><span>{cameraText}</span></div>}
     </article>
   );
 });
@@ -2220,6 +2231,7 @@ function FleetPage() {
                     >
                       <FleetRow
                         fuelText={vehicleFuelText(fuelByVehicle[device.id])}
+                cameraText={vehicleCameraText(dashcamByVehicle[device.id])}
                         id={device.id}
                         name={shortName(device)}
                         status={key === "offline" ? "inactive" : key}
