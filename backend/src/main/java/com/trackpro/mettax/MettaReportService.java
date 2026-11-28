@@ -26,6 +26,8 @@ public class MettaReportService {
   private final ZoneId deviceZone;
   @org.springframework.beans.factory.annotation.Autowired private org.springframework.context.ApplicationEventPublisher applicationEvents;
   @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.jdbc.core.JdbcTemplate recorderDirectory;
+  @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.VideoEvidenceRequests evidenceRequests;
+  @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.RecorderIdentityService recorderIdentities;
   private final java.util.concurrent.ConcurrentMap<UUID, Long> activeFlags =
       new java.util.concurrent.ConcurrentHashMap<>();
   private final java.util.concurrent.ConcurrentMap<String, Instant> seen =
@@ -84,13 +86,22 @@ public class MettaReportService {
 
   @Transactional
   public void accept(UUID deviceId, MettaCodec.Message message,String source) {
+    accept(deviceId,message,source,null);
+  }
+
+  @Transactional
+  public void accept(UUID deviceId,MettaCodec.Message message,String source,com.trackpro.video.RecorderIdentityService.Identity identity){
+    if("jt808".equals(source)){
+      if(identity==null||!identity.device().equals(deviceId))throw new IllegalArgumentException("Native report requires its authenticated session");
+      recorderDirectory.queryForList("SELECT id FROM devices WHERE id=? FOR UPDATE",deviceId);recorderIdentities.validate(identity);
+    }
     var report = MettaReports.decode(message.id(), message.body());
     Map<String, Object> data = new LinkedHashMap<>(report.data());
     if (data.get("imageBytes") instanceof byte[] image) {
       data.remove("imageBytes");
       if (image.length > 0)
         try {
-          data.put("image", files.store(deviceId, image, "driver-comparison.jpg", 0));
+          data.put("image",identity==null?files.store(deviceId,image,"driver-comparison.jpg",0):files.storeBound(deviceId,image,"driver-comparison.jpg",0,identity.organisation(),identity.boundary()));
         } catch (java.io.IOException e) {
           throw new IllegalStateException("Could not store driver image", e);
         }
@@ -140,6 +151,7 @@ public class MettaReportService {
             .build());
     long flags = ((Number) p.get("alarmFlags")).longValue();
     Long before = activeFlags.put(deviceId, flags);
+    onRollback(()->activeFlags.compute(deviceId,(ignored,current)->Objects.equals(current,flags)?before:current));
     long changed = flags & ~(before == null ? 0 : before);
     @SuppressWarnings("unchecked")
     var names = (List<String>) p.get("alarms");
@@ -185,17 +197,19 @@ public class MettaReportService {
               + a.getOrDefault("id", type)
               + ":"
               + state;
-      Instant recent = seen.put(eventKey, Instant.now());
+      Instant observed=Instant.now();Instant recent = seen.put(eventKey, observed);
       if (recent != null && recent.isAfter(Instant.now().minusSeconds(300))) continue;
-      saveEvent(deviceId, state == 2 ? type + "_END" : type, a, 0x0200, 0,source);
+      onRollback(()->seen.remove(eventKey,observed));
+      UUID eventId=saveEvent(deviceId, state == 2 ? type + "_END" : type, a, 0x0200, 0,source);
       if (state != 2
           && a.get("identifierHex") instanceof String identifier
           && identifier.length() == 32
           && Integer.parseInt(identifier.substring(28, 30), 16) > 0) {
         try {
-          if(source.equals("jt808"))applicationEvents.publishEvent(new com.trackpro.video.RecorderAttachmentRequested(deviceId,identifier));
+          if(source.equals("jt808")){events.flush();UUID request=evidenceRequests.prepare(deviceId,eventId,identifier);applicationEvents.publishEvent(new com.trackpro.video.RecorderAttachmentRequested(deviceId,identifier,request));}
           else commands.requestAttachments(deviceId, identifier);
         } catch (RuntimeException failure) {
+          if(source.equals("jt808"))throw failure;
           org.slf4j.LoggerFactory.getLogger(MettaReportService.class)
               .warn("Could not request recorder alert attachments for device {}", deviceId);
         }
@@ -232,12 +246,12 @@ public class MettaReportService {
     }
   }
 
-  public void saveEvent(
+  public UUID saveEvent(
       UUID deviceId, String kind, Map<String, Object> data, int messageId, int sequence) {
-    saveEvent(deviceId,kind,data,messageId,sequence,"mettax");
+    return saveEvent(deviceId,kind,data,messageId,sequence,"mettax");
   }
 
-  public void saveEvent(
+  public UUID saveEvent(
       UUID deviceId, String kind, Map<String, Object> data, int messageId, int sequence,String source) {
     DashcamEvent event = new DashcamEvent();
     event.setDevice(devices.getReferenceById(deviceId));
@@ -250,7 +264,7 @@ public class MettaReportService {
     metadata.put("sequence", sequence);
     metadata.put("data", data);
     event.setMetadata(json.valueToTree(metadata).toString());
-    events.save(event);
+    var saved=events.save(event);return saved==null?event.getId():saved.getId();
   }
 
   private static int flagBit(String name) {
@@ -294,6 +308,10 @@ public class MettaReportService {
   @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60000)
   public void expire() {
     seen.entrySet().removeIf(e -> e.getValue().isBefore(Instant.now().minusSeconds(600)));
+  }
+
+  private static void onRollback(Runnable action){
+    if(org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){@Override public void afterCompletion(int status){if(status!=STATUS_COMMITTED)action.run();}});
   }
 
   private static Double number(Map<String, Object> p, String k) {

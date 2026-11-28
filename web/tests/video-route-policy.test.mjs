@@ -22,6 +22,9 @@ test('Media query rejects extra parameters and duplicate or malformed grants',()
 test('Recorder proxy exposes commissioning, command history and managed recording control only',()=>{
   assert.equal(videoRecorderOperation('POST',['enrolment']),true);
   assert.equal(videoRecorderOperation('GET',['commands']),true);
+  assert.equal(videoRecorderOperation('GET',['recordings',id]),true);
+  assert.equal(videoRecorderOperation('POST',['recordings',id]),false);
+  assert.equal(videoRecorderOperation('GET',['recordings','invalid']),false);
   assert.equal(videoRecorderOperation('POST',['recording-upload',id,'control']),true);
   assert.equal(videoRecorderOperation('GET',['enrolment']),false);
   assert.equal(videoRecorderOperation('POST',['raw-socket']),false);

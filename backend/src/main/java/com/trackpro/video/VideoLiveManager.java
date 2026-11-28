@@ -20,6 +20,7 @@ public class VideoLiveManager implements org.springframework.beans.factory.Dispo
     private record Admission(VideoLiveSessions.Stream stream,long until){}
     private final Map<String,Admission> admissions=new HashMap<>();
     private final Map<UUID,Long> deviceStarts=new HashMap<>();
+    @org.springframework.beans.factory.annotation.Value("${trackpro.mettax.device-timezone:Africa/Lagos}") private String deviceTimezone="Africa/Lagos";
     private final VideoLiveSessions sessions;private final RecorderIdentityService identities;private final RecorderCommandService commands;private final RecorderProperties recorder;private final VideoLiveProperties properties;private final ObjectMapper json;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofMillis(750)).followRedirects(HttpClient.Redirect.NEVER).build();
     public VideoLiveManager(VideoLiveSessions sessions,RecorderIdentityService identities,RecorderCommandService commands,RecorderProperties recorder,VideoLiveProperties properties,ObjectMapper json){this.sessions=sessions;this.identities=identities;this.commands=commands;this.recorder=recorder;this.properties=properties;this.json=json;if(!recorder.enabled())throw new IllegalStateException("Native recorder control must be enabled before live media");}
@@ -44,6 +45,7 @@ public class VideoLiveManager implements org.springframework.beans.factory.Dispo
             RecorderIdentityService.Identity identity;
             try{identity=identities.transport(stream.device());identities.validate(identity);if(identity.version()!=stream.version()||!identity.organisation().equals(stream.organisation()))throw new IllegalArgumentException("Ownership changed");}
             catch(RuntimeException denied){stop(stream);continue;}
+            if(stream.playback()!=null&&stream.playback().paused())continue;
             var publisher=publishers.get(stream.id());
             boolean stale=stream.lastStart()!=null&&now-stream.lastStart().toEpochMilli()>20000&&(publisher==null||publisher.encoder==null||!publisher.encoder.alive()||now-publisher.receipt>15000||publisher.encoder.lastProgress()==0&&now-stream.lastStart().toEpochMilli()>30000||publisher.encoder.lastProgress()>0&&now-publisher.encoder.lastProgress()>15000);
             if(stale){if(publisher!=null)publisher.close();publishers.remove(stream.id());
@@ -55,7 +57,8 @@ public class VideoLiveManager implements org.springframework.beans.factory.Dispo
                 if(now-deviceStarts.getOrDefault(stream.device(),0L)<1500)continue;
                 try{
                     var args=json.createObjectNode().put("host",recorder.publicHost()).put("tcpPort",properties.ingressPort()).put("udpPort",0).put("channel",stream.channel()).put("mediaType",1).put("streamType","HD".equals(stream.quality())?0:1);
-                    var result=commands.managed(identity,"live",args,UUID.randomUUID());deviceStarts.put(stream.device(),now);sessions.started(stream.id());
+                    if(stream.playback()!=null){var playback=stream.playback();args.put("mediaType",2).put("startTime",LocalDateTime.ofInstant(playback.start(),ZoneId.of(deviceTimezone)).toString()).put("endTime",LocalDateTime.ofInstant(playback.end(),ZoneId.of(deviceTimezone)).toString()).put("storageType",playback.storage()).put("mode",0).put("speed",0);}
+                    var result=commands.managed(identity,stream.playback()==null?"live":"playback",args,UUID.randomUUID());deviceStarts.put(stream.device(),now);sessions.started(stream.id());
                     if(!Set.of("SENT","ACCEPTED","COMPLETED").contains(result.status()))sessions.state(stream.id(),"RECOVERING","Recorder command delivery is unconfirmed");
                 }catch(RuntimeException unavailable){deviceStarts.put(stream.device(),now);sessions.started(stream.id());sessions.state(stream.id(),"RECOVERING","Recorder control is unavailable");if(stream.attempts()>=3)sessions.state(stream.id(),"FAILED","Recorder control is unavailable after bounded recovery");}
             }else if(publisher!=null&&publisher.encoder!=null&&publisher.encoder.alive()&&publisher.encoder.lastProgress()>0){
@@ -70,7 +73,15 @@ public class VideoLiveManager implements org.springframework.beans.factory.Dispo
         try{var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+properties.apiPort()+"/v3/paths/get/"+stream.path())).timeout(Duration.ofMillis(750)).GET().build();var response=http.send(request,HttpResponse.BodyHandlers.ofInputStream());try(var body=response.body()){byte[] bytes=body.readNBytes(65537);return response.statusCode()==200&&bytes.length<=65536&&json.readTree(bytes).path("ready").asBoolean(false);}}
         catch(IOException unavailable){return false;}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return false;}
     }
-    private void stopCommand(VideoLiveSessions.Stream stream,RecorderIdentityService.Identity identity){try{commands.managed(identity,"liveControl",json.createObjectNode().put("channel",stream.channel()).put("control",0).put("closeType",0).put("streamType",0),UUID.randomUUID());}catch(RuntimeException offline){/* Closed admission prevents further ingest even when the stop cannot reach the recorder. */}}
+    public synchronized RecorderCommandService.Result playbackControl(UUID viewer,String action,Instant seek){
+        var stream=sessions.playbackControl(viewer);int control=switch(action){case "resume"->0;case "pause"->1;case "seek"->5;default->throw new com.trackpro.exception.BadRequestException("Choose pause, resume or seek");};
+        if("QUEUED".equals(stream.state())||"RECOVERING".equals(stream.state()))throw new com.trackpro.exception.BadRequestException("Wait for the recording to start before using playback controls");
+        if(control==5&&(seek==null||seek.isBefore(stream.playback().start())||!seek.isBefore(stream.playback().end())))throw new com.trackpro.exception.BadRequestException("Seek must stay within the selected recording");
+        var args=json.createObjectNode().put("channel",stream.channel()).put("control",control).put("speed",0);if(control==5)args.put("seekTime",LocalDateTime.ofInstant(seek,ZoneId.of(deviceTimezone)).toString());
+        var identity=identities.transport(stream.device());identities.validate(identity);var result=commands.managed(identity,"playbackControl",args,UUID.randomUUID());
+        if(Set.of("SENT","ACCEPTED","COMPLETED").contains(result.status())){sessions.paused(stream.id(),control==1);if(control==5){var publisher=publishers.remove(stream.id());if(publisher!=null)publisher.close();}}return result;
+    }
+    private void stopCommand(VideoLiveSessions.Stream stream,RecorderIdentityService.Identity identity){try{commands.managed(identity,stream.playback()==null?"liveControl":"playbackControl",json.createObjectNode().put("channel",stream.channel()).put("control",stream.playback()==null?0:2).put("speed",0).put("closeType",0).put("streamType",0),UUID.randomUUID());}catch(RuntimeException offline){/* Closed admission prevents further ingest even when the stop cannot reach the recorder. */}}
     private void stop(VideoLiveSessions.Stream stream){admissions.entrySet().removeIf(entry->entry.getValue().stream().id().equals(stream.id()));var publisher=publishers.remove(stream.id());if(publisher!=null)publisher.close();try{var identity=identities.transport(stream.device());if(identity.version()==stream.version()&&identity.organisation().equals(stream.organisation()))stopCommand(stream,identity);}catch(RuntimeException denied){}sessions.ended(stream.id());}
     @Override public synchronized void destroy(){for(var publisher:publishers.values())publisher.close();publishers.clear();admissions.clear();}
 }

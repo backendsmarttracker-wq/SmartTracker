@@ -214,6 +214,12 @@ public class MettaFiles {
     return new Stored(u.id, name, u.size, u.started.toEpochMilli(),type);
   }
 
+  public Stored storeBound(UUID device,byte[] bytes,String name,int type,UUID organisation,Instant boundary)throws IOException{
+    var upload=beginBound(device,name,type,bytes.length,UUID.randomUUID(),organisation,boundary);
+    try{for(int offset=0;offset<bytes.length;offset+=65536)chunk(upload,name,offset,Arrays.copyOfRange(bytes,offset,Math.min(bytes.length,offset+65536)));completion(upload,name,type,bytes.length);return metadata(device,upload.id);}
+    catch(IOException|RuntimeException failed){abandon(upload);throw failed;}
+  }
+
   /** The receiver owns this bounded spool path; atomic moves keep the transfer off the heap. */
   public Stored storeSpool(UUID device,UUID media,Path source,String name,UUID organisation,Instant boundary)throws IOException{
     Path normalized=source.toAbsolutePath().normalize(),spool=root.resolve("recorder-spool");
@@ -226,6 +232,8 @@ public class MettaFiles {
   }
 
   public Path path(UUID device, UUID file) {
+    Path derived=root.resolve("derived").resolve(device.toString()).resolve(file+".data");
+    if(Files.exists(derived)||Files.exists(derived.resolveSibling(file+".json")))return derived;
     Path nativePath=root.resolve("native").resolve(device.toString()).resolve(file+".data");
     if(Files.exists(nativePath)||Files.exists(nativePath.resolveSibling(file+".json")))return nativePath;
     return root.resolve(device.toString()).resolve(file + ".data");

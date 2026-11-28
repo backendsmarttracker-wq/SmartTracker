@@ -22,7 +22,8 @@ public class RecorderAttachmentAdmission {
     private void validate(Grant grant){
         identities.validate(grant.identity());
         var row=jdbc.queryForMap("SELECT * FROM video_recorder_commands WHERE id=?",grant.id());
-        if(!grant.identity().device().equals(row.get("device_id"))||!grant.identity().organisation().equals(row.get("organisation_id"))||grant.identity().version()!=((Number)row.get("credential_version")).longValue()||SqlInstant.read(row.get("created_at")).isBefore(Instant.now().minusSeconds(1800))||Set.of("REJECTED","FAILED").contains(row.get("status")))throw new IllegalArgumentException("Attachment admission expired or revoked");
+        Instant expires=row.get("admission_until")==null?SqlInstant.read(row.get("created_at")).plusSeconds(1800):SqlInstant.read(row.get("admission_until"));
+        if(!grant.identity().device().equals(row.get("device_id"))||!grant.identity().organisation().equals(row.get("organisation_id"))||grant.identity().version()!=((Number)row.get("credential_version")).longValue()||!expires.isAfter(Instant.now())||Set.of("REJECTED","FAILED").contains(row.get("status")))throw new IllegalArgumentException("Attachment admission expired or revoked");
     }
     public Grant authorize(String terminal,Map<String,Object> report){
         var identity=identities.transport(terminal);String number=String.valueOf(report.get("alertNumber")),identifier=String.valueOf(report.get("identifierHex"));

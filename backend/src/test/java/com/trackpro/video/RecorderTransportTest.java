@@ -28,7 +28,7 @@ class RecorderTransportTest {
                 try(var socket=new Socket("127.0.0.1",port)){socket.setSoTimeout(5000);send(socket,0x0100,2,version,new byte[version<0?25:76]);var registration=read(socket.getInputStream());assertEquals(0x8100,registration.id());assertEquals(0,registration.body()[2]);
                     byte[] code="a".repeat(32).getBytes(StandardCharsets.US_ASCII);byte[] auth=version<0?code:new MettaCodec.Writer().u8(code.length).bytes(code).bytes(new byte[35]).array();send(socket,0x0102,3,version,auth);assertEquals(0x8001,read(socket.getInputStream()).id());assertTrue(connections.online(identity.device()));
                     byte[] capabilities={6,1,0,1,0,80,1,98,1,32};send(socket,0x1003,4,version,capabilities);assertEquals(0x8001,read(socket.getInputStream()).id());verify(commands).capabilities(eq(identity),argThat(bytes->Arrays.equals(bytes,capabilities)));
-                    send(socket,0x0200,5,version,new byte[28]);assertEquals(0x8001,read(socket.getInputStream()).id());verify(reports).accept(eq(identity.device()),argThat(message->message.id()==0x0200),eq("jt808"));
+                    send(socket,0x0200,5,version,new byte[28]);assertEquals(0x8001,read(socket.getInputStream()).id());verify(reports).accept(eq(identity.device()),argThat(message->message.id()==0x0200),eq("jt808"),eq(identity));
                 }
             }finally{server.destroy();}
         }

@@ -8,6 +8,7 @@ export function videoLiveOperation(method: string, path: string[]): boolean {
   return path.length === 3 && path[1] === "whep" && uuid.test(path[2]) && ["PATCH", "DELETE"].includes(method);
 }
 export function videoRecorderOperation(method: string, path: string[]): boolean {
+  if (path.length === 2 && path[0] === "recordings" && uuid.test(path[1])) return method === "GET";
   if (path.length === 1) return path[0] === "status" && method === "GET"
     || path[0] === "commands" && ["GET", "POST"].includes(method)
     || ["enrolment", "recording-upload"].includes(path[0]) && method === "POST";

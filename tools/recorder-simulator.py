@@ -91,6 +91,7 @@ def media_packets(terminal,channel,unit,sequence,clock,iframe_gap=0,frame_gap=20
 class Recorder:
     def __init__(self,args):
         self.args=args;self.clip=Path(args.clip).read_bytes();self.units=access_units(self.clip);self.stop=threading.Event();self.lock=threading.Lock();self.sequence=100;self.connection=None;self.threads=[];self.video_stops={};self.jobs={};self.job_states={};self.job_threads={};self.parameters={0x55:struct.pack('>I',80)}
+        self.playbacks={};self.video_pauses={}
         self.results={'authenticated':False,'capabilitiesSent':0,'attachmentFiles':0,'ftpFiles':0,'jt1078Packets':0,'jt1078Bytes':0,'errors':[]}
     def send(self,message,body=b''):
         with self.lock:
@@ -143,15 +144,16 @@ class Recorder:
         except Exception:
             if self.job_states.get(sequence) in ('PAUSED','CANCELLED'):return
             self.send(0x1206,struct.pack('>HB',sequence,1));raise
-    def video(self,host,port,channel,duration=None):
+    def video(self,host,port,channel,duration=None,offset=0):
         previous=self.video_stops.get(channel)
         if previous:previous.set()
-        stopping=threading.Event();self.video_stops[channel]=stopping;start=time.monotonic();counter=0;frame=0;last_i=0
+        stopping=threading.Event();self.video_stops[channel]=stopping;counter=0;frame=0;last_i=0
         with socket.create_connection((host,port),timeout=10) as connection:
-            while not self.stop.is_set() and not stopping.is_set() and (duration is None or time.monotonic()-start<duration):
+            while not self.stop.is_set() and not stopping.is_set() and (duration is None or frame*.2<duration):
+                if channel in self.video_pauses and self.video_pauses[channel].is_set():self.stop.wait(.05);continue
                 unit=self.units[frame%len(self.units)];key=any(unit[match.end()]&31==5 for match in re.finditer(b'\x00\x00\x00\x01|\x00\x00\x01',unit))
                 if key:last_i=frame
-                for packet in media_packets(self.args.terminal,channel,unit,counter,1000+frame*200,(frame-last_i)*200):
+                for packet in media_packets(self.args.terminal,channel,unit,counter,1000+int(offset*1000)+frame*200,(frame-last_i)*200):
                     connection.sendall(packet);counter=(counter+1)&65535;self.results['jt1078Packets']+=1;self.results['jt1078Bytes']+=len(packet)-30
                 frame+=1;self.stop.wait(.2)
     def command(self,message,sequence,body):
@@ -180,6 +182,25 @@ class Recorder:
                 self.job_threads[job]=self.spawn(resume)
         elif message==0x9101:
             reader=Reader(body);host=reader.text();port=reader.word();reader.word();channel=reader.byte();self.ack(message,sequence);self.spawn(self.video,host,port,channel)
+        elif message==0x9201:
+            reader=Reader(body);host=reader.text();port=reader.word();reader.word();channel=reader.byte();reader.take(5)
+            begin=datetime.datetime.strptime(reader.take(6).hex(),'%y%m%d%H%M%S');end=datetime.datetime.strptime(reader.take(6).hex(),'%y%m%d%H%M%S')
+            if end<=begin:raise ValueError('Invalid playback interval')
+            self.playbacks[channel]=(host,port,begin,end);self.video_pauses[channel]=threading.Event();self.ack(message,sequence);self.spawn(self.video,host,port,channel,(end-begin).total_seconds())
+        elif message==0x9202:
+            reader=Reader(body);channel=reader.byte();action=reader.byte();reader.byte();target=reader.take(6);job=self.playbacks.get(channel)
+            if job is None:self.ack(message,sequence,1);return
+            if action==1:self.video_pauses[channel].set()
+            elif action==0:self.video_pauses[channel].clear()
+            elif action==2:
+                if channel in self.video_stops:self.video_stops[channel].set()
+                self.playbacks.pop(channel,None)
+            elif action==5:
+                seek=datetime.datetime.strptime(target.hex(),'%y%m%d%H%M%S');host,port,begin,end=job
+                if not begin<=seek<end:self.ack(message,sequence,2);return
+                self.video_pauses[channel].clear();self.spawn(self.video,host,port,channel,(end-seek).total_seconds(),(seek-begin).total_seconds())
+            else:self.ack(message,sequence,3);return
+            self.ack(message,sequence)
         elif message==0x9102:
             channel=body[0]
             if channel in self.video_stops:self.video_stops[channel].set()

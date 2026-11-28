@@ -17,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class RecorderCommandService {
     private final JdbcTemplate jdbc;private final RecorderIdentityService identities;private final MettaConnections connections;private final ObjectMapper json;private final TransactionTemplate tx;
     @org.springframework.beans.factory.annotation.Autowired private RecorderProperties properties;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RecordingResourceStore resources;
+    @org.springframework.beans.factory.annotation.Value("${trackpro.mettax.device-timezone:Africa/Lagos}") private String deviceTimezone="Africa/Lagos";
     private record Downlink(long version,int protocolVersion,Instant expires,List<byte[]> packets){}
     private final Map<String,Downlink> downlinks=new java.util.concurrent.ConcurrentHashMap<>();
     public RecorderCommandService(JdbcTemplate jdbc,RecorderIdentityService identities,MettaConnections connections,ObjectMapper json,PlatformTransactionManager manager){this.jdbc=jdbc;this.identities=identities;this.connections=connections;this.json=json;tx=new TransactionTemplate(manager);tx.setTimeout(15);tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);}
@@ -32,6 +34,10 @@ public class RecorderCommandService {
     }
     private Result issue(RecorderIdentityService.Identity identity,String command,JsonNode args,UUID request,UUID actor){
         if(request==null)throw new BadRequestException("A command request ID is required");
+        if(command!=null&&Set.of("recordings","upload","playback").contains(command)&&identity.boundary()!=null){
+            try{String start=args==null?"":args.path("startTime").asText();if(start.isBlank()||java.time.LocalDateTime.parse(start).atZone(java.time.ZoneId.of(deviceTimezone)).toInstant().isBefore(identity.boundary()))throw new BadRequestException("Recordings must start after this vehicle's account assignment");}
+            catch(java.time.DateTimeException invalid){throw new BadRequestException("Choose a valid recording start time");}
+        }
         UUID device=identity.device();final RecorderProtocol.Command encoded;
         if("attachments".equals(command)){
             if(args==null||!args.isObject())throw new BadRequestException("Provide an alarm identifier");
@@ -67,6 +73,27 @@ public class RecorderCommandService {
         }
         return issue(identity,"attachments",json.createObjectNode().put("identifierHex",identifier),UUID.randomUUID(),null);
     }
+    Result deliverEvidence(RecorderIdentityService.Identity identity,UUID request,String identifier){
+        var intents=jdbc.queryForList("SELECT deadline_at FROM video_evidence_requests WHERE command_id=? AND device_id=? AND organisation_id=? AND credential_version=?",request,identity.device(),identity.organisation(),identity.version());
+        if(intents.size()!=1)throw new IllegalArgumentException("Evidence request is not admitted");
+        Instant until=com.trackpro.service.SqlInstant.read(intents.get(0).get("deadline_at")).plusSeconds(1800);if(!until.isAfter(Instant.now()))throw new IllegalArgumentException("Evidence request expired");
+        var arguments=json.createObjectNode().put("identifierHex",identifier).put("host",properties.publicHost()).put("tcpPort",properties.attachmentPort()).put("udpPort",0).put("alertNumber",request.toString().replace("-",""));
+        if(jdbc.queryForList("SELECT id FROM video_recorder_commands WHERE id=?",request).isEmpty()){
+            Result result=managed(identity,"attachments",arguments,request);jdbc.update("UPDATE video_recorder_commands SET admission_until=? WHERE id=?",java.sql.Timestamp.from(until),request);return result;
+        }
+        var encoded=RecorderProtocol.encode("attachments",arguments);
+        int sequence=tx.execute(status->{
+            jdbc.queryForList("SELECT id FROM devices WHERE id=? FOR UPDATE",identity.device());identities.validate(identity);jdbc.queryForList("SELECT device_id FROM video_recorders WHERE device_id=? FOR UPDATE",identity.device());
+            var row=jdbc.queryForMap("SELECT * FROM video_recorder_commands WHERE id=? FOR UPDATE",request);
+            if(!identity.device().equals(row.get("device_id"))||!identity.organisation().equals(row.get("organisation_id"))||identity.version()!=((Number)row.get("credential_version")).longValue()||row.get("actor_id")!=null||((Number)row.get("message_id")).intValue()!=0x9208)throw new IllegalArgumentException("Evidence command changed");
+            if(!connections.online(identity.device()))throw new BadRequestException("Recorder is disconnected");
+            int next=jdbc.queryForObject("SELECT next_sequence FROM video_recorders WHERE device_id=?",Integer.class,identity.device());next=next>=32767?1:next+1;jdbc.update("UPDATE video_recorders SET next_sequence=? WHERE device_id=?",next,identity.device());
+            jdbc.update("UPDATE video_recorder_commands SET sequence=?,status='SENT',response=NULL,admission_until=?,request_hash=?,arguments=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",next,java.sql.Timestamp.from(until),fingerprint("attachments",encoded.body()),json.valueToTree(encoded.safeArguments()).toString(),request);
+            jdbc.update("INSERT INTO security_audit_events(id,event_type,actor_id,subject_id,occurred_at,details) VALUES(?,'VIDEO_EVIDENCE_RETRY',NULL,?,CURRENT_TIMESTAMP,?)",UUID.randomUUID(),identity.device(),json.createObjectNode().put("commandId",request.toString()).toString());return next;
+        });
+        try{identities.validate(identity);remember(identity,encoded,sequence);connections.send(identity.device(),encoded.messageId(),sequence,encoded.body()).whenComplete((ignored,error)->{if(error!=null)failed(request);});}catch(RuntimeException unavailable){failed(request);}
+        return result(jdbc.queryForMap("SELECT * FROM video_recorder_commands WHERE id=?",request));
+    }
     private void failed(UUID request){jdbc.update("UPDATE video_recorder_commands SET status='UNCONFIRMED',response='Recorder delivery is unconfirmed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='SENT'",request);}
     public boolean connected(UUID device){return connections.online(device);}
     private void remember(RecorderIdentityService.Identity identity,RecorderProtocol.Command command,int sequence){
@@ -89,6 +116,7 @@ public class RecorderCommandService {
     public void capabilities(RecorderIdentityService.Identity identity,byte[] bytes){var capabilities=RecorderProtocol.capabilities(bytes);jdbc.update("UPDATE video_recorders SET max_video_channels=?,capabilities=?,capabilities_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=?",capabilities.get("supportedVideoChannels"),json.valueToTree(capabilities).toString(),identity.device(),identity.version());jdbc.update("UPDATE video_recorder_commands SET status='COMPLETED',response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND message_id=36867 AND status IN ('SENT','ACCEPTED')",json.valueToTree(capabilities).toString(),identity.device(),identity.version());}
     public void parameterReply(RecorderIdentityService.Identity identity,byte[] bytes){var reply=RecorderProtocol.parameterReply(bytes);jdbc.update("UPDATE video_recorder_commands SET status='COMPLETED',response=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=? AND credential_version=? AND sequence=? AND message_id=33028 AND status IN ('SENT','ACCEPTED')",json.valueToTree(reply).toString(),identity.device(),identity.version(),reply.get("responseSequence"));}
     public void recordingReply(RecorderIdentityService.Identity identity,int message,byte[] bytes){
+        if(message==0x1205&&resources!=null){resources.accept(identity,bytes);return;}
         var reader=new MettaCodec.Reader(bytes);int sequence=reader.u16();var response=json.createObjectNode();String status;int command;
         if(message==0x1206){if(reader.remaining()!=1)throw new IllegalArgumentException("Invalid recording completion");int result=reader.u8();if(result>1)throw new IllegalArgumentException("Invalid recording completion result");response.put("deviceResult",result).put("mediaVerification","tracked separately");status=result==0?"COMPLETED":"REJECTED";command=0x9206;}
         else{long total=reader.u32();int count=reader.remaining()/28;if(total>10000||reader.remaining()%28!=0||count>total)throw new IllegalArgumentException("Invalid recording resource list");response.put("reportedResources",total).put("receivedResources",count);status=count==total?"COMPLETED":"ACCEPTED";command=0x9205;}

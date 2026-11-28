@@ -43,4 +43,14 @@ class VideoLiveManagerTest {
         assertThrows(IllegalArgumentException.class,()->manager.receive(device,new com.trackpro.mettax.MettaMedia.Packet("999000123456",1,98,0,0,21,2000,new byte[]{0,0,1,0x41,1})));
         verify(sessions,times(2)).admitted(device,1);
     }
+    VideoLiveSessions.Stream playback(String state,boolean paused){return new VideoLiveSessions.Stream(UUID.randomUUID(),device,organisation,1,1,"SD",state,1,"QUEUED".equals(state)?null:Instant.now().minusSeconds(60),null,null,new VideoLiveSessions.Playback(UUID.randomUUID(),Instant.parse("2026-11-28T10:00:00Z"),Instant.parse("2026-11-28T10:05:00Z"),1,paused));}
+    @Test void playbackUsesRecordingCommandsAndTheLastViewerStopsRecordingPlayback(){
+        var stream=playback("QUEUED",false);when(sessions.active()).thenReturn(List.of(stream));manager.tick();verify(commands).managed(eq(identity),eq("playback"),argThat(args->args.path("mediaType").asInt()==2&&args.path("storageType").asInt()==1&&args.path("startTime").asText().equals("2026-11-28T11:00")),any());
+        when(sessions.hasViewers(stream.id())).thenReturn(false);manager.tick();verify(commands).managed(eq(identity),eq("playbackControl"),argThat(args->args.path("control").asInt()==2),any());verify(sessions).ended(stream.id());
+    }
+    @Test void deliberatePauseDoesNotTriggerRecoveryAndSeekCannotLeaveTheAdmittedWindow(){
+        var stream=playback("PLAYING",true);UUID viewer=UUID.randomUUID();when(sessions.active()).thenReturn(List.of(stream));manager.tick();verifyNoInteractions(commands);when(sessions.playbackControl(viewer)).thenReturn(stream);
+        assertThrows(com.trackpro.exception.BadRequestException.class,()->manager.playbackControl(viewer,"seek",stream.playback().start().minusSeconds(1)));verifyNoInteractions(commands);
+        manager.playbackControl(viewer,"resume",null);verify(commands).managed(eq(identity),eq("playbackControl"),argThat(args->args.path("control").asInt()==0),any());verify(sessions).paused(stream.id(),false);
+    }
 }
