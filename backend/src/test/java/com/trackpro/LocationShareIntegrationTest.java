@@ -38,13 +38,32 @@ class LocationShareIntegrationTest {
         var response=http.perform(post("/api/v1/location-shares").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("deviceId",actor.device().getId(),"expiresAt",Instant.now().plusSeconds(3600))))).andReturn().getResponse(); assertEquals(201,response.getStatus(),response.getContentAsString());
         var share=mapper.readTree(response.getContentAsString()); String token=share.path("token").asText(),id=share.path("id").asText(); assertEquals(43,token.length());
         response=http.perform(get("/api/v1/public/location-shares/"+token)).andReturn().getResponse(); assertEquals(200,response.getStatus(),response.getContentAsString());
-        var position=mapper.readTree(response.getContentAsString()); assertEquals(-1.29,position.path("latitude").asDouble()); assertEquals(4,position.size()); assertFalse(position.has("deviceId")); assertFalse(response.getContentAsString().contains("Private name")); assertEquals("no-store",response.getHeader("Cache-Control"));
+        var position=mapper.readTree(response.getContentAsString()); assertEquals(-1.29,position.path("latitude").asDouble()); assertFalse(position.has("deviceId")); assertTrue(position.path("vehicleName").isNull()); assertTrue(position.path("speedKph").isNull()); assertEquals("ACTIVE",position.path("state").asText()); assertFalse(response.getContentAsString().contains("Private name")); assertEquals("no-store",response.getHeader("Cache-Control"));
         response=http.perform(get("/api/v1/location-shares/vehicle/"+actor.device().getId()).header("Authorization",actor.token())).andReturn().getResponse(); assertEquals(200,response.getStatus()); assertTrue(mapper.readTree(response.getContentAsString()).get(0).path("token").isNull());
         assertEquals(404,http.perform(delete("/api/v1/location-shares/"+id).header("Authorization",other.token())).andReturn().getResponse().getStatus());
         assertEquals(404,http.perform(get("/api/v1/location-shares/vehicle/"+actor.device().getId()).header("Authorization",other.token())).andReturn().getResponse().getStatus());
         assertEquals(204,http.perform(delete("/api/v1/location-shares/"+id).header("Authorization",actor.token())).andReturn().getResponse().getStatus());
         assertEquals(404,http.perform(get("/api/v1/public/location-shares/"+token)).andReturn().getResponse().getStatus());
         verify(abuse,atLeastOnce()).locationShare(eq(TokenHasher.sha256Hex(token)),anyString());
+    }
+    @Test void optionsControlDetailsScheduleAndSnapshot() throws Exception {
+        var actor=actor(); var fix=new TelemetryEvent(); fix.setDevice(actor.device()); fix.setLatitude(-1.3); fix.setLongitude(36.8); fix.setEventTime(Instant.now()); fix.setSpeedKph(42.0); telemetry.saveAndFlush(fix);
+        var body=new java.util.HashMap<String,Object>(Map.of("deviceId",actor.device().getId(),"expiresAt",Instant.now().plusSeconds(7200),"shareType","LIVE","showName",true,"showSpeed",true,"label","Delivery"));
+        var response=http.perform(post("/api/v1/location-shares").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse(); assertEquals(201,response.getStatus(),response.getContentAsString());
+        var position=mapper.readTree(http.perform(get("/api/v1/public/location-shares/"+mapper.readTree(response.getContentAsString()).path("token").asText())).andReturn().getResponse().getContentAsString());
+        assertEquals("Private name",position.path("vehicleName").asText()); assertEquals(42.0,position.path("speedKph").asDouble()); assertTrue(position.path("moving").asBoolean()); assertTrue(position.path("plate").isNull()); assertEquals("Delivery",position.path("label").asText());
+        body.put("startsAt",Instant.now().plusSeconds(3600));
+        response=http.perform(post("/api/v1/location-shares").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse(); assertEquals(201,response.getStatus(),response.getContentAsString());
+        position=mapper.readTree(http.perform(get("/api/v1/public/location-shares/"+mapper.readTree(response.getContentAsString()).path("token").asText())).andReturn().getResponse().getContentAsString());
+        assertEquals("SCHEDULED",position.path("state").asText()); assertTrue(position.path("latitude").isNull());
+        body.put("shareType","SNAPSHOT");
+        assertEquals(400,http.perform(post("/api/v1/location-shares").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse().getStatus(),"a snapshot cannot start later");
+        body.remove("startsAt");
+        response=http.perform(post("/api/v1/location-shares").header("Authorization",actor.token()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andReturn().getResponse(); assertEquals(201,response.getStatus());
+        String snapshot=mapper.readTree(response.getContentAsString()).path("token").asText();
+        var later=new TelemetryEvent(); later.setDevice(actor.device()); later.setLatitude(-1.5); later.setLongitude(37.0); later.setEventTime(Instant.now().plusSeconds(5)); telemetry.saveAndFlush(later);
+        position=mapper.readTree(http.perform(get("/api/v1/public/location-shares/"+snapshot)).andReturn().getResponse().getContentAsString());
+        assertEquals(-1.3,position.path("latitude").asDouble(),"a snapshot keeps the position from when it was shared"); assertEquals("SNAPSHOT",position.path("shareType").asText());
     }
     @Test void rejectsExpiredLinksAndRateLimitsPublicReads() throws Exception {
         var actor=actor();
