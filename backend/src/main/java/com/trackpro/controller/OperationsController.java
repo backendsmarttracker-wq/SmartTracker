@@ -60,7 +60,8 @@ public class OperationsController {
         var schema=definition(module);var user=user();
         String[] sorting=sort.split(",");String key=sorting[0];
         boolean allowed=List.of("name","createdAt","updatedAt","vehiclePlate","imei").contains(key)
-                || schema.fields().stream().anyMatch(field -> ("payload."+field.key()).equals(key));
+                || schema.fields().stream().anyMatch(field -> ("payload."+field.key()).equals(key))
+                || schema.columns().stream().anyMatch(column -> column.key().equals(key));
         if(!allowed)throw new BadRequestException("Unknown sort column");
         String needle=search.trim().toLowerCase(java.util.Locale.ROOT);
         List<Row> result=accessible(user,schema.recordType()).stream()

@@ -14,10 +14,12 @@ import { geoRequest } from "./geo";
 import DeviceCreateDialog from "./DeviceCreateDialog";
 import GatewayConnectionPanel from "./GatewayConnectionPanel";
 import Modal from "./Modal";
+import ReplaceTrackerDialog from "./ReplaceTrackerDialog";
 import { FiPlus } from "react-icons/fi";
 const EMPTY_FILTERS = { status: "", deviceType: "", carrier: "", hasSim: "", accountId: "" };
 export default function FleetRegister({ mode, columns }: { mode: "devices" | "vehicles"; columns: Column[] }) {
   const { account } = useWorkspace(); const [filters, setFilters] = useState(EMPTY_FILTERS), [draft, setDraft] = useState(EMPTY_FILTERS), [revision, setRevision] = useState(0);
+  const [replacing, setReplacing] = useState<DataRow | null>(null);
   const [bulk, setBulk] = useState<{ rows: DataRow[]; action: "archive" | "assign" } | null>(null), [destination, setDestination] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [search, setSearch] = useState(""); const onQuery = useCallback(({ search }: { search: string; sort: string }) => setSearch(search), []);
   const [creating, setCreating] = useState(false);
@@ -32,9 +34,10 @@ export default function FleetRegister({ mode, columns }: { mode: "devices" | "ve
   }
   return <><PageHeader page={pageById(mode)!} onRefresh={() => setRevision((value) => value + 1)} actions={manager ? <button className="st-button st-primary" onClick={() => setCreating(true)}><FiPlus />{mode === "vehicles" ? "Add vehicle" : "Add device"}</button> : undefined} />
     {creating && <DeviceCreateDialog vehicle={mode === "vehicles"} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); setRevision(value => value + 1); }} />}
+    <ReplaceTrackerDialog row={replacing} onClose={() => setReplacing(null)} onSaved={() => { setReplacing(null); setRevision((value) => value + 1); }} />
     {intake&&<Modal title="Tracking intake" onClose={()=>setIntake(null)}><div className="st-dialog-body"><GatewayConnectionPanel deviceId={String(intake.id)} canEdit={manager} onSaved={()=>setRevision(value=>value+1)}/><button className="st-button" onClick={()=>setIntake(null)}>Close</button></div></Modal>}
     <FleetKpis key={revision} mode={mode} endpoint={`/api/devices/summary?${summaryQuery}`} active={filters.status} onFilter={(status) => setFilters({ ...filters, status: filters.status === status ? "" : status })} />
-    <DataTable id={`${mode}-register`} endpoint={`/api/devices/filter?${query}`} columns={columns} serverPaged deviceRows importEndpoint="/api/devices/import" refreshKey={revision} rowActions={row=>manager&&String(row.deviceType).toLowerCase()!=="fuel sensor"?[{label:"Tracking intake",onClick:()=>setIntake(row)}]:[]} onQueryChange={onQuery} filters={<FilterMenu title={mode === "vehicles" ? "Vehicle filters" : "Device filters"} count={Object.values(filters).filter(Boolean).length} onOpen={() => setDraft(filters)} onApply={() => setFilters({ ...draft, deviceType: draft.deviceType.trim(), carrier: draft.carrier.trim() })} onClear={() => { setFilters(EMPTY_FILTERS); setDraft(EMPTY_FILTERS); }}>
+    <DataTable id={`${mode}-register`} endpoint={`/api/devices/filter?${query}`} columns={columns} serverPaged deviceRows importEndpoint="/api/devices/import" refreshKey={revision} rowActions={row=>manager&&String(row.deviceType).toLowerCase()!=="fuel sensor"?[{label:"Tracking intake",onClick:()=>setIntake(row)},{label:"Replace tracker",onClick:()=>setReplacing(row)}]:[]} onQueryChange={onQuery} filters={<FilterMenu title={mode === "vehicles" ? "Vehicle filters" : "Device filters"} count={Object.values(filters).filter(Boolean).length} onOpen={() => setDraft(filters)} onApply={() => setFilters({ ...draft, deviceType: draft.deviceType.trim(), carrier: draft.carrier.trim() })} onClear={() => { setFilters(EMPTY_FILTERS); setDraft(EMPTY_FILTERS); }}>
       <label>Status<select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}><option value="">All statuses</option>{(mode === "vehicles" ? ["moving", "idle", "stopped", "inactive"] : ["online", "offline", "never"]).map((value) => <option key={value} value={value}>{value === "never" ? "Never reported" : value.charAt(0).toUpperCase() + value.slice(1)}</option>)}</select></label>
       <label>Device type<input value={draft.deviceType} maxLength={80} placeholder="Any device type" onChange={(event) => setDraft({ ...draft, deviceType: event.target.value })} /></label>
       <label>Carrier<input value={draft.carrier} maxLength={80} placeholder="Any carrier" onChange={(event) => setDraft({ ...draft, carrier: event.target.value })} /></label>

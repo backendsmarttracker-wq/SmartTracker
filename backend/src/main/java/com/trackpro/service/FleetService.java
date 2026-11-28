@@ -46,6 +46,29 @@ public class FleetService {
     private static <T> Page<T> selectedPage(java.util.Set<UUID> accounts,Pageable pageable,java.util.function.Function<java.util.Set<UUID>,Page<T>> query){
         return accounts.isEmpty()?Page.empty(pageable):query.apply(accounts);
     }
+    /**
+     * Text search over a ledger with the same account scope as the unsearched lists: selected accounts, root (all),
+     * the caller's account, or the caller's personal records (records with no account).
+     */
+    private <T> Page<T> searched(org.springframework.data.jpa.repository.JpaSpecificationExecutor<T> repo,java.util.List<UUID> organisationIds,String search,Pageable pageable,boolean activeOnly,boolean personalByCreator,String... fields){
+        String needle="%"+search.trim().toLowerCase(java.util.Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+        org.springframework.data.jpa.domain.Specification<T> text=(root,query,cb)->cb.or(java.util.Arrays.stream(fields).map(f->cb.like(cb.lower(root.get(f)),needle,'\\')).toArray(jakarta.persistence.criteria.Predicate[]::new));
+        org.springframework.data.jpa.domain.Specification<T> scope;
+        var selected=selectedAccounts(organisationIds);
+        if(selected!=null){
+            if(selected.isEmpty())return Page.empty(pageable);
+            scope=(root,query,cb)->root.get("organisation").get("id").in(selected);
+        }else if(CurrentUser.isRoot())scope=(root,query,cb)->cb.conjunction();
+        else{
+            UUID orgId=currentOrgId();
+            if(orgId!=null)scope=(root,query,cb)->cb.equal(root.get("organisation").get("id"),orgId);
+            else if(personalByCreator)scope=(root,query,cb)->cb.and(cb.equal(root.get("createdBy").get("id"),CurrentUser.userId()),cb.isNull(root.get("organisation")));
+            else return Page.empty(pageable);
+        }
+        var spec=scope.and(text);
+        if(activeOnly)spec=spec.and((root,query,cb)->cb.isTrue(root.get("active")));
+        return repo.findAll(spec,pageable);
+    }
     private void maintenanceChanged(){if(events!=null)events.publishEvent(new FleetRecordsChanged());}
 
     public FleetService(
@@ -152,6 +175,10 @@ public class FleetService {
     // ── Expenses ───────────────────────────────────────────────────
 
     public Page<Expense> listExpenses(Pageable pageable) { return listExpenses(pageable,null); }
+    public Page<Expense> listExpenses(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(expenseRepo,organisationIds,search,pageable,false,true,"vehiclePlate","category","description");
+        return listExpenses(pageable,organisationIds);
+    }
     public Page<Expense> listExpenses(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->expenseRepo.findByOrganisationIdInOrderByExpenseDateDesc(ids,pageable));
@@ -189,6 +216,10 @@ public class FleetService {
     // ── Documents ──────────────────────────────────────────────────
 
     public Page<Document> listDocuments(Pageable pageable) { return listDocuments(pageable,null); }
+    public Page<Document> listDocuments(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(documentRepo,organisationIds,search,pageable,false,true,"vehiclePlate","title","docType","status");
+        return listDocuments(pageable,organisationIds);
+    }
     public Page<Document> listDocuments(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->documentRepo.findByOrganisationIdInOrderByExpiryDateAsc(ids,pageable));
@@ -231,6 +262,10 @@ public class FleetService {
     // ── Vendors ────────────────────────────────────────────────────
 
     public Page<Vendor> listVendors(Pageable pageable) { return listVendors(pageable,null); }
+    public Page<Vendor> listVendors(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(vendorRepo,organisationIds,search,pageable,true,true,"name","vendorType","contactName","contactPhone","contactEmail","address");
+        return listVendors(pageable,organisationIds);
+    }
     public Page<Vendor> listVendors(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->vendorRepo.findByOrganisationIdInAndActiveTrueOrderByNameAsc(ids,pageable));
@@ -266,6 +301,10 @@ public class FleetService {
     // ── Consigners ─────────────────────────────────────────────────
 
     public Page<Consigner> listConsigners(Pageable pageable) { return listConsigners(pageable,null); }
+    public Page<Consigner> listConsigners(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(consignerRepo,organisationIds,search,pageable,true,true,"name","consignerType","contactPhone","contactEmail","address");
+        return listConsigners(pageable,organisationIds);
+    }
     public Page<Consigner> listConsigners(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->consignerRepo.findByOrganisationIdInAndActiveTrueOrderByNameAsc(ids,pageable));
@@ -300,6 +339,10 @@ public class FleetService {
     // ── E-Lock ─────────────────────────────────────────────────────
 
     public Page<ElockDevice> listElocks(Pageable pageable) { return listElocks(pageable,null); }
+    public Page<ElockDevice> listElocks(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(elockRepo,organisationIds,search,pageable,false,false,"lockSerial","status","notes");
+        return listElocks(pageable,organisationIds);
+    }
     public Page<ElockDevice> listElocks(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->elockRepo.findByOrganisationIdInOrderByCreatedAtDesc(ids,pageable));
@@ -341,6 +384,10 @@ public class FleetService {
     // ── Tyres ──────────────────────────────────────────────────────
 
     public Page<TyreRecord> listTyres(Pageable pageable) { return listTyres(pageable,null); }
+    public Page<TyreRecord> listTyres(Pageable pageable,java.util.List<UUID> organisationIds,String search) {
+        if(search!=null&&!search.isBlank())return searched(tyreRepo,organisationIds,search,pageable,false,true,"vehiclePlate","position","brand","serialNo","status","notes");
+        return listTyres(pageable,organisationIds);
+    }
     public Page<TyreRecord> listTyres(Pageable pageable,java.util.List<UUID> organisationIds) {
         var selected=selectedAccounts(organisationIds);
         if(selected!=null)return selectedPage(selected,pageable,ids->tyreRepo.findByOrganisationIdInOrderByCreatedAtDesc(ids,pageable));
