@@ -21,6 +21,13 @@ public class LicenceLifecycle {
     private final UserRepository users;private final LicenceGateway gateway;private final AuditTrail audit;private final TransactionTemplate independent;
     /** A failed or unavailable renewal is retried only after this pause, so it cannot monopolise a scan batch. */
     public static final java.time.Duration RETRY_BACKOFF=java.time.Duration.ofMinutes(15);
+    /** Industry-standard starting policy for every new account: 7 days' grace, renewal 7 days ahead, auto-renew off. */
+    public static final int DEFAULT_GRACE_DAYS=7,DEFAULT_LEAD_DAYS=7;
+    /** Gives a new account the standard starting policy (no approver: automatic renewal stays off until an admin enables it). */
+    public void seedDefault(UUID account){
+        jdbc.update("INSERT INTO licence_policies(organisation_id,grace_days,auto_renew,lead_days,token_version,updated_at) SELECT :id,:grace,false,:lead,0,:now WHERE NOT EXISTS(SELECT 1 FROM licence_policies WHERE organisation_id=:id)",
+            new MapSqlParameterSource("id",account).addValue("grace",DEFAULT_GRACE_DAYS).addValue("lead",DEFAULT_LEAD_DAYS).addValue("now",LicenceTime.bind(Instant.now())));
+    }
     public LicenceLifecycle(NamedParameterJdbcTemplate jdbc,AccountScopeResolver scopes,AccountTree tree,UserRepository users,LicenceGateway gateway,AuditTrail audit,PlatformTransactionManager transactions){
         this.jdbc=jdbc;this.scopes=scopes;this.tree=tree;this.users=users;this.gateway=gateway;this.audit=audit;
         independent=new TransactionTemplate(transactions);independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -37,7 +44,8 @@ public class LicenceLifecycle {
     }
     private boolean approvalCurrent(UUID account,Map<String,Object> policy){
         UUID actor=(UUID)policy.get("authorised_by");if(actor==null)return false;
-        var user=users.findById(actor).orElse(null);if(user==null||!user.isEnabled()||user.getTokenVersion()!=((Number)policy.get("token_version")).longValue())return false;
+        // Authority is re-verified from the approver's current roles and scope; a password change or new sign-in does not cancel it.
+        var user=users.findById(actor).orElse(null);if(user==null||!user.isEnabled())return false;
         try{return scopes.forVerifiedActor(actor,PlatformCapability.LICENCE_DISTRIBUTE).permits(account)&&scopes.forVerifiedActor(actor,PlatformCapability.DEVICE_MANAGE).permits(account);}
         catch(RuntimeException unavailable){return false;}
     }
@@ -54,6 +62,7 @@ public class LicenceLifecycle {
         if(changed==0)jdbc.update("INSERT INTO licence_policies(organisation_id,grace_days,auto_renew,lead_days,authorised_by,token_version,updated_at) VALUES(:id,:grace,:auto,:lead,:actor,:version,:now)",params);
         audit.licencePolicy(actor.getId(),account,grace,automatic,lead);return get(account);
     }
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private LicenceNotices notices;
     private final java.util.concurrent.atomic.AtomicBoolean running=new java.util.concurrent.atomic.AtomicBoolean();
     @Scheduled(initialDelayString="${trackpro.licence-lifecycle.initial-delay-ms:30000}",fixedDelayString="${trackpro.licence-lifecycle.interval-ms:60000}")
     public void renewDue(){
@@ -78,7 +87,8 @@ public class LicenceLifecycle {
                     Integer marked=independent.execute(status->jdbc.update("UPDATE licence_slots SET auto_renew_attempted_at=:now WHERE id=:id AND device_id=:device AND expires_at=:expiry",
                         new MapSqlParameterSource("now",LicenceTime.bind(Instant.now())).addValue("id",seat.slotId()).addValue("device",seat.deviceId()).addValue("expiry",LicenceTime.bind(seat.expiresAt()))));
                     if(marked==null||marked==0)continue;
-                    independent.execute(status->gateway.renewAutomatically(seat.deviceId(),seat.expiresAt()));
+                    Boolean renewed=independent.execute(status->gateway.renewAutomatically(seat.deviceId(),seat.expiresAt()));
+                    if(!Boolean.TRUE.equals(renewed)&&notices!=null)independent.executeWithoutResult(status->notices.renewalNotPossible(seat.slotId(),seat.deviceId(),seat.expiresAt()));
                 }catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Automatic renewal unavailable ({})",failure.getClass().getSimpleName());}
             }
         }finally{running.set(false);}

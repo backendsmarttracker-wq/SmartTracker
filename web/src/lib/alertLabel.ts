@@ -5,6 +5,7 @@ const LABELS: Record<string, string> = {
   GEOFENCE_ENTER: "Geofence entered", GEOFENCE_EXIT: "Geofence exited", POI_ENTER: "Place (POI) entered", POI_EXIT: "Place (POI) exited",
   DEVICE_TAMPER: "Device tamper", TOWING: "Towing", GPS_JAMMING: "GPS jamming", POWER_RESTORED: "Power restored", POWER_CUT: "Power cut",
   IDLE_EXCEEDED: "Excessive idling", HARSH_ACCEL: "Harsh acceleration", HARSH_BRAKE: "Harsh braking", DEVICE_OFFLINE: "Device offline",
+  LICENCE_EXPIRY: "Licence expiry", LICENCE_RENEWAL_FAILED: "Licence renewal failed",
 };
 
 /** "IGNITION_OFF", "gpsSignalLoss" or "ignition anomaly" → "Ignition off", "GPS signal loss", "Ignition anomaly". */

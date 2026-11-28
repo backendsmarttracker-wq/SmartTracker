@@ -83,6 +83,10 @@ public final class AlertRuleCatalogue {
                 "Event raised by a video telematics camera.");
         add(AlertType.ANTENNA_CUT, "Antenna cut", SECURITY, AlertSeverity.HIGH, List.of(), none, true,
                 "GPS or GSM antenna disconnected or cut.");
+        add(AlertType.LICENCE_EXPIRY, "Licence expiry", DEVICE, AlertSeverity.MEDIUM, List.of(), none, true,
+                "A vehicle licence expires within 30, 14, 7 or 1 days, or has entered its grace period.");
+        add(AlertType.LICENCE_RENEWAL_FAILED, "Licence renewal failed", DEVICE, AlertSeverity.HIGH, List.of(), none, true,
+                "Automatic renewal found no spare seat of the same plan; add or delegate seats before the grace period ends.");
         add(AlertType.SERVICE_DUE, "Service due", MAINTENANCE, AlertSeverity.LOW, List.of(), none, true,
                 "Scheduled maintenance is due.");
         add(AlertType.TEMPERATURE_ALERT, "Temperature", FUEL, AlertSeverity.MEDIUM, List.of(), none, false,

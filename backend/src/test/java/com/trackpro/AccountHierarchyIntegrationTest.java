@@ -89,7 +89,8 @@ class AccountHierarchyIntegrationTest {
         http.perform(get("/api/v1/licences/policy").param("organisationId",foreign.getId().toString()).header("Authorization",tenant)).andExpect(status().isForbidden());
         policy.put("graceDays",1);http.perform(post("/api/v1/licences/policy").header("Authorization",owner).contentType(MediaType.APPLICATION_JSON).content(body(policy))).andExpect(status().isOk());
         fixtureJdbc.update("UPDATE licence_policies SET token_version=token_version-1 WHERE organisation_id=?",organisation.getId());
-        var expiredApproval=json(http.perform(get("/api/v1/licences/policy").param("organisationId",organisation.getId().toString()).header("Authorization",owner)).andExpect(status().isOk()).andReturn());assertFalse(expiredApproval.path("approvalCurrent").asBoolean());
+        // A changed session/password version no longer cancels the approval; current role and scope are re-verified instead.
+        var sessionChanged=json(http.perform(get("/api/v1/licences/policy").param("organisationId",organisation.getId().toString()).header("Authorization",owner)).andExpect(status().isOk()).andReturn());assertTrue(sessionChanged.path("approvalCurrent").asBoolean());
         var renewedApproval=json(http.perform(post("/api/v1/licences/policy").header("Authorization",owner).contentType(MediaType.APPLICATION_JSON).content(body(policy))).andExpect(status().isOk()).andReturn());assertTrue(renewedApproval.path("approvalCurrent").asBoolean());
         Instant expiry=Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         fixtureJdbc.update("UPDATE licence_slots SET expires_at=? WHERE device_id=?",java.sql.Timestamp.from(expiry),d.getId());SecurityContextHolder.clearContext();

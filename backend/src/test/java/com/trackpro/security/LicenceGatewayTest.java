@@ -174,10 +174,11 @@ class LicenceGatewayTest {
         assertEquals(1,gateway.inventory(own,0,20,"").getContent().get(0).available());
         var next=expiresSoon(vehicle);user.setEnabled(false);assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,next)));
     }
-    @Test void automaticRenewalDoesNotFabricateStockAndChangedSessionApprovalStopsIt(){
+    @Test void automaticRenewalDoesNotFabricateStockAndSurvivesTheApproversPasswordChange(){
         var vehicle=device(own);var pack=issue(1);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);
         assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));assertEquals(expiry,gateway.consumption(own,0,20,"").getContent().get(0).expiresAt());
-        issue(1);user.setTokenVersion(user.getTokenVersion()+1);assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
+        // A new session or password (token version) keeps the approval; current roles and scope are what is re-verified.
+        issue(1);user.setTokenVersion(user.getTokenVersion()+1);assertEquals(Boolean.TRUE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
     }
     @Test void automaticScanIsBoundedAndWorksWithoutAnHttpSecurityContext(){
         var vehicle=device(own);var pack=issue(2);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);
@@ -288,12 +289,12 @@ class LicenceGatewayTest {
         user.getRoles().iterator().next().setName(RoleName.TENANT_ADMIN);
         assertThrows(AccessDeniedException.class,()->tx.execute(status->gateway.delegate(stock,own,1)));
     }
-    @Test void unchangedPolicyCanReapproveAfterTheApprovingSessionChanges(){
+    @Test void approvalSurvivesTheApproversNewSessionButNotLosingTheirRole(){
         var vehicle=device(own);var pack=issue(2);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);
         assertTrue(lifecycle().get(own).approvalCurrent());user.setTokenVersion(user.getTokenVersion()+1);
-        assertFalse(lifecycle().get(own).approvalCurrent());assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
-        tx.executeWithoutResult(status->lifecycle().save(own,0,true,1));assertTrue(lifecycle().get(own).approvalCurrent());
-        assertEquals(Boolean.TRUE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
+        assertTrue(lifecycle().get(own).approvalCurrent());
+        user.setEnabled(false);assertFalse(lifecycle().get(own).approvalCurrent());assertEquals(Boolean.FALSE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
+        user.setEnabled(true);assertEquals(Boolean.TRUE,tx.execute(status->gateway.renewAutomatically(vehicle,expiry)));
     }
     @Test void deletedApproverStopsRenewalWithoutRemovingRootGrantedGrace(){
         var vehicle=device(own);var pack=issue(2);tx.execute(status->gateway.assign(pack,vehicle,false));var expiry=expiresSoon(vehicle);approveAutomatic(1);

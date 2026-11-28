@@ -132,7 +132,8 @@ public class LicenceGateway {
         Instant now=Instant.now();
         if(expectedExpiry.isBefore(now.minusSeconds(lapseLimitSeconds(((Number)policy.get("grace_days")).intValue()))))return false;
         var actor=users.findById(approver).orElse(null);
-        if(actor==null||!actor.isEnabled()||actor.getTokenVersion()!=((Number)policy.get("token_version")).longValue())return false;
+        // Current roles and scope are re-checked below; a password change by the approver does not silently stop renewals.
+        if(actor==null||!actor.isEnabled())return false;
         if(!scopes.forVerifiedActor(actor.getId(),PlatformCapability.LICENCE_DISTRIBUTE).permits(owner)||!scopes.forVerifiedActor(actor.getId(),PlatformCapability.DEVICE_MANAGE).permits(owner))return false;
         if(!tree.active(owner))return false;
         long lead=Math.min(((Number)policy.get("lead_days")).longValue()*86400,((Number)seat.get("duration_seconds")).longValue()/2);

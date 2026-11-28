@@ -14,6 +14,7 @@ public final class AlertPreferenceKey {
         case SERVICE_DUE->"serviceDue";case TEMPERATURE_ALERT->"temperature";case WEIGHT_LOAD_CHANGE->"weightLoad";
         case IDLE_EXCEEDED->"idling";case IGNITION_ON,IGNITION_OFF,IGNITION_ANOMALY->"ignition";
         case VIBRATION_SHOCK->"vibrationShock";case DOOR_OPEN->"doorIntrusion";
+        case LICENCE_EXPIRY,LICENCE_RENEWAL_FAILED->"licenceExpiry";
         case DEVICE_TAMPER->"antennaTamper";case TOWING->"unexpectedMovement";case POWER_RESTORED->"powerCut";case DEVICE_OFFLINE->"gpsSignalLoss";
         default->null;
     };}
