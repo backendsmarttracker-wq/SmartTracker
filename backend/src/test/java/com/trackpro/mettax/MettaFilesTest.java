@@ -88,4 +88,18 @@ class MettaFilesTest {
     assertThatThrownBy(() -> files.chunk(partial, "clip.mp4", 0, new byte[] {1}))
         .isInstanceOf(IllegalArgumentException.class);
   }
+  @Test void conflictingRetransmissionCannotOverwriteReceivedBytes()throws Exception{
+    var files=new MettaFiles(directory.toString(),new ObjectMapper());var upload=files.begin(UUID.randomUUID(),"clip.mp4",2,4);
+    files.chunk(upload,"clip.mp4",0,new byte[]{1,2,3});files.chunk(upload,"clip.mp4",1,new byte[]{2,3});
+    assertThatThrownBy(()->files.chunk(upload,"clip.mp4",1,new byte[]{9})).isInstanceOf(IllegalArgumentException.class);
+    files.chunk(upload,"clip.mp4",3,new byte[]{4});files.completion(upload,"clip.mp4",2,4);assertThat(Files.readAllBytes(files.path(upload.deviceId,upload.id))).containsExactly(1,2,3,4);
+  }
+  @Test void boundEvidenceCannotBeReadByANewOwnerEvenIfTheUploadArrivesAfterTransfer()throws Exception{
+    var files=new MettaFiles(directory.toString(),new ObjectMapper());UUID device=UUID.randomUUID(),file=UUID.randomUUID(),organisation=UUID.randomUUID();
+    var upload=files.beginBound(device,"alarm.jpg",0,4,file,organisation,null);files.chunk(upload,"alarm.jpg",0,new byte[]{1,2,3,4});files.completion(upload,"alarm.jpg",0,4);
+    assertThat(files.visibleMetadata(device,file,null,organisation).id()).isEqualTo(file);
+    assertThatThrownBy(()->files.visibleMetadata(device,file,null,UUID.randomUUID())).isInstanceOf(java.io.IOException.class);
+    assertThatThrownBy(()->files.visibleMetadata(device,file,java.time.Instant.now().minusSeconds(60),organisation)).isInstanceOf(java.io.IOException.class);
+    assertThatThrownBy(()->files.visibleMetadata(device,file,null)).isInstanceOf(java.io.IOException.class);
+  }
 }

@@ -120,6 +120,7 @@ class MettaApplicationTest {
 
   @Test
   void disconnectedCameraDoesNotReportCommandSuccess() throws Exception {
+    grantVideo();
     mvc.perform(
             post("/api/v1/dashcams/" + camera.getId() + "/mettax/commands")
                 .with(authentication(owner))
@@ -130,6 +131,7 @@ class MettaApplicationTest {
 
   @Test
   void commandHistoryWaitsForCameraResultsAndKeepsRejectedResults() throws Exception {
+    grantVideo();
     var channel = new io.netty.channel.embedded.EmbeddedChannel();
     var session = new MettaConnections.Session(camera.getId(), "105045133913", -1, channel);
     connections.authenticated(session);
@@ -188,6 +190,7 @@ class MettaApplicationTest {
   @Test
   void relayNeedsAnIdempotencyKeyAndARetryReturnsTheStoredOutcomeBeforeTheInterlock()
       throws Exception {
+    grantVideo();
     var channel = new io.netty.channel.embedded.EmbeddedChannel();
     var session = new MettaConnections.Session(camera.getId(), "105045133913", -1, channel);
     connections.authenticated(session);
@@ -259,9 +262,7 @@ class MettaApplicationTest {
     var file = files.store(camera.getId(), new byte[] {1, 2, 3}, "before.jpg", 0);
     mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
         .andExpect(status().isForbidden());
-    UUID pack=UUID.randomUUID();
-    jdbc.update("INSERT INTO licence_packs(id,organisation_id,plan,duration_seconds,revoked,created_by,created_at) VALUES(?,?,'VIDEO_AI',86400,false,?,CURRENT_TIMESTAMP)",pack,camera.getOrganisation().getId(),((TrackProUserPrincipal)owner.getPrincipal()).userId());
-    jdbc.update("INSERT INTO licence_slots(id,pack_id,mint_pack_id,device_id,remaining_seconds,expires_at,assigned_at) VALUES(?,?,?,?,0,?,CURRENT_TIMESTAMP)",UUID.randomUUID(),pack,pack,camera.getId(),java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(3600)));
+    grantVideo();
     mvc.perform(get(base + "/files/" + file.id()).with(authentication(owner)))
         .andExpect(status().isOk());
     camera.setDataVisibleFrom(java.time.Instant.now().plusSeconds(1));
@@ -280,5 +281,35 @@ class MettaApplicationTest {
         .andExpect(status().isNotFound());
     mvc.perform(get(base + "/files/" + file.id() + "/telemetry").with(authentication(owner)))
         .andExpect(status().isNotFound());
+  }
+
+  private void grantVideo() {
+    UUID pack=UUID.randomUUID();
+    jdbc.update("INSERT INTO licence_packs(id,organisation_id,plan,duration_seconds,revoked,created_by,created_at) VALUES(?,?,'VIDEO_AI',86400,false,?,CURRENT_TIMESTAMP)",pack,camera.getOrganisation().getId(),((TrackProUserPrincipal)owner.getPrincipal()).userId());
+    jdbc.update("INSERT INTO licence_slots(id,pack_id,mint_pack_id,device_id,remaining_seconds,expires_at,assigned_at) VALUES(?,?,?,?,0,?,CURRENT_TIMESTAMP)",UUID.randomUUID(),pack,pack,camera.getId(),java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(3600)));
+  }
+
+  @Test void nativeRecorderCannotBypassManagedViewingThroughOldCommandsOrMediaRoutes()throws Exception{
+    grantVideo();jdbc.update("INSERT INTO video_recorders(device_id,organisation_id,terminal_id,auth_code_encrypted,credential_version,enrolment_until,next_sequence,created_at) VALUES(?,?,?,'test-only',1,CURRENT_TIMESTAMP,0,CURRENT_TIMESTAMP)",camera.getId(),camera.getOrganisation().getId(),camera.getSerialNo());
+    mvc.perform(post("/api/v1/dashcams/"+camera.getId()+"/mettax/commands").with(authentication(owner)).contentType("application/json").content("{\"command\":\"live\",\"arguments\":{}}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("managed")));
+    mvc.perform(get("/api/v1/dashcams/"+camera.getId()+"/stream/1/live.m3u8").with(authentication(owner)))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("managed")));
+  }
+
+  @Test
+  void unlicensedCameraCannotSendCommandsOrAccessAudioAndLicensedManagerCannotPassthrough() throws Exception {
+    String base = "/api/v1/dashcams/" + camera.getId() + "/mettax";
+    mvc.perform(post(base + "/commands").with(authentication(owner)).contentType("application/json")
+        .content("{\"command\":\"recordings\",\"arguments\":{}}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(base + "/audio/1").with(authentication(owner))).andExpect(status().isForbidden());
+    mvc.perform(get(base + "/data/1").with(authentication(owner))).andExpect(status().isForbidden());
+    mvc.perform(post(base + "/audio/1").with(authentication(owner)).contentType("application/octet-stream").content(new byte[]{0,0}))
+        .andExpect(status().isForbidden());
+    grantVideo();
+    mvc.perform(post(base + "/commands").with(authentication(owner)).contentType("application/json")
+        .content("{\"command\":\"transparent\",\"arguments\":{\"type\":0,\"dataHex\":\"0102\"}}"))
+        .andExpect(status().isForbidden());
   }
 }

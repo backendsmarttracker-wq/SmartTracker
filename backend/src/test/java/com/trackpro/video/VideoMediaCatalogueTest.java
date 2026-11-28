@@ -77,4 +77,10 @@ class VideoMediaCatalogueTest {
         assertEquals(409,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.hold(file,true,"Too late")).getStatusCode().value());
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM security_audit_events",Integer.class));
     }
+    @Test void aBoundRequestFinishingAfterTransferCannotBeAttributedToTheNewOwner()throws Exception{
+        var receiver=new MettaFiles(root.toString(),new ObjectMapper());UUID id=UUID.randomUUID();var upload=receiver.beginBound(device,"late.mp4",2,4,id,organisation,null);
+        receiver.chunk(upload,"late.mp4",0,new byte[]{1,2,3,4});receiver.completion(upload,"late.mp4",2,4);
+        UUID newOrganisation=UUID.randomUUID();jdbc.update("INSERT INTO organisations VALUES(?)",newOrganisation);jdbc.update("UPDATE devices SET organisation_id=? WHERE id=?",newOrganisation,device);
+        assertThrows(IllegalStateException.class,()->catalogue.stage(files.read(device,id)));assertTrue(Files.exists(files.path(device,id)));assertTrue(catalogue.find(id).isEmpty());
+    }
 }

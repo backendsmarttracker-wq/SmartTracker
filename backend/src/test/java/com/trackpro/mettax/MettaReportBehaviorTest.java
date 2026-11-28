@@ -14,6 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class MettaReportBehaviorTest {
+  @Test void commissionedRecorderCannotFallBackToTheLegacyControlOrAttachmentIdentity(){
+    UUID id=UUID.randomUUID();var devices=mock(DeviceRepository.class);var camera=mock(DeviceEntity.class);when(camera.getId()).thenReturn(id);when(camera.getSerialNo()).thenReturn("999000123456");when(devices.findByDeviceTypeIgnoreCase("Dashcam")).thenReturn(List.of(camera));
+    var service=new MettaReportService(devices,mock(DashcamEventRepository.class),mock(TelemetryService.class),new ObjectMapper(),mock(MettaCommandService.class),mock(AlertService.class),mock(MettaFiles.class),"UTC");
+    assertThat(service.resolve("999000123456")).isEqualTo(id);var directory=mock(org.springframework.jdbc.core.JdbcTemplate.class);when(directory.queryForObject(anyString(),eq(Integer.class),eq(id))).thenReturn(1);org.springframework.test.util.ReflectionTestUtils.setField(service,"recorderDirectory",directory);
+    assertThatThrownBy(()->service.resolve("999000123456")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("native control");
+  }
   private static byte[] point(byte[] extra, int kind) {
     return new Writer()
         .u32(0)

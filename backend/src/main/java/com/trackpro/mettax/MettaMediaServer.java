@@ -37,6 +37,9 @@ public class MettaMediaServer implements InitializingBean, DisposableBean {
   private final MettaConnections controls;
   private final int port, targetPort;
   private final String host;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.RecorderMediaMetrics mediaMetrics;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.beans.factory.ObjectProvider<com.trackpro.video.RecorderControlServer> nativeControls;
+  private boolean nativeControl(UUID device){var server=nativeControls==null?null:nativeControls.getIfAvailable();return server!=null&&server.connected(device);}
   private EventLoopGroup group;
   private Channel listener;
 
@@ -51,6 +54,7 @@ public class MettaMediaServer implements InitializingBean, DisposableBean {
   private int voiceEnd = 5289;
 
   public synchronized int reserve(UUID device, int channel) {
+    if(nativeControl(device))throw new IllegalArgumentException("Use managed recorder audio sessions");
     var control = controls.current(device);
     if (control == null) throw new IllegalStateException("Camera control session is not connected");
     if (control.terminal().length() > 12)
@@ -262,6 +266,7 @@ public class MettaMediaServer implements InitializingBean, DisposableBean {
         device = controls.resolve(packet.terminal());
         terminal = packet.terminal();
       }
+      if(nativeControl(device))throw new IllegalArgumentException("Use managed recorder media sessions");
       var control = controls.current(device);
       if (control == null
           || !(control.channel().remoteAddress()
@@ -276,6 +281,7 @@ public class MettaMediaServer implements InitializingBean, DisposableBean {
           || packet.channel() > 37
           || expectedDevice != null && packet.channel() != expectedChannel)
         throw new IllegalArgumentException("Unexpected media session");
+      if(mediaMetrics!=null)mediaMetrics.received(device,packet);
       if (packet.dataType() == 4) audioBuffer.accept(device, packet);
       if (packet.dataType() == 3) {
         if (packet.fragment() == 0) audioBuffer.accept(device, packet);

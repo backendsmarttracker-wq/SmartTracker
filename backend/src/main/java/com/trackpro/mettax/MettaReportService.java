@@ -24,6 +24,8 @@ public class MettaReportService {
   private final AlertService alerts;
   private final MettaFiles files;
   private final ZoneId deviceZone;
+  @org.springframework.beans.factory.annotation.Autowired private org.springframework.context.ApplicationEventPublisher applicationEvents;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.jdbc.core.JdbcTemplate recorderDirectory;
   private final java.util.concurrent.ConcurrentMap<UUID, Long> activeFlags =
       new java.util.concurrent.ConcurrentHashMap<>();
   private final java.util.concurrent.ConcurrentMap<String, Instant> seen =
@@ -69,11 +71,19 @@ public class MettaReportService {
           candidates.isEmpty()
               ? "Unknown camera terminal"
               : "Camera terminal is assigned to more than one device");
-    return candidates.get(0);
+    UUID device=candidates.get(0);
+    if(recorderDirectory!=null&&recorderDirectory.queryForObject("SELECT count(*) FROM video_recorders WHERE device_id=?",Integer.class,device)>0)
+      throw new IllegalArgumentException("Commissioned recorder must use the native control and attachment endpoints");
+    return device;
   }
 
   @Transactional
   public void accept(UUID deviceId, MettaCodec.Message message) {
+    accept(deviceId,message,"mettax");
+  }
+
+  @Transactional
+  public void accept(UUID deviceId, MettaCodec.Message message,String source) {
     var report = MettaReports.decode(message.id(), message.body());
     Map<String, Object> data = new LinkedHashMap<>(report.data());
     if (data.get("imageBytes") instanceof byte[] image) {
@@ -85,12 +95,12 @@ public class MettaReportService {
           throw new IllegalStateException("Could not store driver image", e);
         }
     }
-    if (report.kind().equals("LOCATION")) ingest(deviceId, data);
+    if (report.kind().equals("LOCATION")) ingest(deviceId, data,source);
     else if (report.kind().equals("LOCATION_BATCH"))
-      for (Object position : (List<?>) data.get("positions")) ingest(deviceId, cast(position));
+      for (Object position : (List<?>) data.get("positions")) ingest(deviceId, cast(position),source);
     // Telemetry is ingested above; the camera event timeline stores replies and discrete events.
     if (!Set.of("HEARTBEAT", "LOCATION", "LOCATION_BATCH").contains(report.kind()))
-      saveEvent(deviceId, report.kind(), data, message.id(), message.sequence());
+      saveEvent(deviceId, report.kind(), data, message.id(), message.sequence(),source);
     commands.response(deviceId, new MettaReports.Report(report.kind(), data));
   }
 
@@ -99,7 +109,7 @@ public class MettaReportService {
     return (Map<String, Object>) v;
   }
 
-  private void ingest(UUID deviceId, Map<String, Object> p) {
+  private void ingest(UUID deviceId, Map<String, Object> p,String source) {
     DeviceEntity d = devices.findById(deviceId).orElseThrow();
     Instant time =
         p.get("time") instanceof String s && !s.isBlank()
@@ -122,7 +132,7 @@ public class MettaReportService {
             .odometerM(p.get("odometerM") instanceof Number n ? n.longValue() : null)
             .rawPayload(
                 json.createObjectNode()
-                    .put("source", "mettax")
+                    .put("source", source)
                     .put("deviceTimeKnown",p.get("time") instanceof String reportedTime && !reportedTime.isBlank())
                     .put("alarmFlags", ((Number) p.get("alarmFlags")).longValue())
                     .put("statusFlags", ((Number) p.get("statusFlags")).longValue())
@@ -161,7 +171,7 @@ public class MettaReportService {
               .longitude(number(p, "longitude"))
               .speedKph(number(p, "speed"))
               .build());
-      saveEvent(deviceId, name, p, 0x0200, 0);
+      saveEvent(deviceId, name, p, 0x0200, 0,source);
     }
     for (Object item : (List<?>) p.getOrDefault("extendedAlerts", List.of())) {
       Map<String, Object> a = cast(item);
@@ -177,16 +187,17 @@ public class MettaReportService {
               + state;
       Instant recent = seen.put(eventKey, Instant.now());
       if (recent != null && recent.isAfter(Instant.now().minusSeconds(300))) continue;
-      saveEvent(deviceId, state == 2 ? type + "_END" : type, a, 0x0200, 0);
+      saveEvent(deviceId, state == 2 ? type + "_END" : type, a, 0x0200, 0,source);
       if (state != 2
           && a.get("identifierHex") instanceof String identifier
           && identifier.length() == 32
           && Integer.parseInt(identifier.substring(28, 30), 16) > 0) {
         try {
-          commands.requestAttachments(deviceId, identifier);
+          if(source.equals("jt808"))applicationEvents.publishEvent(new com.trackpro.video.RecorderAttachmentRequested(deviceId,identifier));
+          else commands.requestAttachments(deviceId, identifier);
         } catch (RuntimeException failure) {
           org.slf4j.LoggerFactory.getLogger(MettaReportService.class)
-              .warn("Could not request MettaX alert attachments for device {}", deviceId);
+              .warn("Could not request recorder alert attachments for device {}", deviceId);
         }
       }
       if (state == 2
@@ -223,13 +234,18 @@ public class MettaReportService {
 
   public void saveEvent(
       UUID deviceId, String kind, Map<String, Object> data, int messageId, int sequence) {
+    saveEvent(deviceId,kind,data,messageId,sequence,"mettax");
+  }
+
+  public void saveEvent(
+      UUID deviceId, String kind, Map<String, Object> data, int messageId, int sequence,String source) {
     DashcamEvent event = new DashcamEvent();
     event.setDevice(devices.getReferenceById(deviceId));
     event.setEventTime(Instant.now());
     event.setEventType(kind.length() > 64 ? kind.substring(0, 64) : kind);
     event.setSeverity("INFO");
     Map<String, Object> metadata = new LinkedHashMap<>();
-    metadata.put("protocol", "MettaX 1.9.0.1");
+    metadata.put("protocol", source.equals("jt808")?"JT808":"MettaX 1.9.0.1");
     metadata.put("messageId", String.format("0x%04X", messageId));
     metadata.put("sequence", sequence);
     metadata.put("data", data);

@@ -90,7 +90,7 @@ public class MettaController {
       @PathVariable UUID deviceId,
       @PathVariable int channel,
       @RequestParam(defaultValue = "0") long after) {
-    dashcams.requireAccessibleDashcam(deviceId);
+    dashcams.requireLicensedDashcam(deviceId);
     if (channel < 1 || channel > 37)
       throw new com.trackpro.exception.BadRequestException("Invalid camera channel");
     return audioBuffer.read(deviceId, channel, after);
@@ -101,7 +101,7 @@ public class MettaController {
       @PathVariable UUID deviceId,
       @PathVariable int channel,
       @RequestParam(defaultValue = "0") long after) {
-    dashcams.requireAccessibleDashcam(deviceId);
+    dashcams.requireLicensedDashcam(deviceId);
     if (channel < 1 || channel > 37)
       throw new com.trackpro.exception.BadRequestException("Invalid camera channel");
     return audioBuffer.data(deviceId, channel, after);
@@ -110,7 +110,8 @@ public class MettaController {
   @PostMapping(value = "/audio/{channel}", consumes = "application/octet-stream")
   public void audio(
       @PathVariable UUID deviceId, @PathVariable int channel, @RequestBody byte[] pcm) {
-    dashcams.requireAccessibleDashcam(deviceId);
+    dashcams.requireLicensedDashcam(deviceId);
+    commands.requireManagement(deviceId);
     var server = media.getIfAvailable();
     if (server == null)
       throw new com.trackpro.exception.BadRequestException("MettaX media adapter is disabled");
@@ -131,7 +132,7 @@ public class MettaController {
     if (offset < 0 || limit < 1 || limit > 100)
       throw new com.trackpro.exception.BadRequestException("Invalid telemetry page");
     try {
-      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom());
+      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom(),device.getOrganisation()==null?null:device.getOrganisation().getId());
       if (metadata.size() == 0 || metadata.size() % 64 != 0)
         throw new com.trackpro.exception.BadRequestException(
             "This file does not contain 64-byte telemetry records");
@@ -159,7 +160,7 @@ public class MettaController {
   public ResponseEntity<Resource> file(@PathVariable UUID deviceId, @PathVariable UUID fileId) {
     var device = dashcams.requireLicensedDashcam(deviceId);
     try {
-      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom());
+      var metadata = files.visibleMetadata(deviceId, fileId, device.getDataVisibleFrom(),device.getOrganisation()==null?null:device.getOrganisation().getId());
       if(videoStorage!=null&&videoStorage.required()){
         var row=videoCatalogue.find(fileId).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Video evidence is awaiting cloud storage"));
         if(!row.device().equals(deviceId))throw new NotFoundException("Camera file not found");

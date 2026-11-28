@@ -12,12 +12,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class VideoLocalFiles {
     private final Path root;private final ObjectMapper json;
-    public record Local(UUID id,UUID device,String originalName,long bytes,Instant receivedAt,String contentType,String extension,VideoMediaPolicy.Kind kind){}
+    public record Local(UUID id,UUID device,String originalName,long bytes,Instant receivedAt,String contentType,String extension,VideoMediaPolicy.Kind kind,UUID organisationHint,Instant ownershipBoundaryHint){}
     public VideoLocalFiles(@Value("${trackpro.mettax.upload-directory:./uploads/mettax}") String directory,ObjectMapper json){root=Path.of(directory).toAbsolutePath().normalize();this.json=json;}
-    public Path path(UUID device,UUID id){return root.resolve(device.toString()).resolve(id+".data");}
+    public Path path(UUID device,UUID id){Path nativePath=root.resolve("native").resolve(device.toString()).resolve(id+".data");if(Files.exists(nativePath)||Files.exists(nativePath.resolveSibling(id+".json")))return nativePath;return root.resolve(device.toString()).resolve(id+".data");}
     public Local read(UUID device,UUID id)throws IOException{
-        Path data=path(device,id),metadata=root.resolve(device.toString()).resolve(id+".json");
-        if(Files.isSymbolicLink(root)||Files.isSymbolicLink(data.getParent())||Files.isSymbolicLink(data)||Files.isSymbolicLink(metadata)||!Files.isRegularFile(data,LinkOption.NOFOLLOW_LINKS)||Files.size(metadata)>8192)throw new IOException("Invalid local evidence path");
+        Path data=path(device,id),metadata=data.resolveSibling(id+".json");
+        if(Files.isSymbolicLink(root)||Files.isSymbolicLink(data.getParent())||Files.isSymbolicLink(data.getParent().getParent())||Files.isSymbolicLink(data)||Files.isSymbolicLink(metadata)||!Files.isRegularFile(data,LinkOption.NOFOLLOW_LINKS)||Files.size(metadata)>8192)throw new IOException("Invalid local evidence path");
         var row=json.readTree(Files.readString(metadata));
         if(row==null||!id.toString().equals(row.path("id").asText()))throw new IOException("Local evidence identity mismatch");
         long size=Files.size(data);if(size!=row.path("size").asLong(-1)||size<=0||size>VideoStorage.MAX_BYTES)throw new IOException("Local evidence size mismatch");
@@ -30,7 +30,9 @@ public class VideoLocalFiles {
         else if(header.length>=8&&Arrays.equals(Arrays.copyOf(header,8),new byte[]{(byte)137,80,78,71,13,10,26,10})){content="image/png";extension="png";kind=VideoMediaPolicy.Kind.PHOTO;}
         else if(header.length>=12&&new String(header,0,4,java.nio.charset.StandardCharsets.US_ASCII).equals("RIFF")&&new String(header,8,4,java.nio.charset.StandardCharsets.US_ASCII).equals("WEBP")){content="image/webp";extension="webp";kind=VideoMediaPolicy.Kind.PHOTO;}
         else if(header.length>=12&&new String(header,4,4,java.nio.charset.StandardCharsets.US_ASCII).equals("ftyp")){content="video/mp4";extension="mp4";}
-        return new Local(id,device,name,size,received,content,extension,kind);
+        UUID organisation=row.hasNonNull("organisationHint")?UUID.fromString(row.get("organisationHint").asText()):null;
+        Instant boundary=row.hasNonNull("ownershipBoundaryHint")?Instant.parse(row.get("ownershipBoundaryHint").asText()):null;
+        return new Local(id,device,name,size,received,content,extension,kind,organisation,boundary);
     }
     public void removeVerified(Local local)throws IOException{
         Path data=path(local.device(),local.id());
@@ -44,7 +46,9 @@ public class VideoLocalFiles {
     public List<UUID[]> inventory(int maximum,String after)throws IOException{
         if(maximum<1||maximum>10000)throw new IllegalArgumentException("Invalid migration batch size");
         var found=new TreeSet<UUID[]>(Comparator.comparing(VideoLocalFiles::identity));if(!Files.isDirectory(root)||Files.isSymbolicLink(root))return List.of();
-        try(var directories=Files.newDirectoryStream(root)){
+        for(Path scanRoot:List.of(root,root.resolve("native"))){
+          if(!Files.isDirectory(scanRoot)||Files.isSymbolicLink(scanRoot))continue;
+          try(var directories=Files.newDirectoryStream(scanRoot)){
             for(Path directory:directories){
                 if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS))continue;
                 UUID device;try{device=UUID.fromString(directory.getFileName().toString());}catch(IllegalArgumentException invalid){continue;}
@@ -53,6 +57,7 @@ public class VideoLocalFiles {
                     }
                 }
             }
+          }
         }
         return List.copyOf(found);
     }
