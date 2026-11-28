@@ -235,6 +235,16 @@ trackpro:
         immobilise-command: ${SMS_ATC700_IMMOBILISE_COMMAND:RELAY,1#}
         mobilise-command: ${SMS_ATC700_MOBILISE_COMMAND:RELAY,0#}
   video:
+    live:
+      enabled: ${VIDEO_LIVE_ENABLED:false}
+      ingress-port: ${VIDEO_LIVE_INGRESS_PORT:5264}
+      rtsp-port: 8555
+      hls-port: 8888
+      whep-port: 8889
+      api-port: 9997
+      ffmpeg: ${VIDEO_FFMPEG:ffmpeg}
+      organisation-limit: ${VIDEO_LIVE_ORGANISATION_LIMIT:2}
+      global-limit: ${VIDEO_LIVE_GLOBAL_LIMIT:2}
     recorder:
       enabled: ${VIDEO_RECORDER_ENABLED:false}
       control-port: ${VIDEO_RECORDER_CONTROL_PORT:5019}

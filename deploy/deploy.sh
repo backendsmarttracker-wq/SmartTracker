@@ -43,6 +43,8 @@ backup_mode() { local mode; mode=$(env_value DEPLOY_BACKUP_MODE); printf '%s' "$
 compose() {
     local files=(-f "$DEPLOY_DIR/compose.yml")
     if [ "$(env_value METTAX_PORTS_ENABLED)" = "true" ]; then files+=(-f "$DEPLOY_DIR/compose.mettax.yml"); fi
+    if [ "$(env_value VIDEO_RECORDER_ENABLED)" = "true" ]; then files+=(-f "$DEPLOY_DIR/compose.recorder.yml"); fi
+    if [ "$(env_value VIDEO_LIVE_ENABLED)" = "true" ]; then files+=(-f "$DEPLOY_DIR/compose.video.yml"); fi
     if [ -f "$OVERRIDE_FILE" ]; then files+=(-f "$OVERRIDE_FILE"); fi
     docker compose --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" "${files[@]}" "$@"
 }
@@ -225,7 +227,7 @@ backend_needs_restart() {
     [ -n "$running" ] || return 0
     [ "$running" = "$tag" ] && return 1
     git -C "$REPO_DIR" cat-file -e "$running^{commit}" 2>/dev/null || return 0
-    git -C "$REPO_DIR" diff --quiet "$running" "$tag" -- backend deploy/compose.yml deploy/compose.mettax.yml || return 0
+    git -C "$REPO_DIR" diff --quiet "$running" "$tag" -- backend deploy/compose.yml deploy/compose.mettax.yml deploy/compose.recorder.yml deploy/compose.video.yml deploy/mediamtx.yml || return 0
     [ "$(state_value env_fingerprint)" = "$(env_fingerprint)" ] || return 0
     return 1
 }

@@ -303,3 +303,134 @@ items and pending delete retries, returning nonzero when provider deletions stil
 Rollback keeps the additive catalogue schema and every cloud object. A release predating cloud
 storage cannot serve originals that have already been moved off disk: restore a compatible application
 release to regain playback. Do not delete cloud objects, receipts or catalogue rows during rollback.
+
+## 15. Native recorder commissioning
+
+The optional native recorder service uses JT808 control independently of the tracking gateway.
+Existing gateway and recorder listeners keep their original ports. Enable `VIDEO_RECORDER_ENABLED`
+only with `VIDEO_RECORDER_PUBLIC_HOST` and `VIDEO_RECORDER_PUBLIC_IPV4` set to the VPS address
+reachable directly by recorders. An HTTP-proxied hostname cannot carry these raw TCP connections.
+The release script adds `compose.recorder.yml` when the native flag is true.
+
+Approved public ports:
+
+| Transport | Port | Purpose |
+|---|---|---|
+| TCP | 5019 | Native JT808 control |
+| TCP | 5020 | Requested alarm attachments |
+| TCP | 2121 | Requested-recording FTP control |
+| TCP | 53000–53031 | Passive FTP data |
+
+Before commissioning, add the matching Accept rules in the Hostinger firewall above its final drop
+rule and run `sudo bash deploy/host/configure-recorder-ports.sh --enable` on the VPS. The script
+updates only the recorder flag and installed firewall guard; it does not enable backup or other timers.
+To withdraw these host ports use `--disable` and disable the application feature in the environment.
+Do not open database, Redis, application API or gateway administration ports.
+
+`POST /api/v1/video/recorders/{device}/enrolment` requires device-management access and an active
+video entitlement. It opens a 15-minute registration window, rotates an encrypted per-recorder
+credential and ends previous sessions/upload grants. Configure the recorder with the returned host
+and control port. Its registration receives a credential over the recorder protocol; authenticated
+reconnects can use it after the registration window closes. Unknown terminals, invalid credentials,
+expired licences and changed device ownership are refused. Reopen commissioning after an ownership
+transfer. Legacy and versioned JT808 headers are supported; protocol/vendor hardware must still be
+commissioned on site.
+
+`GET .../status` reports the authenticated connection, observed capabilities, and wire packet counts.
+Counts show received packets, not browser-playback readiness. Supported video channels are 1–32;
+the reported hardware count is retained separately when it exceeds this limit. `POST .../commands`
+accepts a unique `requestId`, `command` and `arguments`; retries with the same action do not resend.
+Acknowledgements distinguish sent, accepted, completed, rejected, timed out and unconfirmed delivery.
+Parameter values and command passwords are masked in history. Parameter read/write, terminal control,
+alarm confirmation, capability discovery, recording lists and attachment requests use standard payloads.
+Explicit missing-packet requests use a bounded ten-minute resend cache; there is no automatic replay
+of driver messages or destructive controls.
+
+Alarm attachment requests dispatch after the source event transaction commits. Their random platform
+reference, recorder identity and immutable file manifest authorize only the announced files. Limits
+are 32 files, 100 MiB per file and 256 MiB per request. Consistent retransmissions are accepted;
+conflicting bytes, changed filenames/sizes and unauthorized terminals are refused. Admission and media
+identities survive reconnects, so a completed file is not reimported under a new identity.
+
+`POST .../recording-upload` accepts `requestId` and `filter` (channel, time range and optional
+`maxBytes`). It issues 0x9206 with a server-managed receive-only FTP credential valid for 30 minutes.
+The credential is not returned to the browser. A recorder can have at most four active requests;
+each admits at most 32 files and 1 GiB total, with 100 MiB per file. The FTP receiver allows 16 sessions,
+four per source address, and reserves at most 1 GiB spool space. Data sockets must match the control
+connection's source address. PASV/EPSV uploads are supported; active mode, browsing, downloads,
+append, overwrite, rename and remote deletion are refused. Retransmitting the same file checks its
+hash without counting the bytes twice. Uploads have idle and absolute deadlines, and permissions
+are checked periodically and before publication.
+
+`POST .../recording-upload/{request}/control` accepts `operationId` and `action` (0 pause, 1 resume,
+2 cancel). Receiver permissions change with the action; pause/cancel ends active FTP sockets.
+Cancellation still revokes receiver access when the recorder is disconnected. Its response reports
+receiver state separately from any device command result. A recorder's upload-complete report does
+not substitute for a verified cloud media receipt.
+
+Custody-bound receipts live under `/app/uploads/mettax/native/{device}/{media}.data` with adjacent
+JSON. They pin the request's original account and ownership boundary. Interrupted requests cannot
+be attributed to a new owner. A rollback to an older application cannot discover these new receipts
+and reattribute them: keep their bytes/metadata until a compatible application can process them.
+The small recorder FTP spool is separate and expires abandoned parts after 30 minutes.
+
+For software commissioning, use a dedicated test account/camera with its own licence and alert rules
+disabled. Open its enrolment window, then from outside the VPS run:
+
+```sh
+python tools/recorder-simulator.py --host <vps-ipv4> --terminal <test-terminal> --alarm --duration 120
+```
+
+The original H.264 fixture under `tools/fixtures/` supplies actual alarm and SD-recording bytes.
+The simulator also implements JT1078 video, capability/parameter replies and recording-list/upload
+responses. `--modern` exercises the versioned control layout. For commissioned native recorders,
+open a managed viewer and let the simulator follow the resulting 0x9101 request to port 5264.
+Unrequested `--probe-media` traffic must be refused; the old port 5018 is not a native live path.
+Test an actual passive FTP transfer from outside the VPS to prove
+the provider data-port range. A physical SOS button, audio path and real camera latency still require
+hardware tests; do not present simulator success as physical-device certification.
+
+## 16. Managed live video
+
+Native live video uses the recorder's authenticated control session and a separate admitted JT1078
+media connection. It does not depend on a tracking gateway's video relay. Set both
+`VIDEO_RECORDER_ENABLED=true` and `VIDEO_LIVE_ENABLED=true` only after the full release review.
+`VIDEO_RECORDER_PUBLIC_HOST` and `VIDEO_RECORDER_PUBLIC_IPV4` must identify this installation.
+The application environment is `/etc/smarttracker/smarttracker.env`; the host firewall flags live
+separately in `/etc/smarttracker/firewall.env`. Keep both root-owned and mode 0600.
+
+The live Compose overlay shares the backend network namespace with MediaMTX. RTSP 8555, HLS 8888,
+WHEP 8889 and the media control API 9997 bind only to loopback and must never be published. The
+approved public additions are 5264/TCP for recorder video and 8189/TCP plus 8189/UDP for browser ICE.
+Apply matching rules at both the host and provider firewall, preserving SSH and existing services.
+The tracked helper accepts `--enable-live` or `--disable-live`; enabling live requires the recorder
+firewall flag already enabled. Disabling the recorder flag also closes its dependent live ports.
+The helper changes no application environment values and starts no unrelated timers.
+
+Start a viewer with `POST /api/v1/video/live` and `{deviceId,channel,quality}` (`SD` or `HD`). Refresh
+its lease with `POST /{viewer}/heartbeat` every 15 seconds; leases expire after 45 seconds. Close it
+with `DELETE /{viewer}`. The browser proxies these operations under `/api/video/live`. Every HLS
+manifest/segment and WebRTC negotiation uses a short-lived viewer-bound grant plus the signed-in
+session, with account, ownership and video licence checks. Internal MediaMTX session IDs stay on
+the server. A player is live only after actual media starts playing; command acknowledgement and
+packet counts are diagnostics, not proof of playable video.
+
+On the 4 GB deployment, defaults allow two concurrent published channels globally and per account,
+with up to 16 viewers per stream and 64 viewers globally. The overlay reserves 1536 MiB for the API
+and encoders, with a 512 MiB Java heap; MediaMTX has 192 MiB. SD output is capped at 640 pixels wide,
+HD at 1280, and decoder/filter/encoder threads and input queues are bounded. Commission with both
+channels active while measuring API latency, memory and CPU. Raising limits requires a capacity
+review and load test. Storage/data usage warnings must not silently terminate incident evidence.
+
+Channel starts are spaced per recorder. Stop closes the last viewer's recorder channel; closing a
+page also ends its viewing lease. Missing media and frozen output recover up to the durable retry
+budget, then expose a failure with commissioning advice. Raw command routes cannot bypass managed
+viewing for enrolled recorders. Existing non-enrolled cameras keep their earlier receiver/player
+until explicitly commissioned; preserve their settings and recordings during the transition.
+
+For local media regression, set `VIDEO_TEST_MEDIAMTX` to a checksum-verified MediaMTX executable and
+optionally `VIDEO_TEST_FFMPEG`/`VIDEO_TEST_FFPROBE` to the local binaries, then run
+`./mvnw -q -Dtest=VideoEncoderIntegrationTest test` with the normal fresh test JWT secret. The test
+uses the original H.264 fixture, temporary loopback ports, private HLS session handling, ffprobe,
+the scoped media proxy and WebRTC SDP negotiation. It does not certify a physical camera or a
+browser's external ICE path. Final commissioning must verify those paths from outside the VPS.

@@ -1,0 +1,8 @@
+# Enabled only for the separately commissioned native recorder endpoints.
+services:
+  backend:
+    ports:
+      - "5019:5019"                 # native JT808 control
+      - "5020:5020"                 # admitted alarm attachments
+      - "2121:2121"                 # admitted recording FTP control
+      - "53000-53031:53000-53031"     # passive recording data sockets

@@ -30,3 +30,13 @@ UFW first), confirm a login on the new port, then remove any port-22 rule.
 Keep the panel's rule set and `/etc/smarttracker/firewall.env` in sync whenever a device model is added
 (RUNBOOKS.md, "Adding a device model"). The panel cannot be managed from this repository; record each change
 in the operations log.
+
+Native recorder ports approved for this installation (28 November 2026): add **Accept TCP** rules
+for **5019** (control), **5020** (alarm attachments), **2121** (recording FTP control) and
+**53000–53031** (passive FTP data), with source Any, above the final drop rule. The same rules
+are applied on the VPS by `configure-recorder-ports.sh --enable`. Keep the existing device ports.
+An accepted control connection does not prove the passive range works; test an actual file transfer.
+
+Reserved for the following live-video phase, also approved by the owner: **5264/TCP** (native
+video ingress) and **8189/TCP + UDP** (WebRTC ICE). These are not published or opened on the host
+by the recorder-control phase. MediaMTX administrative, RTSP, HLS and WHEP ports remain private.
