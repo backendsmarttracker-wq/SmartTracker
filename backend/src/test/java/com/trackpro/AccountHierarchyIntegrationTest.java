@@ -57,6 +57,15 @@ class AccountHierarchyIntegrationTest {
         for(var entry:routeMappings.getHandlerMethods().entrySet())for(String route:entry.getKey().getPatternValues()){
             if(!route.startsWith("/api/"))continue;
             if(route.startsWith("/api/v1/auth/")||route.startsWith("/api/v1/webhooks/"))continue;
+            if(route.startsWith("/api/v1/public/video-evidence/")) {
+                String publicUrl=route.replaceAll("\\{[^}]+\\}",UUID.randomUUID().toString());
+                assertEquals(404,http.perform(get(publicUrl)).andReturn().getResponse().getStatus(),"Missing evidence token must disclose nothing");continue;
+            }
+            if(route.startsWith("/api/v1/video/vendor-webhooks/")) {
+                String webhook=route.replaceAll("\\{[^}]+\\}",UUID.randomUUID().toString());
+                int rejected=http.perform(post(webhook).contentType(MediaType.APPLICATION_JSON).content("{}")).andReturn().getResponse().getStatus();
+                assertTrue(rejected>=400&&rejected<500,"Unsigned vendor hooks must be rejected");continue;
+            }
             if(route.equals("/api/v1/public/location-shares/{token}")) {
                 // This read is intentionally public; an invalid token must disclose nothing.
                 assertEquals(404,http.perform(get("/api/v1/public/location-shares/invalid")).andReturn().getResponse().getStatus());

@@ -55,7 +55,7 @@ public class MettaCommandService {
     if (key == null || key.isBlank()) throw new BadRequestException("Choose a camera command");
     var device = dashcams.requireLicensedDashcam(id);
     directory.require(id, com.trackpro.security.PlatformCapability.DEVICE_MANAGE);
-    if (Set.of("live", "liveControl", "playback", "playbackControl", "attachments").contains(key)
+    if (Set.of("live", "liveControl", "playback", "playbackControl", "attachments", "upload", "uploadControl").contains(key)
         && jdbc.queryForObject("SELECT count(*) FROM video_recorders WHERE device_id=?", Integer.class, id) > 0)
       throw new BadRequestException("Use the managed video viewing and playback controls");
     if ("transparent".equals(key)

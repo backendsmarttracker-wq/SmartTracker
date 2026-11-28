@@ -101,6 +101,7 @@ public class VideoStorage implements AutoCloseable {
     }
     public InputStream get(String key){require();validKey(key);return client.getObject(r->r.bucket(bucket).key(key));}
     public InputStream getRange(String key,long offset,int bytes){require();validKey(key);if(offset<0||bytes<1||bytes>65536)throw new IllegalArgumentException("Invalid media range");return client.getObject(r->r.bucket(bucket).key(key).range("bytes="+offset+"-"+(offset+bytes-1)));}
+    public InputStream evidenceRange(String key,long offset,int bytes){require();validKey(key);if(offset<0||bytes<1||bytes>4*1024*1024)throw new IllegalArgumentException("Invalid public evidence range");return client.getObject(r->r.bucket(bucket).key(key).range("bytes="+offset+"-"+(offset+bytes-1)).overrideConfiguration(config->config.apiCallTimeout(Duration.ofSeconds(15)).apiCallAttemptTimeout(Duration.ofSeconds(10))));}
     public void verify(String key,long expectedBytes,String expectedSha)throws IOException{
         verify(key,expectedBytes,expectedSha,()->{});
     }
@@ -115,10 +116,14 @@ public class VideoStorage implements AutoCloseable {
         return presignedGet(key,LINK_LIFETIME);
     }
     public String presignedGet(String key,Duration lifetime){
+        return presignedGet(key,lifetime,null);
+    }
+    public String presignedGet(String key,Duration lifetime,String downloadName){
         require();validKey(key);
         if(!playbackConfigured)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Video playback requires a read-only signing key");
         if(lifetime.isNegative()||lifetime.isZero()||lifetime.compareTo(LINK_LIFETIME)>0)throw new IllegalArgumentException("Invalid playback lifetime");
-        return signer.presignGetObject(r->r.signatureDuration(lifetime).getObjectRequest(g->g.bucket(bucket).key(key).responseCacheControl("private, no-store"))).url().toExternalForm();
+        if(downloadName!=null&&!downloadName.matches("evidence-[a-f0-9-]{36}\\.(mp4|webp|jpg|png|bin)"))throw new IllegalArgumentException("Invalid evidence download name");
+        return signer.presignGetObject(r->r.signatureDuration(lifetime).getObjectRequest(g->{g.bucket(bucket).key(key).responseCacheControl("private, no-store");if(downloadName!=null)g.responseContentDisposition("attachment; filename=\""+downloadName+"\"");})).url().toExternalForm();
     }
     public static String sha256(Path file)throws IOException{
         var digest=digest();try(var stream=Files.newInputStream(file)){byte[] bytes=new byte[65536];int count;while((count=stream.read(bytes))!=-1)digest.update(bytes,0,count);}return HexFormat.of().formatHex(digest.digest());

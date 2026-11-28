@@ -69,8 +69,8 @@ public class DeviceService {
         if (req.vehiclePlate() != null) device.setVehiclePlate(req.vehiclePlate().trim());
         if (req.notes() != null) device.setNotes(req.notes().trim());
         if ("dashcam".equalsIgnoreCase(device.getDeviceType())) {
-            device.setManufacturer("METTAX");
-            if (device.getModel() == null) device.setModel("MC202P");
+            device.setManufacturer("MC202P".equalsIgnoreCase(device.getModel())?"METTAX":"JT808");
+            if (device.getModel() == null) device.setModel("JT808 recorder");
         }
         capacity.check(null,device.getOrganisation().getId(),device.getDeviceType(),null,1);
         device=deviceRepository.save(device);
@@ -80,7 +80,7 @@ public class DeviceService {
             // Existing devices retain their current intake until an operator deliberately changes it.
             if(trackingGateway!=null){
                 var gateway=trackingGateway.getObject();
-                if(gateway.supportsNewDevice(device.getProtocol()))gateway.connect(device.getId(),new com.trackpro.gateway.TrackingGatewayService.Connection(true,device.getProtocol()));
+                if(!"dashcam".equalsIgnoreCase(device.getDeviceType())&&gateway.supportsNewDevice(device.getProtocol()))gateway.connect(device.getId(),new com.trackpro.gateway.TrackingGatewayService.Connection(true,device.getProtocol()));
             }
         }
         return toDto(device);

@@ -28,6 +28,10 @@ public class MettaReportService {
   @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.jdbc.core.JdbcTemplate recorderDirectory;
   @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.VideoEvidenceRequests evidenceRequests;
   @org.springframework.beans.factory.annotation.Autowired private com.trackpro.video.RecorderIdentityService recorderIdentities;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.RecorderClock recorderClock;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.VideoEventOperations videoEvents;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.trackpro.video.VideoNativeEventReceipts nativeReceipts;
+  @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.beans.factory.ObjectProvider<com.trackpro.video.VideoPanicEvidence> panicEvidence;
   private final java.util.concurrent.ConcurrentMap<UUID, Long> activeFlags =
       new java.util.concurrent.ConcurrentHashMap<>();
   private final java.util.concurrent.ConcurrentMap<String, Instant> seen =
@@ -97,6 +101,7 @@ public class MettaReportService {
     }
     var report = MettaReports.decode(message.id(), message.body());
     Map<String, Object> data = new LinkedHashMap<>(report.data());
+    if(source.equals("jt808")&&report.kind().equals("PERIPHERAL_DATA")){data.put("payloadBytes",String.valueOf(data.get("dataHex")).length()/2);data.put("dataHex","[masked]");}
     if (data.get("imageBytes") instanceof byte[] image) {
       data.remove("imageBytes");
       if (image.length > 0)
@@ -106,9 +111,9 @@ public class MettaReportService {
           throw new IllegalStateException("Could not store driver image", e);
         }
     }
-    if (report.kind().equals("LOCATION")) ingest(deviceId, data,source);
+    if (report.kind().equals("LOCATION")) ingest(deviceId, data,source,true);
     else if (report.kind().equals("LOCATION_BATCH"))
-      for (Object position : (List<?>) data.get("positions")) ingest(deviceId, cast(position),source);
+      for (Object position : (List<?>) data.get("positions")) ingest(deviceId, cast(position),source,false);
     // Telemetry is ingested above; the camera event timeline stores replies and discrete events.
     if (!Set.of("HEARTBEAT", "LOCATION", "LOCATION_BATCH").contains(report.kind()))
       saveEvent(deviceId, report.kind(), data, message.id(), message.sequence(),source);
@@ -120,12 +125,13 @@ public class MettaReportService {
     return (Map<String, Object>) v;
   }
 
-  private void ingest(UUID deviceId, Map<String, Object> p,String source) {
+  private void ingest(UUID deviceId, Map<String, Object> p,String source,boolean learnClock) {
     DeviceEntity d = devices.findById(deviceId).orElseThrow();
     Instant time =
         p.get("time") instanceof String s && !s.isBlank()
             ? LocalDateTime.parse(s).atZone(deviceZone).toInstant()
             : Instant.now();
+    if(source.equals("jt808")&&recorderClock!=null)time=recorderClock.read(deviceId,p.get("time") instanceof String s?s:null,learnClock).corrected();
     telemetry.ingestTelemetry(
         DeviceFrame.builder()
             .imei(d.getImei())
@@ -149,9 +155,10 @@ public class MettaReportService {
                     .put("statusFlags", ((Number) p.get("statusFlags")).longValue())
                     .toString())
             .build());
+    boolean historical=source.equals("jt808")&&(!learnClock||time.isBefore(Instant.now().minusSeconds(900))||time.isAfter(Instant.now().plusSeconds(120)));
     long flags = ((Number) p.get("alarmFlags")).longValue();
-    Long before = activeFlags.put(deviceId, flags);
-    onRollback(()->activeFlags.compute(deviceId,(ignored,current)->Objects.equals(current,flags)?before:current));
+    Long before = historical?Long.valueOf(0):activeFlags.put(deviceId, flags);
+    if(!historical)onRollback(()->activeFlags.compute(deviceId,(ignored,current)->Objects.equals(current,flags)?before:current));
     long changed = flags & ~(before == null ? 0 : before);
     @SuppressWarnings("unchecked")
     var names = (List<String>) p.get("alarms");
@@ -161,13 +168,14 @@ public class MettaReportService {
           || (changed & (1L << bit)) == 0
           || name.equals("POWER_CUT")
           || name.startsWith("RESERVED")) continue;
+      if(source.equals("jt808")&&nativeReceipts!=null&&nativeReceipts.existing(deviceId,name,p)!=null)continue;
       AlertType type;
       try {
         type = AlertType.valueOf(name);
       } catch (IllegalArgumentException ignored) {
         type = AlertType.DASHCAM_ALERT;
       }
-      alerts.fire(
+      if(!historical)alerts.fire(
           AlertEvent.builder()
               .deviceId(deviceId)
               .imei(d.getImei())
@@ -183,12 +191,17 @@ public class MettaReportService {
               .longitude(number(p, "longitude"))
               .speedKph(number(p, "speed"))
               .build());
-      saveEvent(deviceId, name, p, 0x0200, 0,source);
+      UUID savedEvent=saveEvent(deviceId, name, p, 0x0200, 0,source);
+      if(source.equals("jt808")&&name.equals("SOS")&&savedEvent!=null&&panicEvidence!=null&&panicEvidence.getIfAvailable()!=null){events.flush();panicEvidence.getObject().admit(recorderIdentities.transport(deviceId),savedEvent,time,historical);}
     }
     for (Object item : (List<?>) p.getOrDefault("extendedAlerts", List.of())) {
       Map<String, Object> a = cast(item);
       int state = a.get("state") instanceof Number n ? n.intValue() : 0;
+      Instant alarmTime=source.equals("jt808")&&recorderClock!=null?recorderClock.read(deviceId,a.get("time") instanceof String raw?raw:null,false).corrected():time;
+      boolean alarmHistorical=historical||source.equals("jt808")&&(alarmTime.isBefore(Instant.now().minusSeconds(900))||alarmTime.isAfter(Instant.now().plusSeconds(120)));
       String type = String.valueOf(a.getOrDefault("type", "CAMERA_ALERT"));
+      if(source.equals("jt808")&&a.get("typeCode") instanceof Number code)type=com.trackpro.video.VideoEventTypes.protocol(String.valueOf(a.get("group")),code.intValue(),recorderClock==null?"STANDARD":recorderClock.profile(deviceId));
+      if(source.equals("jt808")&&"ADAS".equals(a.get("group"))&&Set.of("FORWARD_COLLISION","TAILGATING").contains(type)&&a.get("detailHex") instanceof String details&&details.length()==10&&Set.of("01","02").contains(details.substring(4,6))){a.put("reclassifiedFrom",type);a.put("departure",details.substring(4,6).equals("01")?"LEFT":"RIGHT");type="LANE_DEPARTURE";}
       String eventKey =
           deviceId
               + ":"
@@ -197,9 +210,9 @@ public class MettaReportService {
               + a.getOrDefault("id", type)
               + ":"
               + state;
-      Instant observed=Instant.now();Instant recent = seen.put(eventKey, observed);
+      if(source.equals("jt808")&&nativeReceipts!=null){if(nativeReceipts.existing(deviceId,state==2?type+"_END":type,a)!=null)continue;}else{Instant observed=Instant.now();Instant recent = seen.put(eventKey, observed);
       if (recent != null && recent.isAfter(Instant.now().minusSeconds(300))) continue;
-      onRollback(()->seen.remove(eventKey,observed));
+      onRollback(()->seen.remove(eventKey,observed));}
       UUID eventId=saveEvent(deviceId, state == 2 ? type + "_END" : type, a, 0x0200, 0,source);
       if (state != 2
           && a.get("identifierHex") instanceof String identifier
@@ -223,22 +236,23 @@ public class MettaReportService {
           && wheels.stream()
               .allMatch(wheel -> ((((Number) cast(wheel).get("flags")).intValue()) & 0xfffe) == 0))
         continue;
-      AlertType generic =
+      AlertType generic = source.equals("jt808")?com.trackpro.video.VideoEventTypes.of(type).alert():
           switch (type) {
             case "HARSH_ACCEL" -> AlertType.HARSH_ACCEL;
             case "HARSH_BRAKE" -> AlertType.HARSH_BRAKE;
             case "HARSH_CORNERING" -> AlertType.HARSH_CORNERING;
             default -> AlertType.DASHCAM_ALERT;
           };
-      alerts.fire(
+      if(source.equals("jt808")&&!com.trackpro.video.VideoEventTypes.of(type).actionable())continue;
+      if(!alarmHistorical)alerts.fire(
           AlertEvent.builder()
               .deviceId(deviceId)
               .imei(d.getImei())
               .orgId(d.getOrganisation() == null ? null : d.getOrganisation().getId())
               .alertType(generic)
-              .severity(AlertSeverity.HIGH)
+              .severity(com.trackpro.video.VideoEventTypes.of(type).severity())
               .message(type.replace('_', ' '))
-              .alertTime(time)
+              .alertTime(alarmTime)
               .latitude(number(p, "latitude"))
               .longitude(number(p, "longitude"))
               .speedKph(number(p, "speed"))
@@ -255,16 +269,22 @@ public class MettaReportService {
       UUID deviceId, String kind, Map<String, Object> data, int messageId, int sequence,String source) {
     DashcamEvent event = new DashcamEvent();
     event.setDevice(devices.getReferenceById(deviceId));
-    event.setEventTime(Instant.now());
-    event.setEventType(kind.length() > 64 ? kind.substring(0, 64) : kind);
-    event.setSeverity("INFO");
+    var classification=com.trackpro.video.VideoEventTypes.of(kind);
+    com.trackpro.video.RecorderClock.Reading clock=new com.trackpro.video.RecorderClock.Reading(null,Instant.now(),"UNKNOWN");
+    if(source.equals("jt808")&&recorderClock!=null)clock=recorderClock.read(deviceId,data.get("time") instanceof String s?s:null,false);
+    else if(data.get("time") instanceof String time&&!time.isBlank())try{var raw=LocalDateTime.parse(time).atZone(deviceZone).toInstant();clock=new com.trackpro.video.RecorderClock.Reading(raw,raw,"SOURCE");}catch(java.time.DateTimeException invalid){}
+    event.setEventTime(clock.corrected());
+    event.setEventType(source.equals("jt808")?classification.type():kind.length()>64?kind.substring(0,64):kind);
+    event.setSeverity(messageId==0x0200?classification.severity().name():"INFO");event.setLatitude(number(data,"latitude"));event.setLongitude(number(data,"longitude"));event.setSpeedKph(number(data,"speed"));
     Map<String, Object> metadata = new LinkedHashMap<>();
     metadata.put("protocol", source.equals("jt808")?"JT808":"MettaX 1.9.0.1");
     metadata.put("messageId", String.format("0x%04X", messageId));
     metadata.put("sequence", sequence);
     metadata.put("data", data);
+    metadata.put("category",classification.category());metadata.put("clockState",clock.state());metadata.put("rawTime",clock.raw()==null?null:clock.raw().toString());
     event.setMetadata(json.valueToTree(metadata).toString());
-    var saved=events.save(event);return saved==null?event.getId():saved.getId();
+    var saved=events.save(event);UUID id=saved==null?event.getId():saved.getId();
+    if(id!=null&&videoEvents!=null){events.flush();var device=devices.findById(deviceId).orElseThrow();videoEvents.record(id,deviceId,device.getOrganisation()==null?null:device.getOrganisation().getId(),clock);}if(id!=null&&source.equals("jt808")&&messageId==0x0200&&nativeReceipts!=null){events.flush();nativeReceipts.remember(deviceId,kind,data,id);}return id;
   }
 
   private static int flagBit(String name) {

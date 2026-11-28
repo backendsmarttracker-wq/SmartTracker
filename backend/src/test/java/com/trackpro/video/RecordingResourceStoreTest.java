@@ -24,6 +24,7 @@ class RecordingResourceStoreTest {
         for(String migration:List.of("V89__private_video_media.sql","V90__native_video_recorders.sql","V91__video_live_sessions.sql","V92__video_evidence_processing.sql"))try(var input=new org.springframework.core.io.ClassPathResource("db/migration/"+migration).getInputStream()){
             for(String sql:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split(";"))if(!sql.isBlank()&&!sql.stripLeading().startsWith("CREATE INDEX")&&!sql.stripLeading().startsWith("CREATE UNIQUE INDEX"))jdbc.execute(sql);
         }
+        jdbc.execute("ALTER TABLE video_recording_requests ADD COLUMN IF NOT EXISTS event_id UUID");jdbc.execute("ALTER TABLE video_recording_requests ADD COLUMN IF NOT EXISTS retention_class VARCHAR(12)");jdbc.execute("ALTER TABLE video_recording_requests ADD COLUMN IF NOT EXISTS captured_at TIMESTAMP WITH TIME ZONE");
         jdbc.update("INSERT INTO organisations VALUES(?)",organisation);jdbc.update("INSERT INTO users VALUES(?)",actor);jdbc.update("INSERT INTO devices(id,organisation_id,device_type) VALUES(?,?,'Dashcam')",device,organisation);jdbc.update("INSERT INTO video_recorders(device_id,organisation_id,terminal_id,auth_code_encrypted,enrolment_until,max_video_channels) VALUES(?,?,'999000123456','test-only',CURRENT_TIMESTAMP,32)",device,organisation);
         identities=mock(RecorderIdentityService.class);identity=new RecorderIdentityService.Identity(device,organisation,"999000123456",1,null);when(identities.require(eq(device),any())).thenAnswer(call->identity);
         var connections=mock(MettaConnections.class);when(connections.online(device)).thenReturn(true);when(connections.send(eq(device),anyInt(),anyInt(),any(byte[].class))).thenReturn(CompletableFuture.completedFuture(null));
@@ -50,5 +51,10 @@ class RecordingResourceStoreTest {
         var query=query();resources.accept(identity,reply(query.sequence(),2,RecordingResourcesTest.item(1,"2026-11-28T12:10:00","2026-11-28T12:11:00",100)));
         assertEquals("REJECTED",resources.accept(identity,reply(query.sequence(),3,RecordingResourcesTest.item(1,"2026-11-28T12:20:00","2026-11-28T12:21:00",200))).state());
         assertEquals(1,resources.page(device,query.id(),10,0).receivedTotal());identity=new RecorderIdentityService.Identity(device,UUID.randomUUID(),"999000123456",1,null);assertThrows(com.trackpro.exception.NotFoundException.class,()->resources.page(device,query.id(),10,0));
+    }
+    @Test void delayedResourcesUseTheCommandClockSnapshotForStorageAndOwnershipChecks(){
+        var query=query();var args=json.createObjectNode().put("channel",1).put("startTime","2026-11-28T12:00:00").put("endTime","2026-11-28T13:00:00");args.putObject("_clock").put("timezone","Africa/Lagos").put("offsetMillis",7200000).put("confirmed",true).put("startTime","2026-11-28T13:00:00Z").put("endTime","2026-11-28T14:00:00Z");jdbc.update("UPDATE video_recorder_commands SET arguments=? WHERE id=?",args.toString(),query.id());
+        jdbc.update("UPDATE video_recorder_commands SET created_at=? WHERE id=?",java.sql.Timestamp.from(Instant.parse("2026-11-28T13:01:00Z")),query.id());identity=new RecorderIdentityService.Identity(device,organisation,"999000123456",1,Instant.parse("2026-11-28T13:00:00Z"));assertEquals("COMPLETED",resources.accept(identity,reply(query.sequence(),1,RecordingResourcesTest.item(1,"2026-11-28T12:10:00","2026-11-28T12:11:00",100))).state());
+        assertEquals(Instant.parse("2026-11-28T13:10:00Z"),resources.page(device,query.id(),10,0).content().get(0).start());
     }
 }

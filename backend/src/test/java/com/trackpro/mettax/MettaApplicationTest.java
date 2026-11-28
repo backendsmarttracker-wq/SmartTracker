@@ -62,6 +62,7 @@ class MettaApplicationTest {
   @Autowired MettaConnections connections;
   @Autowired MettaCommandRepository commands;
   @Autowired MettaReportService reports;
+  @org.springframework.test.context.bean.override.mockito.MockitoBean com.trackpro.video.VideoEventOperations videoEvents;
   @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
   @Autowired MettaFiles files;

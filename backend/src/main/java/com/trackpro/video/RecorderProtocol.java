@@ -14,6 +14,7 @@ public final class RecorderProtocol {
         var body=new Writer();int message;
         Map<String,Object> safe=new LinkedHashMap<>();
         switch(command){
+            case "passthrough"->{var encoded=MettaCommands.encode("transparent",args);if(encoded.body().length>513)throw new IllegalArgumentException("Passthrough payload exceeds 512 bytes");message=encoded.messageId();body.bytes(encoded.body());safe.put("type",integer(args,"type",0,255));safe.put("length",encoded.body().length-1);safe.put("dataHex","[masked]");}
             case "capabilities"->{message=0x9003;}
             case "parametersRead"->{message=0x8104;}
             case "parametersWrite"->{
@@ -42,8 +43,8 @@ public final class RecorderProtocol {
         result.put("inputAudioChannels",inputs);result.put("sampleRateCode",sample);result.put("sampleBitsCode",bits);result.put("audioFrameLength",frame);result.put("audioOutput",output==1);result.put("videoCodecId",video);result.put("videoCodec",video==98?"h264":video==99?"h265":"unknown");result.put("maxAudioChannels",audioChannels);result.put("reportedVideoChannels",videoChannels);result.put("supportedVideoChannels",Math.min(32,videoChannels));return result;
     }
     public static Map<String,Object> parameterReply(byte[] body){
-        var r=new Reader(body);int sequence=r.u16(),count=r.u8();if(count>63)throw new IllegalArgumentException("Too many returned parameters");var ids=new ArrayList<Long>();var seen=new HashSet<Long>();
-        for(int i=0;i<count;i++){long id=r.u32();if(!seen.add(id))throw new IllegalArgumentException("Duplicate parameter reply");ids.add(id);r.bytes(r.u8());}
-        if(r.remaining()!=0)throw new IllegalArgumentException("Unexpected parameter reply bytes");return Map.of("responseSequence",sequence,"parameterIds",ids,"values","[masked]");
+        var r=new Reader(body);int sequence=r.u16(),count=r.u8();var ids=new ArrayList<Long>();var seen=new HashSet<Long>();var safe=new ArrayList<Map<String,Object>>();
+        for(int i=0;i<count;i++){long id=r.u32();if(!seen.add(id))throw new IllegalArgumentException("Duplicate parameter reply");ids.add(id);byte[] value=r.bytes(r.u8());if(VideoRecorderSettings.SAFE_PARAMETERS.contains(id))safe.add(Map.of("id",id,"valueHex",HexFormat.of().formatHex(value)));}
+        if(r.remaining()!=0)throw new IllegalArgumentException("Unexpected parameter reply bytes");return Map.of("responseSequence",sequence,"parameterIds",ids,"values","[masked]","parameters",safe);
     }
 }

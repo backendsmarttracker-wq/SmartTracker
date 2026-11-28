@@ -18,14 +18,16 @@ public class RecordingResourceStore {
     public record Page(UUID requestId,String state,int reportedTotal,int receivedTotal,List<Item> content){}
     private final JdbcTemplate jdbc;private final RecorderIdentityService identities;private final ObjectMapper json;private final TransactionTemplate tx;private final ZoneId zone;
     public RecordingResourceStore(JdbcTemplate jdbc,RecorderIdentityService identities,ObjectMapper json,PlatformTransactionManager manager,@Value("${trackpro.mettax.device-timezone:Africa/Lagos}") String zone){this.jdbc=jdbc;this.identities=identities;this.json=json;this.zone=ZoneId.of(zone);tx=new TransactionTemplate(manager);tx.setTimeout(15);}
-    private Instant time(JsonNode args,String field){String value=args.path(field).asText();return value.isBlank()?null:LocalDateTime.parse(value).atZone(zone).toInstant();}
+    private Instant time(JsonNode args,String field){return VideoCommandClock.platformTime(args,field,zone);}
     Outcome accept(RecorderIdentityService.Identity identity,byte[] body){
-        var reply=RecordingResources.decode(body,zone);
+        var header=RecordingResources.decode(body,zone);
         return tx.execute(status->{
             identities.validate(identity);
-            var commands=jdbc.queryForList("SELECT * FROM video_recorder_commands WHERE device_id=? AND organisation_id=? AND credential_version=? AND sequence=? AND message_id=37381 AND status IN ('SENT','ACCEPTED') ORDER BY created_at DESC LIMIT 1 FOR UPDATE",identity.device(),identity.organisation(),identity.version(),reply.sequence());
+            var commands=jdbc.queryForList("SELECT * FROM video_recorder_commands WHERE device_id=? AND organisation_id=? AND credential_version=? AND sequence=? AND message_id=37381 AND status IN ('SENT','ACCEPTED') ORDER BY created_at DESC LIMIT 1 FOR UPDATE",identity.device(),identity.organisation(),identity.version(),header.sequence());
             if(commands.isEmpty())return null;var command=commands.get(0);UUID request=(UUID)command.get("id");
             JsonNode args;try{args=json.readTree((String)command.get("arguments"));}catch(java.io.IOException invalid){throw new IllegalArgumentException("Invalid stored recording query");}
+            var snapshot=VideoCommandClock.stored(args,zone);var raw=RecordingResources.decode(body,snapshot.zone());
+            var reply=new RecordingResources.Reply(raw.sequence(),raw.total(),raw.resources().stream().map(item->new RecordingResources.Resource(item.channel(),snapshot.corrected(item.start()),snapshot.corrected(item.end()),item.alarmFlags(),item.mediaType(),item.streamType(),item.storageType(),item.bytes())).toList());
             int channel=args.path("channel").asInt(0);Instant start=time(args,"startTime"),end=time(args,"endTime");
             for(var item:reply.resources()){
                 if(channel!=0&&item.channel()!=channel||identity.boundary()!=null&&item.start().isBefore(identity.boundary())||start!=null&&item.end().isBefore(start)||end!=null&&item.start().isAfter(end))return reject(request,"Recorder returned resources outside the permitted channel or time window");

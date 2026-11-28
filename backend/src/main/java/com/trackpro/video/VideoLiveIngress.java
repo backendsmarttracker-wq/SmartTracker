@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 @Component @ConditionalOnProperty(name="trackpro.video.live.enabled",havingValue="true")
 public class VideoLiveIngress implements org.springframework.beans.factory.InitializingBean,org.springframework.beans.factory.DisposableBean {
     private final VideoLiveProperties properties;private final MettaConnections controls;private final RecorderControlServer nativeControls;private final VideoLiveManager manager;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private org.springframework.beans.factory.ObjectProvider<VideoCabinService> cabin;
     private final ChannelGroup channels=new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);private final AtomicInteger count=new AtomicInteger();private final Map<String,AtomicInteger> peers=new ConcurrentHashMap<>();
     private EventLoopGroup accept,network;private DefaultEventExecutorGroup work;private Channel listener;
     public VideoLiveIngress(VideoLiveProperties properties,MettaConnections controls,RecorderControlServer nativeControls,VideoLiveManager manager){this.properties=properties;this.controls=controls;this.nativeControls=nativeControls;this.manager=manager;}
@@ -46,7 +47,7 @@ public class VideoLiveIngress implements org.springframework.beans.factory.Initi
                 if(device==null){device=controls.resolve(packet.terminal());terminal=packet.terminal();}else if(!terminal.equals(packet.terminal()))throw new IllegalArgumentException("Media identity changed");
                 var control=controls.current(device);if(control==null||!nativeControls.connected(device)||!(control.channel().remoteAddress() instanceof java.net.InetSocketAddress controlPeer)||!controlPeer.getAddress().equals(((java.net.InetSocketAddress)context.channel().remoteAddress()).getAddress()))throw new IllegalArgumentException("Media peer is not authenticated");
                 if(controlChannel!=null&&controlChannel!=control.channel())throw new IllegalArgumentException("Media control session changed");controlChannel=control.channel();
-                manager.receive(device,packet);seen=true;if(handshake!=null)handshake.cancel(false);
+                if(packet.dataType()==3){var audio=cabin==null?null:cabin.getIfAvailable();if(audio==null||!audio.receive(device,packet,context.channel()))throw new IllegalArgumentException("Audio has no private cabin admission");}else manager.receive(device,packet);seen=true;if(handshake!=null)handshake.cancel(false);
             }catch(RuntimeException invalid){context.close();}
         }
         @Override public void channelInactive(ChannelHandlerContext context){if(handshake!=null)handshake.cancel(false);if(counted){count.decrementAndGet();peers.computeIfPresent(address,(ignored,number)->number.decrementAndGet()<=0?null:number);counted=false;}}

@@ -41,6 +41,7 @@ public class AlertService {
     @Autowired(required = false) private AlertRuleConfig ruleConfig;
     @Autowired(required = false) private AlertRuleStateStore ruleState;
     @Autowired(required = false) private com.trackpro.licensing.DeviceLicenceGate fuelLicences;
+    @Autowired(required=false) private org.springframework.beans.factory.ObjectProvider<com.trackpro.video.VideoPanicEvidence> panicEvidence;
 
     @Autowired
     public AlertService(
@@ -65,7 +66,9 @@ public class AlertService {
     public boolean fire(AlertEvent event) {
         DeviceEntity device = deviceRepository.findById(event.deviceId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown device: " + event.deviceId()));
+        if(event.alertType()==com.trackpro.alert.AlertType.SOS&&!"dashcam".equalsIgnoreCase(device.getDeviceType())&&panicEvidence!=null&&panicEvidence.getIfAvailable()!=null&&event.alertTime()!=null&&event.alertTime().isAfter(java.time.Instant.now().minusSeconds(900))&&event.alertTime().isBefore(java.time.Instant.now().plusSeconds(120))&&device.getOrganisation()!=null)panicEvidence.getObject().admitVehicle(device.getId(),device.getOrganisation().getId(),event.alertTime());
         if("fuel".equals(AlertPreferenceKey.module(event.alertType()))&&fuelLicences!=null&&!fuelLicences.permits(device.getId(),"fuel"))return false;
+        if("video".equals(AlertPreferenceKey.module(event.alertType()))&&fuelLicences!=null&&!fuelLicences.permits(device.getId(),"video"))return false;
         if(event.fuelEventId()!=null&&alertRepository.existsByFuelEventId(event.fuelEventId()))return false;
         if("dashcam".equalsIgnoreCase(device.getDeviceType())&&alertPolicies!=null){
             var policy=alertPolicies.video(device);

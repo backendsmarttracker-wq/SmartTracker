@@ -479,3 +479,69 @@ Local codec verification: set `VIDEO_TEST_FFMPEG` and `VIDEO_TEST_FFPROBE`, then
 `./mvnw -q -Dtest=VideoEvidenceTranscoderIntegrationTest,VideoProcessingCatalogueTest,VideoPlaybackAdmissionTest,VideoProcessingWorkerTest test`.
 Physical SD playback, recorder clock configuration, attachment retry behaviour and cloud conversion
 under simultaneous live-stream load remain final commissioning checks.
+
+## Video operations and final commissioning
+
+The native recorder deployment uses TCP 5019 (control), TCP 5020 (admitted alarm
+attachments), TCP 2121 and 53000–53031 (requested recording FTP), TCP 5264 (video
+ingress), and TCP plus UDP 8189 (WebRTC ICE). Allow the same ports in both provider
+and VPS firewalls. Retain existing HTTPS and tracking listeners and SSH 41022.
+The provider rules were confirmed added by the owner; verify external reachability
+after the release. Keep 8555, 8888, 8889 and 9997 private. Cabin audio uses the
+existing HTTPS `/ws/video-cabin` connection and needs no additional public port.
+
+Enable `VIDEO_HEALTH_ENABLED`, `VIDEO_VENDOR_SYNC_ENABLED`,
+`VIDEO_VENDOR_MEDIA_ENABLED`, `VIDEO_EVENT_CORROBORATION_ENABLED` and
+`VIDEO_PANIC_EVIDENCE_ENABLED` for the combined video release. Set
+`VIDEO_HEALTH_EMAIL_RECIPIENTS` to explicit operational recipients; an empty value
+retains dashboard incidents without sending mail. Health mail requires two
+consecutive failures of the same check. Normal offline cameras are dashboard
+information. `/api/v1/admin/video/operations` requires the platform super admin.
+Verify authenticated Redis `PING` returns `PONG` without printing credentials.
+
+Retention catches up a missed 03:30 Africa/Lagos sweep. Defaults are 10,000 deletes
+and 300 seconds per batch, with continuation and bounded failure retries. Legal
+holds cover originals and derivatives. Failed delete or conversion keeps the
+original and records a retry/review state. Inspect recovery issues before manually
+removing files from the evidence volume.
+
+Commission one licensed camera first, with its exact terminal identity and account
+assignment. Confirm its firmware's JT808/JT1078 support; a maker name alone does
+not establish protocol compatibility. Read capabilities and camera parameters,
+set its timezone and channel positions, and confirm a registration/heartbeat.
+Then verify WebRTC on an external mobile connection, HLS fallback, SD resource
+listing, playback pause/seek/end, original retrieval, and acknowledged STOP after
+closing the viewer. Confirm no stream resumes after operator STOP or ownership
+change. Check memory/disk usage with two simultaneous streams and one conversion.
+
+Press a physical SOS: each enabled channel should receive a bounded capture
+request, cabin first, without a notification rule being needed for evidence
+admission. Only verified cloud playable media proves readiness. Check partial,
+missing and unsupported evidence states. Verify ADAS/DMS attachment hashes,
+historical uploads without current notification storms, and false-alarm review
+that preserves the original event. Camera health faults and reviewed false alarms
+must not penalize a driver report. Insufficient GPS distance must produce no score.
+
+Explicitly enable cabin audio policy for the pilot account. Test G.711 listening,
+ADTS AAC where supported, and G.711 push-to-talk with a person at the recorder.
+Browser microphone frames do not prove physical speaker delivery. Confirm expiry,
+browser close, revoked licence and changed ownership end admission and stop the
+recorder. Do not enable unsupported codecs or claim proprietary vendor live video.
+
+For cloud connections, enter secrets through the administrator interface, bind
+the exact external device ID, and commission a captured signed webhook or real
+provider pull contract. Verify signature timestamp, duplicate suppression,
+historical backfill, safe media download, cloud hash and evidence association.
+CMS JSON adapters require an actual compatible provider endpoint.
+
+Review an event with notes, tags and a reasoned false-alarm decision. Export its
+case ZIP and compare original SHA-256 values. Test a private evidence share in a
+signed-out browser, then revoke it and verify subsequent ranges fail. Share
+secrets stay in the fragment until exchanged for an HttpOnly scoped cookie.
+Confirm reassignment, licence removal and the sharing user's loss of access revoke
+reads. Case packs expire in fifteen minutes and permit one download.
+
+The release owner must run the full backend package, web type/lint/unit/build
+checks, database migration validation, HTTPS smoke tests and the physical pilot
+before declaring production commissioning complete. Produce the video user manual
+from the released interface, with this installation's hosts and dependencies.
