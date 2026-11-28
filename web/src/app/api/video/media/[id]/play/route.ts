@@ -4,7 +4,8 @@ import { userFetch } from "@/lib/userBackend";
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   try {
-    const response = await userFetch(`/api/v1/video/media/${encodeURIComponent(id)}/link`);
+    const download = new URL(_request.url).searchParams.get("download") === "true";
+    const response = await userFetch(`/api/v1/video/media/${encodeURIComponent(id)}/link${download ? "?download=true" : ""}`);
     const body = await response.json().catch(() => null);
     if (!response.ok) return NextResponse.json(body ?? { message: "Evidence is unavailable" }, { status: response.status });
     const destination = new URL(body.url), endpoint = new URL(process.env.VIDEO_STORAGE_ENDPOINT ?? "");

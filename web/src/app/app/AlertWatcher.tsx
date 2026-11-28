@@ -81,6 +81,7 @@ function alertId(alert: AlertRow) {
 }
 
 function alertSettingKey(alert: AlertRow) {
+  if (String(alert.alertType ?? alert.type ?? "").toUpperCase().startsWith("VIDEO_") || alert.alertType === "DASHCAM_ALERT") return "dashcam";
   return (
     TYPE_TO_SETTING[
       String(alert.alertType ?? alert.type ?? "")
@@ -221,6 +222,7 @@ export default function AlertWatcher({
   const [authenticated, setAuthenticated] = useState(true);
   const seenRef = useRef<Set<string>>(new Set());
   const settingsRef = useRef(settings);
+  const videoPreferences = useRef({ notice: true, sound: false });
   const readyRef = useRef(false);
   const audioUnlockedRef = useRef(false);
   const authBlockedRef = useRef(false);
@@ -261,9 +263,10 @@ export default function AlertWatcher({
 
     const key = alertSettingKey(alert);
     const setting = key ? activeSettings.get(key) : null;
-    const webEnabled = setting?.webNotifications !== false;
+    const video = key === "dashcam";
+    const webEnabled = setting?.webNotifications !== false && (!video || videoPreferences.current.notice);
     // Sound follows the bell's preference (on by default); only an alert type explicitly set to silent stays silent.
-    const soundEnabled = setting?.sound !== false;
+    const soundEnabled = setting?.sound !== false && (!video || videoPreferences.current.sound);
 
     if (webEnabled && "Notification" in window) {
       if (Notification.permission === "granted") {
@@ -282,6 +285,8 @@ export default function AlertWatcher({
 
     async function loadSettings() {
       if (authBlockedRef.current) return;
+      const personal = await fetch("/api/video/hub/preferences", { cache: "no-store" }).catch(() => null);
+      if (personal?.ok && !cancelled) { const data = await personal.json().catch(() => null); if (data && typeof data.notice === "boolean" && typeof data.sound === "boolean") videoPreferences.current = data; }
       const res = await fetch("/api/telemetry/alert-settings", {
         cache: "no-store",
       }).catch(() => null);
@@ -304,9 +309,10 @@ export default function AlertWatcher({
 
     void loadSettings();
     const id = window.setInterval(loadSettings, 60000);
+    const changed = () => void loadSettings(); window.addEventListener("st:video-preferences", changed);
     return () => {
       cancelled = true;
-      window.clearInterval(id);
+      window.clearInterval(id); window.removeEventListener("st:video-preferences", changed);
     };
   }, []);
 

@@ -6,7 +6,7 @@ async function proxy(request: Request, context: { params: Promise<{ id: string; 
   const { id, path } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !videoRecorderOperation(request.method, path)) return NextResponse.json({ message: "Unknown recorder operation" }, { status: 404 });
   let body: Uint8Array | undefined;
-  if (request.method === "POST") {
+  if (["POST", "PUT"].includes(request.method)) {
     const chunks: Uint8Array[] = []; let size = 0; const reader = request.body?.getReader();
     if (reader) while (true) { const { done, value } = await reader.read(); if (done) break; size += value.byteLength; if (size > 65536) { await reader.cancel(); return NextResponse.json({ message: "Recorder request too large" }, { status: 413 }); } chunks.push(value); }
     body = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
@@ -23,3 +23,4 @@ async function proxy(request: Request, context: { params: Promise<{ id: string; 
 }
 export const GET = proxy;
 export const POST = proxy;
+export const PUT = proxy;

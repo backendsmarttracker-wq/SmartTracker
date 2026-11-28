@@ -121,7 +121,7 @@ export default function LeafletMap({
   focusId = null,
   center = [3.3792, 6.5244],
   zoom = 12,
-  style = "outdoors",
+  style = "hybrid",
   className = "w-full h-full",
   onMarkerClick,
   onMarkerHover,

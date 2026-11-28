@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import VideoOperationsPanel from "@/components/signature/VideoOperationsPanel";
 import {
   BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip,
@@ -129,6 +130,8 @@ export default function AdminOverviewPage() {
         <StatCard icon={FiAlertTriangle} label="Total Alerts"    value={String(stats?.totalAlerts ?? "—")}  sub={`${stats?.unackedAlerts ?? "—"} unacknowledged`}   iconColor="var(--st-red)"  loading={loading} />
         <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(stats?.orgsWithDevices ?? vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
       </div>
+
+      <VideoOperationsPanel />
 
       {/* Charts row */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

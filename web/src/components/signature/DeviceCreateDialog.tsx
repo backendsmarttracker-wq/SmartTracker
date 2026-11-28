@@ -16,6 +16,10 @@ const standard: Hardware[] = [
   { name: "Concox GT06N", model: "GT06N", protocol: "gt06", port: 5023 },
   { name: "Queclink GV300", model: "GV300", protocol: "gl200", port: 5004 },
   { name: "MettaX MC202P dashcam", model: "MC202P", protocol: "mettax", port: 5016 },
+  { name: "JT808 / JT1078 video recorder", model: "JT808 recorder", protocol: "jt1078", port: 5019 },
+  { name: "Howen recorder (confirmed JT808 firmware)", model: "Hero", protocol: "jt1078", port: 5019 },
+  { name: "Streamax recorder (confirmed JT808 firmware)", model: "Streamax", protocol: "jt1078", port: 5019 },
+  { name: "Jimi camera (confirmed JT808 firmware)", model: "JC400", protocol: "jt1078", port: 5019 },
 ];
 export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehicle: boolean; onClose: () => void; onSaved: () => void }) {
   const { account, scope } = useWorkspace();
@@ -43,7 +47,7 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
     return [...found.map(row => ({ value: row.name, label: row.name })), { value: "other", label: "Other device type" }];
   }, [models, query, chosen]);
   const available = packs.account === form.accountId ? packs.rows : [], pack = available.find(row => row.id === form.pack);
-  const port = chosen ? gateway?.available ? gateway.protocols.find(row => row.id === chosen.protocol)?.port : chosen.port : null;
+  const port = chosen ? chosen.protocol === "jt1078" && chosen.port === 5019 ? 5019 : gateway?.available ? gateway.protocols.find(row => row.id === chosen.protocol)?.port : chosen.port : null;
   async function save(event: FormEvent) {
     event.preventDefault(); if (busy) return;
     if (!chosen && form.hardware !== "other") { setError("Choose a device type."); return; }
@@ -52,7 +56,7 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
       await geoRequest("/api/devices", "POST", {
         name: form.name.trim() || form.plate.trim() || `${chosen?.model ?? form.customModel.trim()} · ${form.imei.trim()}`.slice(0, 120),
         imei: form.imei.trim(), vehiclePlate: form.plate.trim() || null, model: chosen?.model ?? form.customModel.trim(),
-        protocol: chosen?.protocol ?? null, deviceType: chosen?.protocol === "mettax" ? "Dashcam" : "GPS Tracker",
+        protocol: chosen?.protocol ?? null, deviceType: ["mettax","jt1078"].includes(chosen?.protocol ?? "") ? "Dashcam" : "GPS Tracker",
         organisationId: form.accountId, licencePackId: form.pack || null, simCard: form.sim.trim(), mobileCarrier: form.operator,
         simIccid: form.iccid || null, simApn: form.apn || null, notes: form.notes.trim(), odometerKm: form.odometer ? Number(form.odometer) : null,
         registrationDetails: { vehicleMake: form.make || null, vehicleModel: form.vehicleModel || null, vehicleOwner: form.owner || null, driverName: form.driver || null, driverContact: form.driverContact || null, installDate: form.installDate || null },

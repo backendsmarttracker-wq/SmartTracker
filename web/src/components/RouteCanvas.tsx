@@ -66,7 +66,7 @@ function MapboxRouteCanvas({
       mapboxgl.accessToken = token;
       const map = new mapboxgl.Map({
         container: containerRef.current,
-        style: "mapbox://styles/mapbox/outdoors-v12",
+        style: "mapbox://styles/mapbox/satellite-streets-v12",
         center: [3.3792, 6.5244],
         zoom: 11,
         attributionControl: false,

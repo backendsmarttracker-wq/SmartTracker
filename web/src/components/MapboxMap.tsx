@@ -69,7 +69,7 @@ export interface MapProps {
 
 const DEFAULT_CENTER: [number, number] = [3.3792, 6.5244];
 const DEFAULT_ZOOM = 12;
-const DEFAULT_STYLE = "mapbox://styles/mapbox/outdoors-v12";
+const DEFAULT_STYLE = "mapbox://styles/mapbox/satellite-streets-v12";
 const CLUSTER_MAX_ZOOM = 15;
 const CLUSTER_RADIUS_PX = 72;
 

@@ -16,6 +16,7 @@ export const HubOverview = dynamic(() => import("./HubOverview"), { loading: () 
 const LoadingPage = () => <div className="st-card st-card-body" role="status">Loading page…</div>;
 const LicenceWorkspace = dynamic(() => import("./LicenceWorkspace"), { loading: LoadingPage });
 const VideoEvents = dynamic(() => import("./VideoEvents"), { loading: LoadingPage });
+const VideoWorkspace = dynamic(() => import("./VideoWorkspace"), { loading: LoadingPage });
 const OperationsPage = dynamic(() => import("./OperationsPage"), { loading: LoadingPage });
 const ReportWorkspace = dynamic(() => import("./ReportWorkspace"), { loading: LoadingPage });
 const ResetHub = dynamic(() => import("./ResetHub"), { loading: LoadingPage });
@@ -174,6 +175,7 @@ export default function RecordsPage({ id }: { id: string }) {
   if (id === "refuels" || id === "drains") return <FuelEventsWorkspace drains={id === "drains"} />;
   if (id === "fuel-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Fuel & sensors" />;
   if (id === "video-rules") return <AlertRulesWorkspace pageId={id} initialCategory="Video" />;
+  if (page.hub === "video") return <VideoWorkspace id={id} />;
   if(id==="maintenance-delivery")return <ScheduledReports maintenance/>;
   if (isOperationsPage(id)) return <OperationsPage id={id} />;
   if (isReportWorkspace(id)) return <ReportWorkspace id={id} />;
