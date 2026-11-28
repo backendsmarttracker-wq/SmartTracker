@@ -28,8 +28,10 @@ public final class RecorderProtocol {
             default->{
                 if(!Set.of("recordings","upload","uploadControl","attachments","capture","live","liveControl","playback","playbackControl","text").contains(command))throw new IllegalArgumentException("Unsupported recorder command");
                 if(args.has("channel")&&integer(args,"channel",0,32)>32)throw new IllegalArgumentException("Recorder channels are 1–32");
-                var encoded=MettaCommands.encode(command,args);message=encoded.messageId();body.bytes(encoded.body());
-                args.fields().forEachRemaining(entry->{String key=entry.getKey();if(key.toLowerCase(Locale.ROOT).matches(".*(password|secret|token|credential).*"))safe.put(key,"[masked]");else safe.put(key,entry.getValue());});
+                // "_clock" is the platform's own camera-clock snapshot (VideoCommandClock); it is stored with the command, never sent.
+                var wire=args.isObject()?((com.fasterxml.jackson.databind.node.ObjectNode)args).deepCopy().without("_clock"):args;
+                var encoded=MettaCommands.encode(command,wire);message=encoded.messageId();body.bytes(encoded.body());
+                wire.fields().forEachRemaining(entry->{String key=entry.getKey();if(key.toLowerCase(Locale.ROOT).matches(".*(password|secret|token|credential).*"))safe.put(key,"[masked]");else safe.put(key,entry.getValue());});
             }
         }
         if(body.array().length>4096)throw new IllegalArgumentException("Recorder command exceeds the packet budget");
