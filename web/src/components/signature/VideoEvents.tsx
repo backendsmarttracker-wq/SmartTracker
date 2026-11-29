@@ -265,7 +265,7 @@ export default function VideoEvents({
                   {camera?.assignedVehicleId ? (
                     <Link
                       className="st-button st-small"
-                      href={`/app/devices?vehicle=${encodeURIComponent(String(camera.assignedVehicleId))}`}
+                      href={`/app/map?vehicle=${encodeURIComponent(String(camera.assignedVehicleId))}`}
                     >
                       View on map
                     </Link>

@@ -5,7 +5,7 @@ import Modal from "./Modal";
 import styles from "./RecordDialogs.module.css";
 
 type Failure = { row: number; imei: string; message: string };
-const COLUMNS = ["imei", "name", "vehiclePlate", "deviceType", "simNumber", "mobileCarrier"];
+const COLUMNS = ["imei", "name", "vehiclePlate", "deviceType", "simNumber", "mobileCarrier", "licencePackId", "organisationId"];
 
 /** Minimal CSV reader: comma separated, double-quoted fields with "" escapes, first row is the header. */
 function parseCsv(text: string): Record<string, string>[] {
@@ -78,7 +78,7 @@ export default function ImportDialog({ endpoint, onClose, onImported, title = "I
       const response = await fetch(endpoint!, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ rows: rows.map((row) => Object.fromEntries(columns.map((key) => [key, row[key] ?? ""]))) }),
+        body: JSON.stringify({ rows: rows.map((row) => Object.fromEntries(columns.map((key) => [key, ["licencePackId", "organisationId"].includes(key) ? row[key] || null : row[key] ?? ""]))) }),
       });
       const body = await response.json().catch(() => null) as { created?: number; failed?: Failure[]; message?: string } | null;
       if (!response.ok || !body) { setError(body?.message ?? "The import could not be completed."); return; }
@@ -110,6 +110,7 @@ export default function ImportDialog({ endpoint, onClose, onImported, title = "I
           </label>
         </div>
         <p className={styles.hint}>Columns: <code>{columns.join(", ")}</code>. Required column: <code>{requiredColumn}</code>.</p>
+        {endpoint === "/api/devices/import" && <p className={styles.hint}>Each row also requires an available <code>licencePackId</code> owned by the destination account. Set <code>organisationId</code> when importing for another account. Registration consumes one existing seat per device.</p>}
         {rows && !result && <p className={styles.ready}>{fileName}: {rows.length} row{rows.length === 1 ? "" : "s"} ready to import.</p>}
         {result && (
           <section className={styles.result} aria-live="polite">

@@ -83,15 +83,15 @@
   border-radius: 8px;
 }
 
-/* Vehicle markers: the vehicle's own picture turned to its heading, a status glow and dot, larger when focused. */
+/* Vehicle pictures keep their status colour and heading; focus only changes size. */
 .st-map-marker > .st-vehicle {
   position: relative;
   display: block;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  filter: none;
   transition: opacity 0.2s ease;
 }
 .st-map-marker > .st-vehicle.is-selected {
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+  filter: none;
 }
 .st-vehicle-rot {
   display: block;

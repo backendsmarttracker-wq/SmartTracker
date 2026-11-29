@@ -18,7 +18,11 @@ public class DeviceImportService {
     static final int MAX_ROWS = 500;
     private static final Pattern IMEI = Pattern.compile("^[0-9]{10,20}$");
 
-    public record Row(String imei, String name, String vehiclePlate, String deviceType, String simNumber, String mobileCarrier) {}
+    public record Row(String imei, String name, String vehiclePlate, String deviceType, String simNumber, String mobileCarrier, java.util.UUID licencePackId, java.util.UUID organisationId) {
+        public Row(String imei, String name, String vehiclePlate, String deviceType, String simNumber, String mobileCarrier) {
+            this(imei,name,vehiclePlate,deviceType,simNumber,mobileCarrier,null,null);
+        }
+    }
     public record Failure(int row, String imei, String message) {}
     public record Result(int created, List<Failure> failed) {}
 
@@ -41,7 +45,7 @@ public class DeviceImportService {
                         : row.name().trim();
                 var device = devices.createMine(new DeviceCreateRequest(imei, name,
                         blank(row.deviceType()) ? "GPS Tracker" : row.deviceType().trim(), null, null, null,
-                        blank(row.vehiclePlate()) ? null : row.vehiclePlate().trim(), null));
+                        blank(row.vehiclePlate()) ? null : row.vehiclePlate().trim(), null, null, null, row.organisationId(), null, null, null, null, null, null, row.licencePackId()));
                 if (!blank(row.simNumber()) || !blank(row.mobileCarrier())) {
                     devices.updateMine(device.id(), new DeviceUpdateRequest(name, null,
                             blank(row.simNumber()) ? null : row.simNumber().trim(),

@@ -9,6 +9,8 @@ import { useWorkspace } from "./WorkspaceContext";
 import { canManageDevices } from "./access";
 import { geoRequest } from "./geo";
 import styles from "./FuelSetupWorkspace.module.css";
+import CalibrationTable from "./CalibrationTable";
+import { parseCalibration } from "@/lib/calibration";
 type Source = { sensor_id: string; name: string; source_type: string; attribute_key: string; unit: string; scale: number; value_offset: number; tank_capacity_liters: number; calibration?: unknown; state: string; liters: number | null; percent: number | null; raw: number | null };
 type Setup = { fuelEntitled: boolean; nextAction: string; sampleTime?: string; stale?: boolean; attributes: Record<string, unknown>; sources: Source[] };
 const empty = { sensorId: "", name: "Main tank", sourceType: "CAN", attributeKey: "", unit: "percent", scale: "1", offset: "0", capacity: "", calibration: "" };
@@ -33,7 +35,7 @@ function Workspace() {
   async function save(event: FormEvent) {
     event.preventDefault(); if (busy || !device) return; setBusy(true); setError(""); setNotice("");
     try {
-      const calibration = form.unit === "raw" && form.calibration.trim() ? JSON.parse(form.calibration) : null;
+      const calibration = form.unit === "raw" && form.calibration.trim() ? parseCalibration(form.calibration, Number(form.capacity)).map(([level, liters]) => ({ level, liters })) : null;
       const result = await geoRequest(`/api/fuel/setup/${encodeURIComponent(device)}`, "PUT", { ...form, sensorId: form.sensorId || null, scale: Number(form.scale), offset: Number(form.offset), capacity: Number(form.capacity), calibration });
       setData(result as Setup); setForm(empty); setNotice("Fuel input saved. New readings will use this mapping.");
     } catch (cause) { setError(cause instanceof SyntaxError ? "Calibration must be a JSON array of raw/litre points." : (cause as Error).message); } finally { setBusy(false); }
@@ -52,7 +54,7 @@ function Workspace() {
           <p className="st-muted">Fuel level, cumulative fuel used, fuel rate, RPM and coolant temperature are different measurements. Only a tank-level attribute belongs in a fuel input. Attribute units depend on the tracker model and firmware.</p>
         </section>
         <section className="st-card st-card-body"><h3>Tank inputs</h3>{!data.sources.length && <p className="st-muted">No fuel input is configured. GPS-only trackers need fuel-capable hardware before readings can appear.</p>}
-          {data.sources.map(source => <article className={styles.source} key={source.sensor_id}><div><strong>{source.name}</strong><p>{source.source_type} · <code>{source.attribute_key}</code> · {source.unit}</p><p>{states[source.state] ?? source.state}{data.stale ? " · stale sample" : ""}</p><small>{source.liters == null ? "Litres unavailable" : `${source.liters.toFixed(1)} L`}{source.percent == null ? "" : ` · ${source.percent.toFixed(1)}%`}</small></div>{canEdit && <button className="st-button" onClick={() => setForm({ sensorId: source.sensor_id, name: source.name, sourceType: source.source_type, attributeKey: source.attribute_key, unit: source.unit, scale: String(source.scale), offset: String(source.value_offset), capacity: String(source.tank_capacity_liters), calibration: source.calibration ? JSON.stringify(source.calibration, null, 2) : "" })}>Edit input</button>}</article>)}
+          {data.sources.map(source => <article className={styles.source} key={source.sensor_id}><div><strong>{source.name}</strong><p>{source.source_type} · <code>{source.attribute_key}</code> · {source.unit}</p><p>{states[source.state] ?? source.state}{data.stale ? " · stale sample" : ""}</p><small>{source.liters == null ? "Litres unavailable" : `${source.liters.toFixed(1)} L`}{source.percent == null ? "" : ` · ${source.percent.toFixed(1)}%`}</small></div>{canEdit && <button className="st-button" onClick={() => setForm({ sensorId: source.sensor_id, name: source.name, sourceType: source.source_type, attributeKey: source.attribute_key, unit: source.unit, scale: String(source.scale), offset: String(source.value_offset), capacity: String(source.tank_capacity_liters), calibration: Array.isArray(source.calibration) ? source.calibration.map((point: { level: number; liters: number }) => `${point.level},${point.liters}`).join("\n") : "" })}>Edit input</button>}</article>)}
         </section>
         {canEdit && <form className="st-card st-card-body" onSubmit={save}><h3>{form.sensorId ? "Edit fuel input" : "Add fuel input"}</h3><div className={styles.form}>
           <label>Input name<input required maxLength={120} value={form.name} onChange={event => set("name", event.target.value)} /></label>
@@ -62,7 +64,7 @@ function Workspace() {
           <label>Scale<input type="number" step="any" required min="0.000000001" value={form.scale} onChange={event => set("scale", event.target.value)} /></label>
           <label>Offset<input type="number" step="any" required value={form.offset} onChange={event => set("offset", event.target.value)} /></label>
           <label>Tank capacity (L)<input type="number" required min="0.1" max="30000" step="any" value={form.capacity} onChange={event => set("capacity", event.target.value)} /></label>
-          {form.unit === "raw" && <label className={styles.wide}>Calibration points<textarea rows={5} maxLength={40000} placeholder={'[{"level":100,"liters":0},{"level":2000,"liters":100}]'} value={form.calibration} onChange={event => set("calibration", event.target.value)} /><small>Use independently measured raw/litre pairs for this installed sensor. Blank calibration keeps raw readings unavailable in litres.</small></label>}
+          {form.unit === "raw" && <div className={styles.wide}><span>Calibration points</span><CalibrationTable value={form.calibration} onChange={value => set("calibration", value)} disabled={busy} capacity={form.capacity ? Number(form.capacity) : undefined} /></div>}
         </div><p className="st-muted">Saving a different attribute, scale or unit starts a new measurement boundary. Supply a fresh curve for a raw input; a curve from another sensor is not valid.</p><div className="st-table-tools"><button className="st-button st-primary" disabled={busy}>{busy ? "Saving…" : "Save fuel input"}</button>{form.sensorId && <button type="button" className="st-button" disabled={busy} onClick={() => setForm(empty)}>Cancel edit</button>}</div></form>}
       </>}
     </div>

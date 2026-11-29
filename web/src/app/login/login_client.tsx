@@ -9,7 +9,6 @@ import {
   LuLockKeyhole,
   LuEye,
   LuEyeOff,
-  LuArrowRight,
   LuCircleAlert,
   LuLoaderCircle,
   LuMapPinned,
@@ -85,11 +84,11 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
         !nextPath.startsWith("//") &&
         !/[\\\r\n]/.test(nextPath)
           ? nextPath
-          : "/app/devices";
+          : "/app/map";
       // A new sign-in must never render from the previous user's cached profile.
       clearSessionProfile();
       // Signing in lands on the live map unless the visitor was sent here from a specific page.
-      window.location.replace(safePath || "/app/devices");
+      window.location.replace(safePath || "/app/map");
     } catch {
       setError("Unable to connect. Check your connection and try again.");
     } finally {
@@ -118,7 +117,8 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
           <BrandMark size={56} />
         </Link>
         <div className={styles.marketingCopy}>
-          <h2 id="login-marketing-title">A clear view of your fleet.</h2>
+          <span className={styles.eyebrow}>THE WHOLE FLEET. ONE CLEAR PICTURE.</span>
+          <h2 id="login-marketing-title">Your fleet.<br/>A clearer <em>perspective.</em></h2>
           <p>
             Track vehicles, monitor fuel and review safety events in one
             workspace.
@@ -138,13 +138,16 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
             </li>
           </ul>
         </div>
+        <p className={styles.marketingFooter}>Connected vehicles. Informed decisions.</p>
       </section>
       <section className={styles.formSide} aria-labelledby="login-page-title">
+        <Link href="/" className={styles.backLink}>Back to website</Link>
         <div className={styles.card}>
           <div className={styles.cardBrand} aria-hidden="true">
             <BrandMark size={44} />
           </div>
           <header className={styles.cardHeader}>
+            <span className={styles.cardEyebrow}>YOUR SMART TRACKER WORKSPACE</span>
             <h1 id="login-page-title">Welcome back</h1>
             <p className={styles.intro}>
               Sign in to see where your vehicles are right now.
@@ -237,7 +240,6 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
               ) : (
                 <>
                   Sign in
-                  <LuArrowRight aria-hidden="true" />
                 </>
               )}
             </button>

@@ -427,7 +427,7 @@ export default function DataTable({
     const deviceId = row[mapIdKey] ? String(row[mapIdKey]) : "";
     const list: DetailAction[] = [];
     if (deviceRows && deviceId) {
-      list.push({ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(deviceId)}` });
+      list.push({ label: "View on live map", href: `/app/map?vehicle=${encodeURIComponent(deviceId)}` });
       if (canManage) list.push({ label: "Send command", onClick: () => { setCommandsFor(row); setDetail(null); } });
       list.push({ label: "Open vehicle page", href: `/app/devices/${encodeURIComponent(deviceId)}` });
       if (canManage && !onDelete) list.push({ label: "Archive vehicle", danger: true, onClick: () => { setArchiveError(""); setArchiving(row); setDetail(null); } });
@@ -682,7 +682,7 @@ export default function DataTable({
                       <td className="st-row-actions-cell"><RowActions label={textOf(read(row,columns[0].key))} items={[
                         { label: "View details", onClick: () => setDetail(row) },
                         ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : deviceRows && canManage && Boolean(row[mapIdKey]) ? [{ label: "Edit vehicle", onClick: () => setEditingDevice(row) }] : []),
-                        ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),
+                        ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/map?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),
                         ...(rowActions?.(row) ?? []),
                         ...(onDelete ? [{ label: "Delete record", destructive: true, onClick: () => onDelete(row) }] : []),
                       ]} /></td>

@@ -1,6 +1,7 @@
 "use client";
 import Modal from "@/components/signature/Modal";
 import DeviceCreateDialog from "@/components/signature/DeviceCreateDialog";
+import LicencePackPicker from "@/components/signature/LicencePackPicker";
 import { realtimeTicket } from "@/lib/realtimeTicket";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -171,6 +172,7 @@ function ObjectIconPicker({ value, onChange }: { value: string; onChange: (value
 }
 
 function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
+  const [licencePackId, setLicencePackId] = useState("");
   const [mode, setMode] = useState<FormMode>("single");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -236,7 +238,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
     setLoading(true);
     try {
       const payload: Record<string, unknown> = {
-        imeis: [imei.trim()], name, type, firmware, serialNo,
+        imeis: [imei.trim()], name, type, firmware, serialNo, licencePackId,
         vehicle: assignVehicle, notes, objectIcon,
         simNumber, simApn, manufacturer, model, simIccid, mobileCarrier, smsCommandPassword,
         ...(isDashcam ? { gatewayDeviceId: gatewayDeviceId || null } : {}),
@@ -289,7 +291,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
     setLoading(true);
     try {
       const bulkPayload: Record<string, unknown> = {
-        imeis: lines, type: bulkType, firmware: bulkFirmware,
+        imeis: lines, type: bulkType, firmware: bulkFirmware, licencePackId,
         simNumber: bulkSimNumber, manufacturer: bulkManufacturer, objectIcon: bulkObjectIcon,
       };
       if (bulkAssignMode === "org" && bulkOrg) bulkPayload.orgId = bulkOrg;
@@ -368,6 +370,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
             {/* ── SINGLE FORM ── */}
             {mode === "single" && (
               <form onSubmit={handleSingleSubmit} className="p-6 space-y-4">
+                {!(gatewayDeviceId && ["Fuel Sensor", "Dashcam"].includes(type)) && <LicencePackPicker accountId={assignMode === "org" ? assignOrg : ""} value={licencePackId} onChange={setLicencePackId} disabled={loading}/>}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
                     <Field label="Device Name *">
@@ -513,6 +516,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
             {/* ── BULK FORM ── */}
             {mode === "bulk" && (
               <form onSubmit={handleBulkSubmit} className="p-6 space-y-4">
+                <LicencePackPicker accountId={bulkAssignMode === "org" ? bulkOrg : ""} value={licencePackId} onChange={setLicencePackId} disabled={loading}/>
                 <Field label="IMEI Numbers — one per line *">
                   <textarea
                     rows={7}

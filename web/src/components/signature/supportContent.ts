@@ -157,7 +157,7 @@ const entries: string[][] = [
 const destinations: Record<string, string> = {
   vehicles: "/app/control/vehicles",
   devices: "/app/devices-mgmt",
-  live: "/app/devices",
+  live: "/app/map",
   history: "/app/history",
   rules: "/app/control/alert-rules",
   alerts: "/app/alerts",

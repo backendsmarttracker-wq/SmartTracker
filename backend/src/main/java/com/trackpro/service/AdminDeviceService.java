@@ -88,6 +88,8 @@ public class AdminDeviceService {
             throw new BadRequestException("Owner must belong to the selected account");
 
         String deviceKind=req.deviceType()==null?"":req.deviceType().trim();
+        boolean inheritedLicence=req.gatewayDeviceId()!=null && ("fuel sensor".equalsIgnoreCase(deviceKind)||"dashcam".equalsIgnoreCase(deviceKind));
+        if(!inheritedLicence && req.licencePackId()==null)throw new BadRequestException("Select an available licence before registering this device");
         if(req.imeis()==null||req.imeis().isEmpty()||req.imeis().size()>1000)throw new BadRequestException("Register 1–1000 devices at a time");
         if(req.gatewayDeviceId()!=null&&("fuel sensor".equalsIgnoreCase(deviceKind)||"dashcam".equalsIgnoreCase(deviceKind))){
             var gateway=deviceRepository.findById(req.gatewayDeviceId()).orElseThrow(()->new NotFoundException("Assigned vehicle not found"));
@@ -141,6 +143,7 @@ public class AdminDeviceService {
             boolean assigned = org != null || user != null;
             d.setStatus(assigned ? "Assigned" : "Unassigned");
             DeviceEntity saved = deviceRepository.save(d);
+            if(!inheritedLicence){deviceRepository.flush();licences.assign(req.licencePackId(),saved.getId(),false);}
             result.add(toDto(saved));
             initiateActivationIfTracker(saved);
         }

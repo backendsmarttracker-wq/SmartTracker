@@ -66,7 +66,7 @@ export default function WorkspaceShell({
   const page = pageAtPath(pathname),
     hub = hubs.find((item) => item.id === page?.hub),
     map =
-      pathname === "/app/devices" ||
+      pathname === "/app/map" ||
       pathname === "/app/history" ||
       pathname === "/admin/map";
   const sessionMode = admin ? "admin" : "client";
@@ -380,7 +380,7 @@ export default function WorkspaceShell({
       icon: "dashboard",
       href: "/app/dashboard",
     },
-    { id: "live", title: "Live map", icon: "map", href: "/app/devices" },
+    { id: "live", title: "Live map", icon: "map", href: "/app/map" },
     {
       id: "control",
       title: "Control Center",
@@ -909,7 +909,7 @@ export default function WorkspaceShell({
                     {searchRows.map((row) => (
                       <Link
                         key={String(row.id)}
-                        href={`/app/devices?vehicle=${encodeURIComponent(String(row.id))}`}
+                        href={`/app/map?vehicle=${encodeURIComponent(String(row.id))}`}
                         onClick={closeLayers}
                       >
                         <Icon name="truck" />

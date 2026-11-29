@@ -276,8 +276,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
             aria-label="Back to live map"
             href={
               deviceId
-                ? `/app/devices?vehicle=${encodeURIComponent(deviceId)}`
-                : "/app/devices"
+                ? `/app/map?vehicle=${encodeURIComponent(deviceId)}`
+                : "/app/map"
             }
           >
             <FiMapPin />

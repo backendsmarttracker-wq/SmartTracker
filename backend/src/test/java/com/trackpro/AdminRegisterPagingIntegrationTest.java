@@ -31,6 +31,7 @@ class AdminRegisterPagingIntegrationTest {
     @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     String token() throws Exception {
         String password = UUID.randomUUID().toString();
@@ -47,9 +48,10 @@ class AdminRegisterPagingIntegrationTest {
 
     @Test void deviceRegisterSearchesTheWholeRegisterWithABoundedPage() throws Exception {
         String auth = token();
+        var pack=RegistrationLicenceFixture.issue(jdbc,com.trackpro.service.DefaultTenant.ID,1);
         String imei = "37" + String.format("%013d", Math.abs(new Random().nextLong()) % 10000000000000L);
         mvc.perform(post("/api/v1/devices").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"imei\":\"" + imei + "\",\"name\":\"Register vehicle\"}")).andExpect(status().isOk());
+                .content(json.writeValueAsString(Map.of("imei",imei,"name","Register vehicle","licencePackId",pack)))).andExpect(status().isOk());
 
         var page = json.readTree(mvc.perform(get("/api/v1/admin/devices").param("size", "500").param("search", imei.substring(4))
                 .header("Authorization", auth)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

@@ -112,7 +112,7 @@ function MapboxEngine({
   const buildMarkerEl = useCallback(
     (
       color: string,
-      pulsing: boolean,
+      _pulsing: boolean,
       heading = 0,
       label = "",
       ignition = false,
@@ -130,17 +130,6 @@ function MapboxEngine({
     `;
 
       el.innerHTML = `
-      ${
-        pulsing
-          ? `
-        <span style="
-          position:absolute; left:-25px; top:-25px; width:50px; height:50px; border-radius:50%;
-          background:${color}; opacity:0.2;
-          animation: tp-pulse 1.4s ease-out infinite;
-        "></span>
-      `
-          : ""
-      }
       <div style="
         position:absolute; left:0; top:-48px; transform:translateX(-50%); z-index:3; display:flex; gap:4px;
         align-items:center; padding:3px 6px; border-radius:999px; background:#fff;
@@ -153,7 +142,7 @@ function MapboxEngine({
       <div style="
         position:absolute; left:-27px; top:-27px; width:54px; height:54px; z-index:2;
         transform:rotate(${heading}deg); transform-origin:center center;
-        filter:drop-shadow(0 5px 7px rgba(15,23,42,0.35));
+        filter:none;
       ">${assetSvg}</div>
       <span style="
         position:absolute; left:-4px; top:-4px; z-index:1; width:8px; height:8px;

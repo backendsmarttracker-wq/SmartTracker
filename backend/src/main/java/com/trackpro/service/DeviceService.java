@@ -41,6 +41,7 @@ public class DeviceService {
     public Page<DeviceDto> searchMine(Pageable pageable,String search,java.util.List<UUID> organisations) {return directory.page(pageable,search,organisations);}
     @Transactional
     public DeviceDto createMine(DeviceCreateRequest req) {
+        if (req.licencePackId() == null) throw new BadRequestException("Select an available licence before registering this device");
         if (deviceRepository.existsByImei(req.imei())) {
             throw new BadRequestException("IMEI already registered");
         }

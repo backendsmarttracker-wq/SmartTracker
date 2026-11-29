@@ -43,7 +43,7 @@ export default function Footer() {
               </span>
             </Link>
             <p className="text-sm leading-relaxed mb-6" style={{ color: '#B2D4D2' }}>
-              The all-in-one fleet intelligence platform trusted by enterprises across 50+ countries.
+              A connected workspace for vehicle tracking, fuel intelligence and video telematics.
             </p>
             {/* Social icons */}
             <div className="flex gap-3">

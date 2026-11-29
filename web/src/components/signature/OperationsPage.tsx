@@ -12,6 +12,8 @@ import RoleAssignment from "./RoleAssignment";
 import { clearScopedReads } from "@/lib/scopedReadCache";
 import DevicePicker, { DeviceIdentity } from "./DevicePicker";
 import AccountPicker from "./AccountPicker";
+import CalibrationTable from "./CalibrationTable";
+import { parseCalibration } from "@/lib/calibration";
 type Field = {
   key: string;
   label: string;
@@ -79,13 +81,7 @@ function requestBody(schema: Schema, values: Values) {
           : field.type === "datetime-local"
             ? new Date(String(value)).toISOString()
             : field.type === "calibration"
-              ? String(value)
-                  .trim()
-                  .split(/\r?\n/)
-                  .filter(Boolean)
-                  .map((line) =>
-                    line.split(/[,;\t]/).map((cell) => Number(cell.trim())),
-                  )
+              ? parseCalibration(String(value), Number(values.tankCapacityLiters), Number(values.measurementRange))
               : value;
   });
   return { name: String(values.name).trim(), payload, active: true };
@@ -229,6 +225,7 @@ export default function OperationsPage({ id }: { id: string }) {
                 textOf(value)
               );
             if (field.type === "device") return <DeviceIdentity value={String(value ?? "")} module={area} />;
+            if (field.type === "calibration" && Array.isArray(value)) return <CalibrationTable value={value.map(point => (point as number[]).join(",")).join("\n")} onChange={() => {}} disabled />;
             return typeof value === "object" && value !== null
               ? JSON.stringify(value)
               : textOf(value);
@@ -372,6 +369,7 @@ export default function OperationsPage({ id }: { id: string }) {
           </label>
           {schema.fields.map((field) => {
             const value = values[field.key] ?? "";
+            if (field.type === "calibration") return <div key={field.key} className="st-field st-field-wide"><span>{field.label} *</span><CalibrationTable value={String(value)} onChange={points => setValues(current => ({ ...current, [field.key]: points }))} disabled={!canWrite || saving} capacity={values.tankCapacityLiters ? Number(values.tankCapacityLiters) : undefined} range={values.measurementRange ? Number(values.measurementRange) : undefined} /></div>;
             const props = {
               id: `ops-${id}-${field.key}`,
               name: field.key,

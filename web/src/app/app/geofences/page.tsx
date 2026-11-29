@@ -92,7 +92,7 @@ export default function GeofencesPage() {
     </div>
     <DataTable id="geofences" endpoint="/api/geofences" columns={columns} exportColumns={EXPORT_KEYS.map((key) => ({ key, label: key }))} refreshKey={revision} rowFilter={(row) => (status === "all" || row.active === (status === "active")) && (kind === "all" || row.geofenceType === kind)} onEdit={edit} onDelete={(row) => { setError(""); setRemoving(row as unknown as Zone); }} actions={<button className="st-button" onClick={() => setImporting(true)}><FiUpload />Import</button>} rowActions={(row) => [
       { label: "Show on map", onClick: () => setFocus(String(row.id)) },
-      { label: "Show on live map", href: `/app/devices?geofence=${encodeURIComponent(String(row.id))}` },
+      { label: "Show on live map", href: `/app/map?geofence=${encodeURIComponent(String(row.id))}` },
       { label: "Duplicate", onClick: () => edit(row, true) },
       { label: row.active ? "Deactivate" : "Activate", onClick: () => { void geoRequest(`/api/geofences/${row.id}`, "PATCH", { active: !row.active }).then(() => setRevision((value) => value + 1)).catch((failure) => setError(failure.message)); } },
     ]} />

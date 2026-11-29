@@ -1,26 +1,30 @@
 "use client";
 
 import Navbar from "./sections/Navbar";
-import Hero from "./sections/Hero";
-import VideoTelematics from "./sections/VideoTelematics";
-import FeatureShowcase from "./sections/FeatureShowcase";
-import IndustriesGrid from "./sections/IndustriesGrid";
-import Testimonials from "./sections/Testimonials";
-import StatsBanner from "./sections/StatsBanner";
-import CTABanner from "./sections/CTABanner";
+import Image from "next/image";
+import Link from "next/link";
+import { FiMapPin, FiTruck, FiNavigation, FiDroplet, FiVideo, FiCheck, FiLayers, FiActivity } from "react-icons/fi";
+import styles from "./landing.module.css";
 import Footer from "./sections/Footer";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen" style={{ fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
+    <div className={styles.site}>
       <Navbar />
-      <Hero />
-      <VideoTelematics />
-      <FeatureShowcase />
-      <IndustriesGrid />
-      <Testimonials />
-      <StatsBanner />
-      <CTABanner />
+      <main>
+        <section className={styles.hero}><div className={styles.heroInner}>
+          <div className={styles.heroCopy}><span className={styles.eyebrow}>FLEET INTELLIGENCE. EVERY DAY.</span><h1>Your fleet.<br/>In full <em>view.</em></h1><p>Every vehicle, every journey, every litre. Bring your fleet operations into one clear, connected workspace.</p><div className={styles.actions}><a href="#demo" className={styles.primary}>Let’s talk about your fleet</a><Link href="/login" className={styles.secondary}>Open your workspace</Link></div><div className={styles.checks}><span><FiCheck/> Live tracking</span><span><FiCheck/> Fuel intelligence</span><span><FiCheck/> Video & safety</span></div></div>
+          <div className={styles.heroVisual}><div className={styles.visualCaption}>ONE WORKSPACE. THE WHOLE PICTURE.</div><div className={styles.preview} aria-label="Illustrative fleet workspace preview"><div className={styles.previewBar}><span><FiLayers/> Smart Tracker <b>Workspace</b></span><small>Product preview</small></div><div className={styles.previewBody}><aside><h3>Your fleet, at a glance</h3><div className={styles.previewStats}><div><strong>12</strong><span>Vehicles</span></div><div><strong>8</strong><span>Moving</span></div><div><strong>4</strong><span>Stopped</span></div></div>{[['KJA 123 AB','Lagos · Moving','48 km/h'],['ABJ 208 QA','Abuja · Stopped','0 km/h'],['LAG 375 HD','Lagos · Moving','32 km/h']].map(([plate,status,speed])=><div className={styles.vehicle} key={plate}><FiTruck/><span><strong>{plate}</strong><small>{status}</small></span><em>{speed}</em></div>)}<div className={styles.tank}><FiDroplet/><span>Main tank<strong>Fuel level</strong></span><b>68<small>%</small></b><i><span/></i></div></aside><div className={styles.map}><svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="400" height="400" fill="#edf1f6"/><path d="M310-20C260 60 370 125 265 205S315 310 210 420H420V-20Z" fill="#c3dce6"/>{[0,75,150,225,300,375].map(x=><path key={x} d={`M${x-80} -20L${x+100} 420`} stroke="white" strokeWidth="14"/>)}{[70,155,240,325].map(y=><path key={y} d={`M-20 ${y}L420 ${y-60}`} stroke="white" strokeWidth="12"/>)}<path d="M65 300L165 280L130 205L225 190L190 110L300 95" fill="none" stroke="#4772cd" strokeWidth="4" strokeLinejoin="round"/><text x="45" y="80" fill="#8295ac" fontSize="10" letterSpacing="3">IKEJA</text><text x="180" y="340" fill="#8295ac" fontSize="10" letterSpacing="3">LAGOS</text></svg><span className={styles.mapPin} style={{left:'32%',top:'48%'}}><FiNavigation/></span><span className={styles.mapPin} style={{left:'68%',top:'23%'}}><FiTruck/></span><span className={styles.mapPin} style={{left:'18%',top:'73%'}}><FiNavigation/></span><div className={styles.mapNote}>Know where.<strong>Decide what’s next.</strong></div></div></div><div className={styles.previewFoot}>Live map <span>Fuel Hub</span><span>Video Hub</span><small>Illustrative data</small></div></div></div>
+        </div><div className={styles.heroBottom}><strong>Less guesswork. More control.</strong><span>Built for the people keeping fleets moving.</span><a href="#platform">Explore the platform</a></div></section>
+        <section className={styles.section} id="platform"><div className={styles.sectionHead}><div><span className={styles.kicker}>CONNECTED OPERATIONS</span><h2>Everything moving.<br/>Everything connected.</h2></div><p>Move from a vehicle’s location to the fuel it uses and the journey behind it. The context you need, together.</p></div><div className={styles.products}>{[
+          {Icon:FiMapPin,tag:'CONTROL CENTER',title:'A clearer view of the road.',body:'See vehicle locations, operating status and journey history. Find the vehicle you need without losing sight of the whole fleet.',href:'/products/fleet-management',link:'Explore fleet management'},
+          {Icon:FiDroplet,tag:'FUEL HUB',title:'Make every litre visible.',body:'Monitor tank levels, review refuels and investigate unusual drops. Connect calibrated sensor readings with the journeys that explain them.',href:'/products/fuel-monitoring',link:'Explore fuel monitoring'},
+          {Icon:FiVideo,tag:'VIDEO HUB',title:'See the story behind an event.',body:'Bring compatible cameras, playback and safety events into your workspace. Give your team the evidence to review what happened.',href:'/products/video-telematics',link:'Explore video telematics'}
+        ].map(({Icon,tag,title,body,href,link})=><article key={tag}><div className={styles.productIcon}><Icon/></div><span className={styles.kicker}>{tag}</span><h3>{title}</h3><p>{body}</p><Link href={href}>{link}</Link></article>)}</div></section>
+        <section className={styles.feature}><div className={styles.chartWindow}><header><FiDroplet/> Fuel Hub <small>Illustrative data</small></header><div className={styles.chartMetrics}><span>Fuel in tank<strong>136 <small>L</small></strong></span><span>Tank capacity<strong>200 <small>L</small></strong></span></div><div className={styles.chart}><span>Tank level over a journey</span><svg viewBox="0 0 440 155" role="img" aria-label="Example tank level with fuel consumption and a refuel"><defs><linearGradient id="tank-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#219d90" stopOpacity=".25"/><stop offset="1" stopColor="#219d90" stopOpacity="0"/></linearGradient></defs>{[25,65,105,145].map(y=><path key={y} d={`M0 ${y}H440`} stroke="#e4eeeb"/>)}<path d="M0 60L90 75L170 92L185 25L260 36L350 50L440 60V155H0Z" fill="url(#tank-fill)"/><path d="M0 60L90 75L170 92L185 25L260 36L350 50L440 60" fill="none" stroke="#23998d" strokeWidth="3" strokeLinejoin="round"/></svg><div><span>08:00</span><span>12:00</span><span>16:00</span></div></div><footer><FiActivity/><span>More than a number on a gauge.<small>Readings, refuels and context in one place.</small></span></footer></div><div className={styles.featureCopy}><span className={styles.kicker}>FROM DATA TO UNDERSTANDING</span><h2>Know what’s happening.<br/><em>Act with confidence.</em></h2><p>A location is the start of the story. Put fuel activity, vehicle history and safety evidence alongside it to understand your operation.</p><ul><li><FiCheck/> Review refuels and fuel loss events</li><li><FiCheck/> Set up sensors and calibration per tank</li><li><FiCheck/> Keep reports and account access organised</li></ul><Link href="/products/fuel-monitoring" className={styles.darkButton}>Discover Fuel Hub</Link></div></section>
+        <section className={styles.section}><div className={styles.sectionHead}><div><span className={styles.kicker}>YOUR OPERATION. YOUR WORKSPACE.</span><h2>For the work<br/>that keeps us moving.</h2></div><p>From daily deliveries to long distance haulage, build a clearer picture of the vehicles and people your business depends on.</p></div><div className={styles.industries}>{[['logistics','Logistics & delivery'],['construction','Construction & equipment'],['passenger-transit','Passenger transport'],['oil-gas','Energy & distribution']].map(([image,label])=><Link href="/solutions" key={image}><Image src={`/industries/${image}.png`} alt="" width={500} height={360} sizes="(max-width:600px) 45vw, 23vw"/><span>{label}</span></Link>)}</div></section>
+        <section className={styles.cta} id="demo"><div><span className={styles.eyebrow}>A BETTER VIEW STARTS HERE.</span><h2>Let’s put your fleet<br/>in the picture.</h2><p>Tell us about your operation. We’ll help you find the right tracking, fuel and video setup.</p></div><div className={styles.ctaActions}><Link href="/company/contact-us" className={styles.primary}>Book a conversation</Link><Link href="/login" className={styles.secondary}>Explore the workspace</Link></div></section>
+      </main>
       <Footer />
     </div>
   );

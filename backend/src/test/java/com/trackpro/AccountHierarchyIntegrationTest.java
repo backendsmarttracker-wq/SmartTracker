@@ -264,12 +264,13 @@ class AccountHierarchyIntegrationTest {
     }
     @Test void registrationBulkTransferAndUserAssignmentRespectCapacityAndAccountBoundaries()throws Exception{
         var own=account(null);own.setVehicleLimit(1);accounts.saveAndFlush(own);var other=account(null);var admin=user(RoleName.TENANT_ADMIN,own);var root=user(RoleName.SUPER_ADMIN,null);var foreign=user(RoleName.VIEWER,other);String auth=token(admin),owner=token(root);
+        var registrationPack=RegistrationLicenceFixture.issue(fixtureJdbc,own.getId(),3);
         String imei="96"+String.format("%013d",Math.floorMod(UUID.randomUUID().getMostSignificantBits(),10000000000000L));
-        var created=json(http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei",imei,"name","Capacity verification")))).andExpect(status().isOk()).andReturn());String id=created.path("id").asText();
-        http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei","95"+imei.substring(2),"name","Overflow verification")))).andExpect(status().isBadRequest());
+        var created=json(http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei",imei,"name","Capacity verification","licencePackId",registrationPack)))).andExpect(status().isOk()).andReturn());String id=created.path("id").asText();
+        http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei","95"+imei.substring(2),"name","Overflow verification","licencePackId",registrationPack)))).andExpect(status().isBadRequest());
         http.perform(post("/api/v1/admin/devices/bulk").header("Authorization",owner).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imeis",List.of("94"+imei.substring(2)),"organisationId",own.getId(),"deviceType","GPS")))).andExpect(status().isBadRequest());
         http.perform(patch("/api/v1/admin/devices/"+id+"/assign-user").header("Authorization",owner).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId",foreign.getId())))).andExpect(status().isBadRequest());
         http.perform(patch("/api/v1/admin/devices/"+id+"/assign").header("Authorization",owner).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("organisationId",other.getId())))).andExpect(status().isOk());
-        http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei","93"+imei.substring(2),"name","Freed capacity verification")))).andExpect(status().isOk());
+        http.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("imei","93"+imei.substring(2),"name","Freed capacity verification","licencePackId",registrationPack)))).andExpect(status().isOk());
     }
 }

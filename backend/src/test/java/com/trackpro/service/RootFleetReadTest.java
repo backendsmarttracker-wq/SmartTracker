@@ -42,9 +42,14 @@ class RootFleetReadTest {
     @Test void ordinaryUserStillCannotReadForeignVehicle(){
         login("ADMIN");when(directory.require(deviceId,com.trackpro.security.PlatformCapability.DEVICE_READ)).thenThrow(new NotFoundException("Device not found"));assertThrows(NotFoundException.class,()->service.getMine(deviceId));verify(devices,never()).findById(any());
     }
+    @Test void registrationWithoutLicenceDoesNotPersistDevice(){
+        login("ADMIN");
+        assertThrows(BadRequestException.class,()->service.createMine(new com.trackpro.dto.device.DeviceCreateRequest("123456789012345","Vehicle",null,null,null,null,null,null)));
+        verify(devices,never()).save(any());
+    }
     @Test void newlyRegisteredDeviceInheritsOwnersTenant(){
         login("ADMIN");var org=new OrganisationEntity();org.setId(orgId);var owner=new UserEntity();owner.setId(userId);owner.setOrganisation(org);when(users.findById(userId)).thenReturn(Optional.of(owner));when(devices.save(any())).thenAnswer(invocation->{DeviceEntity device=invocation.getArgument(0);device.setId(deviceId);return device;});
-        var created=service.createMine(new com.trackpro.dto.device.DeviceCreateRequest("123456789012345","Tenant vehicle",null,null,null,null,null,null));assertEquals(orgId,created.organisationId());verify(devices).save(argThat(device->device.getOwner()==owner&&device.getOrganisation()==org));
+        var created=service.createMine(new com.trackpro.dto.device.DeviceCreateRequest("123456789012345","Tenant vehicle",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,UUID.randomUUID()));assertEquals(orgId,created.organisationId());verify(devices).save(argThat(device->device.getOwner()==owner&&device.getOrganisation()==org));
     }
     @Test void licensedModelUsesConfiguredGatewayWithoutAdditionalFormFields(){
         login("ADMIN");var organisation=new OrganisationEntity();organisation.setId(orgId);var owner=new UserEntity();owner.setId(userId);owner.setOrganisation(organisation);

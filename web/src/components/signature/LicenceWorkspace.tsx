@@ -30,7 +30,7 @@ const inventoryColumns: Column[] = [
   { key: "createdAt", label: "Created", render: (row) => date(row.createdAt) },
 ];
 const consumptionColumns: Column[] = [
-  { key: "vehicle", label: "Vehicle", render: (row) => <Link className="st-link" href={`/app/devices?vehicle=${encodeURIComponent(String(row.deviceId))}`}>{textOf(row.vehicle)}</Link> },
+  { key: "vehicle", label: "Vehicle", render: (row) => <Link className="st-link" href={`/app/map?vehicle=${encodeURIComponent(String(row.deviceId))}`}>{textOf(row.vehicle)}</Link> },
   { key: "organisationName", label: "Account" },
   { key: "planName", label: "Plan" },
   { key: "expiresAt", label: "Expires", render: (row) => date(row.expiresAt) },
@@ -91,7 +91,7 @@ export default function LicenceWorkspace({ mode = "inventory" }: { mode?: "inven
         { label: "Delegate seats", disabled: !canDistribute(row.organisationId) || Boolean(row.revoked) || Number(row.available) < 1, onClick: () => setAction({ kind: "delegate", row }) },
         { label: "Revoke pack", destructive: true, disabled: !access?.canIssue || Boolean(row.revoked), onClick: () => setAction({ kind: "revoke", row }) },
       ] : [
-        { label: "View on live map", href: `/app/devices?vehicle=${encodeURIComponent(String(row.deviceId))}` },
+        { label: "View on live map", href: `/app/map?vehicle=${encodeURIComponent(String(row.deviceId))}` },
         { label: "Renew licence", disabled: !canDistribute(row.organisationId), onClick: () => setAction({ kind: "renew", row }) },
         { label: "Release seat", disabled: !canDistribute(row.organisationId), onClick: () => setAction({ kind: "release", row }) },
       ]} />

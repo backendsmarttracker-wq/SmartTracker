@@ -7,6 +7,6 @@ export default async function LoginPage({
   searchParams?: Promise<{ next?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const nextPath = typeof params?.next === "string" ? params.next : "/app/devices";
+  const nextPath = typeof params?.next === "string" ? params.next : "/app/map";
   return <LoginClient nextPath={nextPath} />;
 }

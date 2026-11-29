@@ -478,8 +478,8 @@ export default function AnalyticsPage() {
       </section>
 
       <div className="grid gap-2 md:grid-cols-2">
-        <VisualMetricCard href="/app/devices" icon={<FiTruck size={15} />} label="Total assets" value={loading ? "..." : String(devices.length)} helper={`${analytics.online} reporting now`} color="#0D4A47" image="/industries/logistics.png" imageAlt="Fleet truck" />
-        <VisualMetricCard href="/app/devices" icon={<FiActivity size={15} />} label="Running" value={loading ? "..." : String(analytics.status.moving)} helper={`${analytics.status.idle} idling, ${analytics.status.stopped} stopped`} color="#1A7A75" image="/industries/vehicle-leasing.png" imageAlt="Connected car" />
+        <VisualMetricCard href="/app/map" icon={<FiTruck size={15} />} label="Total assets" value={loading ? "..." : String(devices.length)} helper={`${analytics.online} reporting now`} color="#0D4A47" image="/industries/logistics.png" imageAlt="Fleet truck" />
+        <VisualMetricCard href="/app/map" icon={<FiActivity size={15} />} label="Running" value={loading ? "..." : String(analytics.status.moving)} helper={`${analytics.status.idle} idling, ${analytics.status.stopped} stopped`} color="#1A7A75" image="/industries/vehicle-leasing.png" imageAlt="Connected car" />
         <VisualMetricCard href="/app/alerts" icon={<FiAlertTriangle size={15} />} label="Alerts last 24h" value={loading ? "..." : String(analytics.recentAlerts.length)} helper={`${analytics.criticalAlerts} critical alerts`} color="#EF334A" image="/industries/emergency-services.png" imageAlt="Alert vehicle" />
         <VisualMetricCard href="/app/geofences" icon={<FiMapPin size={15} />} label="Geofences" value={loading ? "..." : String(geofences.length)} helper="Open zone management" color="#2563EB" image="/industries/telecom.png" imageAlt="Map geofence" />
       </div>
@@ -506,7 +506,7 @@ export default function AnalyticsPage() {
               <h2 className="text-xs font-extrabold text-[var(--st-ink,#0f172a)]">Active assets</h2>
               <p className="text-[10px] font-medium text-[var(--st-muted,#596b83)]">Latest location and movement status</p>
             </div>
-            <Link href="/app/devices" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-[10px] font-bold text-[var(--st-ink,#0f172a)]">View map</Link>
+            <Link href="/app/map" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-[10px] font-bold text-[var(--st-ink,#0f172a)]">View map</Link>
           </div>
           <div className="divide-y divide-[var(--st-line,#e3e8f0)]">
             {activeVehicles.length === 0 ? (
@@ -565,9 +565,9 @@ export default function AnalyticsPage() {
 
       <div className="mt-3 grid gap-2 md:grid-cols-4">
         {[
-          { label: "Moving", value: analytics.status.moving, href: "/app/devices", color: STATUS_COLORS.moving },
-          { label: "Idling", value: analytics.status.idle, href: "/app/devices", color: STATUS_COLORS.idle },
-          { label: "Stopped", value: analytics.status.stopped, href: "/app/devices", color: STATUS_COLORS.stopped },
+          { label: "Moving", value: analytics.status.moving, href: "/app/map", color: STATUS_COLORS.moving },
+          { label: "Idling", value: analytics.status.idle, href: "/app/map", color: STATUS_COLORS.idle },
+          { label: "Stopped", value: analytics.status.stopped, href: "/app/map", color: STATUS_COLORS.stopped },
           { label: "Offline", value: analytics.status.offline, href: "/app/devices/states", color: STATUS_COLORS.offline },
         ].map((item) => (
           <Link key={item.label} href={item.href} className="flex items-center justify-between rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 py-2.5 shadow-sm transition hover:border-[var(--st-focus,#3b82f6)]">

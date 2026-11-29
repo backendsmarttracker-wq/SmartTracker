@@ -40,7 +40,8 @@ class DeviceArchiveIntegrationTest {
         return "Bearer "+json.readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
     }
     UUID create(String auth,String imei)throws Exception{
-        var created=mvc.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content("{\"imei\":\""+imei+"\",\"name\":\"Archive vehicle\"}")).andExpect(status().isOk()).andReturn();
+        var pack=RegistrationLicenceFixture.issue(jdbc,com.trackpro.service.DefaultTenant.ID,1);
+        var created=mvc.perform(post("/api/v1/devices").header("Authorization",auth).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("imei",imei,"name","Archive vehicle","licencePackId",pack)))).andExpect(status().isOk()).andReturn();
         return UUID.fromString(json.readTree(created.getResponse().getContentAsString()).get("id").asText());
     }
     UUID telemetry(UUID device){

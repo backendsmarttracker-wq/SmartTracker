@@ -28,7 +28,7 @@ export const pages: PageDefinition[] = [
   {
     id: "live",
     title: "Live map",
-    href: "/app/devices",
+    href: "/app/map",
     icon: "map",
     api: "/api/live-tracking?tab=objects",
   },

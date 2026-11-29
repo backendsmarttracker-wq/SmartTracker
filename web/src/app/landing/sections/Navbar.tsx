@@ -8,12 +8,12 @@ import { navSections } from "../../navContent";
 
 function DropdownMenu({ section }: { section: typeof navSections[number] }) {
   return (
-    <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-2xl py-2 z-50" style={{ border: "1px solid #E8F4F3" }}>
+    <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-2xl py-2 z-50" style={{ border: "1px solid #EDF3FA" }}>
       <Link
         href={section.href}
-        className="block border-b border-[#E8F4F3] px-4 py-2.5 text-sm font-black transition-colors"
-        style={{ color: "#0D4A47" }}
-        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "#E8F4F3"; }}
+        className="block border-b border-[#EDF3FA] px-4 py-2.5 text-sm font-black transition-colors"
+        style={{ color: "#10233E" }}
+        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "#EDF3FA"; }}
         onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = ""; }}
       >
         View {section.label}
@@ -23,8 +23,8 @@ function DropdownMenu({ section }: { section: typeof navSections[number] }) {
           key={item.slug}
           href={`/${section.key}/${item.slug}`}
           className="block px-4 py-2.5 text-sm font-medium transition-colors"
-          style={{ color: "#0D4A47" }}
-          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "#E8F4F3"; }}
+          style={{ color: "#10233E" }}
+          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "#EDF3FA"; }}
           onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = ""; }}
         >
           {item.label}
@@ -59,7 +59,7 @@ export default function Navbar() {
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled ? "shadow-lg" : "bg-transparent"
       }`}
-      style={scrolled ? { background: "#0D4A47" } : {}}
+      style={{ background: scrolled ? "#10233Ef5" : "#0c1931e8", backdropFilter: "blur(16px)", borderBottom: "1px solid #ffffff0d" }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 lg:h-20">
@@ -112,12 +112,12 @@ export default function Navbar() {
               href="/login"
               className="px-4 py-2 rounded-full text-sm font-semibold border border-white/60 text-white hover:bg-white/10 transition-colors"
             >
-              Login
+              Sign in
             </Link>
             <a
               href="#demo"
               className="px-5 py-2 rounded-full text-sm font-bold text-white transition-all hover:brightness-110 active:scale-95"
-              style={{ background: "#F97316" }}
+              style={{ background: "#315D9E" }}
             >
               Request a Demo
             </a>
@@ -125,6 +125,9 @@ export default function Navbar() {
 
           {/* Mobile hamburger */}
           <button
+            type="button"
+            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileOpen}
             className="lg:hidden p-2 rounded-lg transition-colors text-white"
             onClick={() => setMobileOpen((o) => !o)}
           >
@@ -135,7 +138,7 @@ export default function Navbar() {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="lg:hidden border-t shadow-xl" style={{ background: "#0D4A47", borderColor: "#1A7A75" }}>
+        <div className="lg:hidden border-t shadow-xl" style={{ background: "#10233E", borderColor: "#334D6B" }}>
           <div className="max-h-[calc(100vh-4rem)] overflow-y-auto px-4 py-4 space-y-1">
             <div className="grid grid-cols-2 gap-2 pb-4 mb-2 border-b" style={{ borderColor: "rgba(255,255,255,0.15)" }}>
               <Link
@@ -143,12 +146,12 @@ export default function Navbar() {
                 className="text-center px-4 py-2.5 rounded-full text-sm font-semibold border border-white/40 text-white"
                 onClick={() => setMobileOpen(false)}
               >
-                Login
+                Sign in
               </Link>
               <a
                 href="#demo"
                 className="text-center px-4 py-2.5 rounded-full text-sm font-bold text-white"
-                style={{ background: "#F97316" }}
+                style={{ background: "#315D9E" }}
                 onClick={() => setMobileOpen(false)}
               >
                 Request a Demo

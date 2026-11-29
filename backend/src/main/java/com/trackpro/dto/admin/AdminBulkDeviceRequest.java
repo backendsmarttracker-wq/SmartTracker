@@ -28,5 +28,6 @@ public record AdminBulkDeviceRequest(
         Integer fuelMeasurementRange,
         Double tankCapacityLiters,
         String fuelCalibrationJson,
-        Integer sensorBatteryLowMv
+        Integer sensorBatteryLowMv,
+        UUID licencePackId
 ) {}

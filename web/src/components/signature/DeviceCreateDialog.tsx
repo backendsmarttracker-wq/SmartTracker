@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { FiX } from "react-icons/fi";
+import Link from "next/link";
 import Modal from "./Modal";
 import AccountPicker from "./AccountPicker";
 import SearchableSelect, { EditableSelect } from "./SearchableSelect";
@@ -26,6 +27,7 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
   const [form, setForm] = useState({ imei: "", plate: "", name: "", hardware: "", customModel: "", sim: "", operator: "MTN Nigeria", installDate: new Date().toISOString().slice(0,10), notes: "", accountId: scope?.length === 1 ? scope[0] : account.organisationId ?? "", pack: "", make: "", vehicleModel: "", owner: "", driver: "", driverContact: "", odometer: "", iccid: "", apn: "" });
   const [models, setModels] = useState<Hardware[]>(standard), [query, setQuery] = useState(""), [packs, setPacks] = useState<{ account: string; rows: Pack[]; error: string }>({ account: "", rows: [], error: "" });
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [catalogueError, setCatalogueError] = useState("");
+  const [inventoryRevision, setInventoryRevision] = useState(0);
   const [gateway, setGateway] = useState<{ available: boolean; protocols: { id: string; port: number }[] } | null>(null);
   const set = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
   useEffect(() => {
@@ -37,9 +39,20 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
   useEffect(() => {
     if (!form.accountId) return;
     const controller = new AbortController();
-    fetch(`/api/licences?organisationId=${encodeURIComponent(form.accountId)}&size=100`, { signal: controller.signal, cache: "no-store" }).then(async response => { const body = await response.json(); if (!response.ok) throw Error(body.message ?? "Licence inventory unavailable"); return body; }).then(body => { if (!controller.signal.aborted) setPacks({ account: form.accountId, rows: (body.content ?? []).filter((pack: Pack) => !pack.revoked && pack.available > 0), error: "" }); }).catch(cause => { if (!controller.signal.aborted) setPacks({ account: form.accountId, rows: [], error: cause.message }); });
+    async function loadInventory() {
+      const rows: Pack[] = [];
+      for (let page = 0; ; page++) {
+        const response = await fetch(`/api/licences?organisationId=${encodeURIComponent(form.accountId)}&size=100&page=${page}`, { signal: controller.signal, cache: "no-store" });
+        const body = await response.json();
+        if (!response.ok) throw Error(body.message ?? "Licence inventory unavailable");
+        rows.push(...(body.content ?? []).filter((pack: Pack) => !pack.revoked && pack.available > 0));
+        if (body.last !== false) break;
+      }
+      if (!controller.signal.aborted) setPacks({ account: form.accountId, rows, error: "" });
+    }
+    loadInventory().catch(cause => { if (!controller.signal.aborted) setPacks({ account: form.accountId, rows: [], error: cause.message }); });
     return () => controller.abort();
-  }, [form.accountId]);
+  }, [form.accountId, inventoryRevision]);
   const chosen = models.find(row => row.name === form.hardware);
   const options = useMemo(() => {
     const found = models.filter(row => row.name.toLowerCase().includes(query.toLowerCase())).slice(0,80);
@@ -51,13 +64,14 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
   async function save(event: FormEvent) {
     event.preventDefault(); if (busy) return;
     if (!chosen && form.hardware !== "other") { setError("Choose a device type."); return; }
+    if (!form.accountId || !pack) { setError("Select an account and an available licence before registering this device."); return; }
     setBusy(true); setError("");
     try {
       await geoRequest("/api/devices", "POST", {
         name: form.name.trim() || form.plate.trim() || `${chosen?.model ?? form.customModel.trim()} · ${form.imei.trim()}`.slice(0, 120),
         imei: form.imei.trim(), vehiclePlate: form.plate.trim() || null, model: chosen?.model ?? form.customModel.trim(),
         protocol: chosen?.protocol ?? null, deviceType: ["mettax","jt1078"].includes(chosen?.protocol ?? "") ? "Dashcam" : "GPS Tracker",
-        organisationId: form.accountId, licencePackId: form.pack || null, simCard: form.sim.trim(), mobileCarrier: form.operator,
+        organisationId: form.accountId, licencePackId: pack.id, simCard: form.sim.trim(), mobileCarrier: form.operator,
         simIccid: form.iccid || null, simApn: form.apn || null, notes: form.notes.trim(), odometerKm: form.odometer ? Number(form.odometer) : null,
         registrationDetails: { vehicleMake: form.make || null, vehicleModel: form.vehicleModel || null, vehicleOwner: form.owner || null, driverName: form.driver || null, driverContact: form.driverContact || null, installDate: form.installDate || null },
       }); onSaved();
@@ -74,7 +88,7 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
         <div><span>Device type *</span><SearchableSelect label="Device type" required value={form.hardware} disabled={busy} options={options} onSearch={setQuery} onChange={value => set("hardware",value)} placeholder="Search device types or models…" /></div>
         <label>{["jt808","jt1078","mettax"].includes(chosen?.protocol ?? "") ? "Terminal ID *" : "Device IMEI *"}<input required inputMode="numeric" pattern="[0-9]{10,20}" title="10 to 20 digits" value={form.imei} disabled={busy} onChange={event => set("imei", event.target.value.replace(/\D/g,""))} /></label>
         {form.hardware === "other" && <label>Custom device type<input required maxLength={128} value={form.customModel} disabled={busy} onChange={event => set("customModel",event.target.value)} /></label>}
-        <label className={styles.wide}>Licence type<select value={form.pack} disabled={busy || !form.accountId} onChange={event => set("pack",event.target.value)}><option value="">Assign later</option>{available.map(row => <option key={row.id} value={row.id}>{row.planName} · {row.available} available · {row.durationDays} days</option>)}</select><small>{packs.account === form.accountId && packs.error ? packs.error : pack ? `Licence duration: ${pack.durationDays} days from assignment. Fuel and CAN require Advanced + AI.` : "Assign an active licence before live tracking and fuel access."}</small></label>
+        <div className={`${styles.wide} ${styles.section}`}><span>Licence type *</span><SearchableSelect label="Licence type" required value={pack?.id ?? ""} disabled={busy} loading={!!form.accountId && packs.account !== form.accountId} error={!form.accountId ? "Select an account above to see its licence inventory." : packs.account === form.accountId ? packs.error || (!available.length ? "This account has no available licences. Add or delegate inventory in Settings › Licences." : undefined) : undefined} placeholder="Choose a licence…" options={available.map(row => ({ value: row.id, label: `${row.planName} · ${row.available} available · ${row.durationDays} days` }))} onChange={value => set("pack", value)} footer={<><Link href="/app/settings/licences" target="_blank" rel="noopener">Manage licence inventory</Link>{form.accountId && <button type="button" className="st-button st-small" disabled={busy} onClick={() => { setPacks({ account: "", rows: [], error: "" }); setInventoryRevision(value => value + 1); }}>Refresh licences</button>}</>} /><small>{pack ? `Licence duration: ${pack.durationDays} days from assignment.` : "A licence is required to add this vehicle or device."} Fuel and CAN require Advanced + AI.</small></div>
       </div>
       {chosen && <small>{port ? `Tracking server: gps.smarttracker.cloud · port ${port}.` : "The operator must enable this model’s protocol listener before the tracker can connect."} The connection settings are derived from the selected device type.</small>}
       {catalogueError && <small role="status">{catalogueError}</small>}

@@ -491,7 +491,7 @@ export default function AlertWatcher({
                     <p className="st-notification-vehicle">{String(alert.vehicle ?? alert.deviceName ?? "Vehicle")}</p>
                     {alert.message && <p className="st-notification-message">{String(alert.message)}</p>}
                     {alert.deviceId && (
-                      <Link className="st-notification-map" href={`/app/devices?vehicle=${encodeURIComponent(String(alert.deviceId))}`} onClick={() => { if (menuRef.current) menuRef.current.open = false; }}>
+                      <Link className="st-notification-map" href={`/app/map?vehicle=${encodeURIComponent(String(alert.deviceId))}`} onClick={() => { if (menuRef.current) menuRef.current.open = false; }}>
                         <FiMapPin aria-hidden="true" />Show on map
                       </Link>
                     )}

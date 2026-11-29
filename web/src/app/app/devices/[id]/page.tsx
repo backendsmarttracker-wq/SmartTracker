@@ -148,7 +148,7 @@ export default function DeviceDetailPage() {
       }
       clearScopedReads();
       setArchiveOpen(false);
-      router.replace("/app/devices");
+      router.replace("/app/map");
       router.refresh();
     } catch {
       setArchiveError("The vehicle could not be archived.");
@@ -172,7 +172,7 @@ export default function DeviceDetailPage() {
     <div className={styles.wrap}>
       <section className={styles.card} aria-labelledby="device-title">
         <header className={styles.head}>
-          <Link href="/app/devices" className={styles.back} aria-label="Back to live map"><FiArrowLeft size={16} /></Link>
+          <Link href="/app/map" className={styles.back} aria-label="Back to live map"><FiArrowLeft size={16} /></Link>
           <div className={styles.titles}>
             <h1 id="device-title">{device ? device.vehiclePlate || device.name : "Vehicle"}</h1>
             {device && (
@@ -182,7 +182,7 @@ export default function DeviceDetailPage() {
               </p>
             )}
           </div>
-          <Link href="/app/devices" className={styles.close} aria-label="Close"><FiX size={18} /></Link>
+          <Link href="/app/map" className={styles.close} aria-label="Close"><FiX size={18} /></Link>
         </header>
 
         {isLoading ? (
@@ -205,7 +205,7 @@ export default function DeviceDetailPage() {
               <div className={styles.location}>
                 <FiMapPin aria-hidden="true" />
                 <span>{Number(telem!.latitude).toFixed(6)}, {Number(telem!.longitude).toFixed(6)}</span>
-                <Link href={`/app/devices?vehicle=${encodeURIComponent(device.id)}`}>Show on live map</Link>
+                <Link href={`/app/map?vehicle=${encodeURIComponent(device.id)}`}>Show on live map</Link>
               </div>
             )}
             <dl className={styles.facts}>

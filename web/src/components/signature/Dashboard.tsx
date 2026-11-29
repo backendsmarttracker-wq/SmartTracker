@@ -306,7 +306,7 @@ function Mileage({ revision }: { revision: number }) {
                   <td>
                     <Link
                       className="st-link"
-                      href={`/app/devices?vehicle=${encodeURIComponent(String(row.deviceId))}`}
+                      href={`/app/map?vehicle=${encodeURIComponent(String(row.deviceId))}`}
                     >
                       {textOf(row.vehiclePlate ?? row.name)}
                     </Link>
@@ -441,7 +441,7 @@ function FleetDashboard() {
           <Link
             key={status}
             className={`st-kpi st-kpi-${status}`}
-            href={`/app/devices?status=${status}`}
+            href={`/app/map?status=${status}`}
           >
             <span>
               {status[0].toUpperCase() + status.slice(1)}
@@ -590,7 +590,7 @@ function FleetDashboard() {
           {
             label: "Latest reports", accent: "violet", icon: "cpu",
             value: snapshot?.fleet.total ?? "—",
-            href: "/app/devices",
+            href: "/app/map",
           },
         ]}
       />

@@ -78,7 +78,7 @@ export default function PlacesPage() {
     </div>
     <DataTable id="places" endpoint="/api/places" rowFilter={(row) => !status || !!row.active === (status === "active")} columns={columns} exportColumns={KEYS.map((key) => ({ key, label: key }))} refreshKey={revision} onEdit={edit} onDelete={(row) => { setError(""); setRemoving(row as unknown as Place); }} actions={<button className="st-button" onClick={() => setImporting(true)}><FiUpload />Import</button>} rowActions={(row) => [
       { label: "Show on map", onClick: () => setFocus(String(row.id)) },
-      { label: "Show on live map", href: `/app/devices?place=${encodeURIComponent(String(row.id))}` },
+      { label: "Show on live map", href: `/app/map?place=${encodeURIComponent(String(row.id))}` },
     ]} />
     <ConfirmDialog open={!!removing} title="Delete place" message={`Delete ${removing?.name ?? "this place"}?`} confirmLabel="Delete place" busy={busy} error={error} onConfirm={() => void remove()} onClose={() => { if (!busy) { setRemoving(null); setError(""); } }} />
     {importing && <ImportDialog title="Import places" noun="places" columns={KEYS} requiredColumn="name" sample="Depot,depot,map-pin,#2563eb,-1.2921,36.8219,50,Main depot,true" onClose={() => setImporting(false)} onImported={() => setRevision((value) => value + 1)} importRows={async (rows) => {

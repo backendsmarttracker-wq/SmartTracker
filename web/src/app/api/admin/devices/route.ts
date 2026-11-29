@@ -26,6 +26,7 @@ export async function POST(req: Request) {
     : String(body.imeis).split("\n").map((s: string) => s.trim()).filter(Boolean);
 
   const payload: Record<string, unknown> = { imeis };
+  if (body.licencePackId) payload.licencePackId = body.licencePackId;
   if (body.name)         payload.name           = body.name;
   if (body.type)         payload.deviceType     = body.type;
   if (body.firmware)     payload.firmware       = body.firmware;

@@ -24,12 +24,15 @@ class DeviceEditImportIntegrationTest {
     @Autowired MockMvc http; @Autowired ObjectMapper mapper; @Autowired UserRepository users; @Autowired RoleRepository roles;
     @Autowired OrganisationRepository organisations; @Autowired JwtService jwt; @Autowired PasswordEncoder encoder;
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    UUID registrationAccount;
     String adminToken() {
         var account = new OrganisationEntity();
         String id = UUID.randomUUID().toString();
         account.setName("Import " + id); account.setSlug("imp-" + id); account.setAdminEmail("a-" + id + "@example.test");
         account.setStatus("Active"); account.setVehicleLimit(50);
         account = organisations.saveAndFlush(account);
+        registrationAccount=account.getId();
         var user = new UserEntity();
         user.setEmail("admin-" + id + "@example.test"); user.setDisplayName("Admin"); user.setPasswordHash(encoder.encode(id));
         user.setEnabled(true); user.setOrganisation(account);
@@ -43,10 +46,11 @@ class DeviceEditImportIntegrationTest {
     @Test void importReportsEachRowAndEditUpdatesVehicleFields() throws Exception {
         String auth = adminToken();
         String good = imei();
+        var pack=RegistrationLicenceFixture.issue(jdbc,registrationAccount,2);
         var rows = List.of(
-                Map.of("imei", good, "vehiclePlate", "KJA 123 AB", "simNumber", "0803 123 4567", "mobileCarrier", "MTN"),
+                Map.of("imei", good, "vehiclePlate", "KJA 123 AB", "simNumber", "0803 123 4567", "mobileCarrier", "MTN", "licencePackId",pack),
                 Map.of("imei", "12AB", "vehiclePlate", "BAD 1"),
-                Map.of("imei", good, "vehiclePlate", "DUPLICATE"));
+                Map.of("imei", good, "vehiclePlate", "DUPLICATE", "licencePackId",pack));
         var result = http.perform(post("/api/v1/devices/import").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("rows", rows)))).andReturn().getResponse();
         assertEquals(200, result.getStatus(), result.getContentAsString());

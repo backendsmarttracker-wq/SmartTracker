@@ -29,6 +29,7 @@ class DeviceApiIntegrationTest {
 
     @Autowired
     ObjectMapper objectMapper;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test
     void createAndListDevices() throws Exception {
@@ -44,9 +45,11 @@ class DeviceApiIntegrationTest {
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
         String accessToken = loginJson.get("accessToken").asText();
 
-        String createBody = """
-                {"imei":"123456789012345","name":"Truck 1"}
-                """;
+        String missing = "{\"imei\":\"123456789012345\",\"name\":\"Truck 1\"}";
+        mockMvc.perform(post("/api/v1/devices").header("Authorization", "Bearer " + accessToken).contentType(MediaType.APPLICATION_JSON).content(missing)).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE imei='123456789012345'",Long.class)).isZero();
+        var pack = RegistrationLicenceFixture.issue(jdbc,com.trackpro.service.DefaultTenant.ID,1);
+        String createBody = objectMapper.writeValueAsString(java.util.Map.of("imei","123456789012345","name","Truck 1","licencePackId",pack));
         var createResult = mockMvc.perform(post("/api/v1/devices")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -55,6 +58,7 @@ class DeviceApiIntegrationTest {
                 .andReturn();
         JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
         assertThat(created.get("id").asText()).isNotBlank();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM licence_slots WHERE device_id=?",Long.class,java.util.UUID.fromString(created.get("id").asText()))).isEqualTo(1);
 
         var listResult = mockMvc.perform(get("/api/v1/devices")
                         .header("Authorization", "Bearer " + accessToken))
@@ -63,5 +67,11 @@ class DeviceApiIntegrationTest {
         JsonNode listJson = objectMapper.readTree(listResult.getResponse().getContentAsString());
         assertThat(listJson.get("content").isArray()).isTrue();
         assertThat(listJson.get("content").size()).isGreaterThanOrEqualTo(1);
+        var bulk = java.util.Map.of("imeis",java.util.List.of("123456789012346"),"name","Bulk truck");
+        mockMvc.perform(post("/api/v1/admin/devices/bulk").header("Authorization","Bearer "+accessToken).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(bulk))).andExpect(status().isBadRequest());
+        var bulkPack = RegistrationLicenceFixture.issue(jdbc,com.trackpro.service.DefaultTenant.ID,1);
+        var licensedBulk = java.util.Map.of("imeis",java.util.List.of("123456789012346"),"name","Bulk truck","licencePackId",bulkPack);
+        mockMvc.perform(post("/api/v1/admin/devices/bulk").header("Authorization","Bearer "+accessToken).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(licensedBulk))).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM licence_slots s JOIN devices d ON d.id=s.device_id WHERE d.imei='123456789012346'",Long.class)).isEqualTo(1);
     }
 }
