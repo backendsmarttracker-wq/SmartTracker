@@ -8,7 +8,12 @@ import SearchableSelect, { EditableSelect } from "./SearchableSelect";
 import { useWorkspace } from "./WorkspaceContext";
 import { geoRequest } from "./geo";
 import styles from "./RegistrationForms.module.css";
-type Pack = { id: string; planName: string; available: number; revoked: boolean; durationDays: number };
+type Pack = { id: string; plan: string; planName: string; available: number; revoked: boolean; durationDays: number };
+const licenceCategories = [
+  { value: "BASIC_AI", label: "Basic + AI" },
+  { value: "VIDEO_AI", label: "Video + AI" },
+  { value: "ADVANCED_AI", label: "Advanced + AI" },
+];
 type Hardware = { name: string; model: string; protocol: string; port: number };
 export const standard: Hardware[] = [
   { name: "Teltonika FMB130", model: "FMB130", protocol: "teltonika", port: 5027 },
@@ -24,7 +29,7 @@ export const standard: Hardware[] = [
 ];
 export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehicle: boolean; onClose: () => void; onSaved: () => void }) {
   const { account, scope } = useWorkspace();
-  const [form, setForm] = useState({ imei: "", plate: "", name: "", hardware: "", customModel: "", sim: "", operator: "MTN Nigeria", installDate: new Date().toISOString().slice(0,10), notes: "", accountId: scope?.length === 1 ? scope[0] : account.organisationId ?? "", pack: "", make: "", vehicleModel: "", owner: "", driver: "", driverContact: "", odometer: "", iccid: "", apn: "" });
+  const [form, setForm] = useState({ imei: "", plate: "", name: "", hardware: "", customModel: "", sim: "", operator: "MTN Nigeria", installDate: new Date().toISOString().slice(0,10), notes: "", accountId: scope?.length === 1 ? scope[0] : account.organisationId ?? "", licenceType: "", make: "", vehicleModel: "", owner: "", driver: "", driverContact: "", odometer: "", iccid: "", apn: "" });
   const [models, setModels] = useState<Hardware[]>(standard), [query, setQuery] = useState(""), [packs, setPacks] = useState<{ account: string; rows: Pack[]; error: string }>({ account: "", rows: [], error: "" });
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [catalogueError, setCatalogueError] = useState("");
   const [inventoryRevision, setInventoryRevision] = useState(0);
@@ -59,12 +64,16 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
     if (chosen && !found.some(row => row.name === chosen.name)) found.unshift(chosen);
     return [...found.map(row => ({ value: row.name, label: row.name })), { value: "other", label: "Other device type" }];
   }, [models, query, chosen]);
-  const available = packs.account === form.accountId ? packs.rows : [], pack = available.find(row => row.id === form.pack);
+  const available = packs.account === form.accountId ? packs.rows : [], pack = available.find(row => row.plan === form.licenceType);
+  const category = licenceCategories.find(row => row.value === form.licenceType);
+  const inventoryReady = !!form.accountId && packs.account === form.accountId;
   const port = chosen ? chosen.protocol === "jt1078" && chosen.port === 5019 ? 5019 : gateway?.available ? gateway.protocols.find(row => row.id === chosen.protocol)?.port : chosen.port : null;
   async function save(event: FormEvent) {
     event.preventDefault(); if (busy) return;
     if (!chosen && form.hardware !== "other") { setError("Choose a device type."); return; }
-    if (!form.accountId || !pack) { setError("Select an account and an available licence before registering this device."); return; }
+    if (!category) { setError("Choose a licence category."); return; }
+    if (!form.accountId) { setError("Choose the account that will own this device."); return; }
+    if (!pack) { setError(packs.error || (inventoryReady ? `This account has no available ${category.label} licences. Add or delegate matching inventory before registering this device.` : "Licence inventory is still loading. Please try again shortly.")); return; }
     setBusy(true); setError("");
     try {
       await geoRequest("/api/devices", "POST", {
@@ -81,14 +90,14 @@ export default function DeviceCreateDialog({ vehicle, onClose, onSaved }: { vehi
     <header><div><h2>{vehicle ? "Add vehicle" : "Add device"}</h2><p>{vehicle ? "Vehicle and linked tracker" : "Tracker and vehicle details"}</p></div><button type="button" className="st-icon-button" disabled={busy} aria-label="Close" onClick={onClose}><FiX /></button></header>
     <div className={styles.body}>
       {error && <p className="st-error" role="alert">{error}</p>}
-      {account.roles.some(role => ["SUPER_ADMIN","PLATFORM_ADMIN"].includes(role)) && <AccountPicker compact endpoint="/api/accounts" label="Account" required value={form.accountId} disabled={busy} onChange={value => setForm(current => ({ ...current, accountId: value, pack: "" }))} />}
+      {account.roles.some(role => ["SUPER_ADMIN","PLATFORM_ADMIN"].includes(role)) && <AccountPicker compact endpoint="/api/accounts" label="Account" required value={form.accountId} disabled={busy} onChange={value => set("accountId", value)} />}
       <section className={styles.section}><div className={styles.grid}>
         <label>{vehicle ? "Licence plate *" : "Vehicle / licence plate"}<input required={vehicle} maxLength={40} value={form.plate} disabled={busy} onChange={event => set("plate", event.target.value)} placeholder="e.g. ABC 123 XY" /></label>
         {vehicle && <label>Vehicle name<input maxLength={120} value={form.name} disabled={busy} onChange={event => set("name", event.target.value)} placeholder="Optional; defaults to licence plate" /></label>}
         <div><span>Device type *</span><SearchableSelect label="Device type" required value={form.hardware} disabled={busy} options={options} onSearch={setQuery} onChange={value => set("hardware",value)} placeholder="Search device types or models…" /></div>
         <label>{["jt808","jt1078","mettax"].includes(chosen?.protocol ?? "") ? "Terminal ID *" : "Device IMEI *"}<input required inputMode="numeric" pattern="[0-9]{10,20}" title="10 to 20 digits" value={form.imei} disabled={busy} onChange={event => set("imei", event.target.value.replace(/\D/g,""))} /></label>
         {form.hardware === "other" && <label>Custom device type<input required maxLength={128} value={form.customModel} disabled={busy} onChange={event => set("customModel",event.target.value)} /></label>}
-        <div className={`${styles.wide} ${styles.section}`}><span>Licence type *</span><SearchableSelect label="Licence type" required value={pack?.id ?? ""} disabled={busy} loading={!!form.accountId && packs.account !== form.accountId} error={!form.accountId ? "Select an account above to see its licence inventory." : packs.account === form.accountId ? packs.error || (!available.length ? "This account has no available licences. Add or delegate inventory in Settings › Licences." : undefined) : undefined} placeholder="Choose a licence…" options={available.map(row => ({ value: row.id, label: `${row.planName} · ${row.available} available · ${row.durationDays} days` }))} onChange={value => set("pack", value)} footer={<><Link href="/app/settings/licences" target="_blank" rel="noopener">Manage licence inventory</Link>{form.accountId && <button type="button" className="st-button st-small" disabled={busy} onClick={() => { setPacks({ account: "", rows: [], error: "" }); setInventoryRevision(value => value + 1); }}>Refresh licences</button>}</>} /><small>{pack ? `Licence duration: ${pack.durationDays} days from assignment.` : "A licence is required to add this vehicle or device."} Fuel and CAN require Advanced + AI.</small></div>
+        <div className={`${styles.wide} ${styles.section}`}><span>Licence type *</span><SearchableSelect label="Licence type" required value={form.licenceType} disabled={busy} placeholder="Choose a licence category…" options={licenceCategories} onChange={value => set("licenceType", value)} /><small>{pack ? `${pack.available} available · ${pack.durationDays} days from assignment.` : !form.accountId ? "Choose a category. Availability is checked when an account is selected." : !inventoryReady ? "Checking account inventory…" : packs.error || (category ? `No available ${category.label} licences in this account.` : "Choose the licence category for this vehicle or device.")} Fuel and CAN require Advanced + AI.</small>{form.accountId && <div className="st-table-tools"><Link href="/app/settings/licences" target="_blank" rel="noopener">Manage licence inventory</Link><button type="button" className="st-button st-small" disabled={busy} onClick={() => { setPacks({ account: "", rows: [], error: "" }); setInventoryRevision(value => value + 1); }}>Refresh licences</button></div>}</div>
       </div>
       {chosen && <small>{port ? `Tracking server: gps.smarttracker.cloud · port ${port}.` : "The operator must enable this model’s protocol listener before the tracker can connect."} The connection settings are derived from the selected device type.</small>}
       {catalogueError && <small role="status">{catalogueError}</small>}
