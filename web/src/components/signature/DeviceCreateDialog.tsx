@@ -10,7 +10,7 @@ import { geoRequest } from "./geo";
 import styles from "./RegistrationForms.module.css";
 type Pack = { id: string; planName: string; available: number; revoked: boolean; durationDays: number };
 type Hardware = { name: string; model: string; protocol: string; port: number };
-const standard: Hardware[] = [
+export const standard: Hardware[] = [
   { name: "Teltonika FMB130", model: "FMB130", protocol: "teltonika", port: 5027 },
   { name: "Teltonika FMC130", model: "FMC130", protocol: "teltonika", port: 5027 },
   { name: "Teltonika FMB920", model: "FMB920", protocol: "teltonika", port: 5027 },

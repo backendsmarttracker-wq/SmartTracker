@@ -113,7 +113,6 @@ export default function SettingsPage() {
               {linkRow("/app/settings/accounts", "building", "Accounts", "Accounts and subaccounts, plans and vehicle limits.")}
               {linkRow("/app/settings/licences", "key", "Licences", "Licence packs and seat assignment.")}
               {linkRow("/app/whitelabel", "building", "Brand settings", "Logo, colours and the name shown to your users.")}
-              {linkRow("/app/settings/custom-fields", "settings", "Custom fields", "Extra fields on vehicles and drivers.")}
               {roles.includes("SUPER_ADMIN") && linkRow("/admin/overview", "shield", "Platform administration", "Platform overview, users, modules and audit logs.")}
             </div>
           </section>}

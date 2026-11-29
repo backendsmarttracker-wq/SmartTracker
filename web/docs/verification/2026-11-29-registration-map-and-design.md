@@ -10,7 +10,7 @@ The public home page and login have a coordinated navy/blue visual design, respo
 
 ## Verification
 
-- Backend: 942 tests, zero failures/errors, 18 environment-dependent skips. Skips cover disposable PostgreSQL/PostGIS acceptance and external encoder/transcoder dependencies; this run does not claim hardware or database-migration acceptance.
+- Backend: 949 cases covered by the merged full suite and the targeted tracker-replacement fixture recheck; the final reports contain zero failures/errors and 18 environment-dependent skips. Skips cover disposable PostgreSQL/PostGIS acceptance and external encoder/transcoder dependencies; this run does not claim hardware or database-migration acceptance.
 - Web: 49 tests passed, full ESLint passed, TypeScript and Next.js production build passed.
 - Chromium against the production build: licence dropdown inside vehicle/device modals, required licensed registration, phone dialogs, calibration table payload, legacy map deep links, default sign-in destination, desktop/phone home and login, phone navigation and horizontal overflow checks passed. No page errors were recorded. Home-page logo and industry images were separately verified as loaded.
 - Production telemetry lookup diagnostic: approximately 6 ms against 1.37 million telemetry rows. No parity claim is made from this single query measurement.

@@ -109,7 +109,7 @@ export default function DataTable({
   importEndpoint?: string;
   exportColumns?: Column[];
   bulkActions?: (selected: DataRow[], clear: () => void) => ReactNode;
-  onExport?: () => void;
+  onExport?: () => void | Promise<void>;
   /** Hide the search box when the server endpoint cannot search. */
   searchable?: boolean;
 }) {
@@ -133,6 +133,7 @@ export default function DataTable({
     [editingDevice, setEditingDevice] = useState<DataRow | null>(null),
     [archiving, setArchiving] = useState<DataRow | null>(null),
     [archiveBusy, setArchiveBusy] = useState(false),
+    [exporting, setExporting] = useState(false),
     [archiveError, setArchiveError] = useState(""),
     [importOpen, setImportOpen] = useState(false),
     [hidden, setHidden] = useState<string[]>(initialPrefs.hidden),
@@ -436,6 +437,13 @@ export default function DataTable({
     return list;
   }
 
+  /** Large exports can take a while; the button shows progress and cannot be pressed twice. */
+  async function runExport() {
+    if (exporting) return;
+    setExporting(true);
+    try { await (onExport ? onExport() : download()); } finally { setExporting(false); }
+  }
+
   async function archiveDevice() {
     if (!archiving || archiveBusy) return;
     setArchiveBusy(true);
@@ -506,11 +514,12 @@ export default function DataTable({
             </details>
             <button
               className="st-button"
-              disabled={loading || !filtered.length}
-              onClick={() => onExport ? onExport() : void download()}
+              disabled={loading || exporting || !filtered.length}
+              aria-busy={exporting}
+              onClick={() => void runExport()}
             >
               <FiDownload />
-              Export CSV
+              {exporting ? "Preparing export…" : "Export CSV"}
             </button>
             {importEndpoint && canManage && (
               <button className="st-button" onClick={() => setImportOpen(true)}>
@@ -783,7 +792,7 @@ export default function DataTable({
       <ConfirmDialog
         open={archiving !== null}
         title="Archive vehicle"
-        message={archiving ? `Archive ${vehicleName(archiving)}? It leaves the live fleet; its recorded history is kept.` : ""}
+        message={archiving ? `Archive ${vehicleName(archiving)}? It leaves the live fleet and its licence seat returns to the account with any unused days. Its trips, alerts and reports are kept, and its tracker can be registered on another vehicle. If only the tracker is faulty, use Replace tracker instead.` : ""}
         confirmLabel="Archive vehicle"
         busyLabel="Archiving…"
         busy={archiveBusy}

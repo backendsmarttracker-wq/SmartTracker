@@ -23,8 +23,9 @@ public class VendorController {
 
     @GetMapping
     public Page<Vendor> list(@PageableDefault(size = 50) Pageable pageable,
-            @RequestParam(required = false) java.util.List<UUID> organisationId) {
-        return fleetService.listVendors(pageable, organisationId);
+            @RequestParam(required = false) java.util.List<UUID> organisationId,
+            @RequestParam(defaultValue = "") String search) {
+        return fleetService.listVendors(pageable, organisationId, search.length() > 120 ? search.substring(0, 120) : search);
     }
 
     @PostMapping

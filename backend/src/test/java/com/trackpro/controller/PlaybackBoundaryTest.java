@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 
 class PlaybackBoundaryTest {
     final DeviceDirectoryService directory=mock(DeviceDirectoryService.class);final TelemetryEventRepository telemetry=mock(TelemetryEventRepository.class);final DeviceLicenceGate licences=mock(DeviceLicenceGate.class);
-    final PlaybackController controller=new PlaybackController(directory,telemetry,licences);
+    final PlaybackController controller=new PlaybackController(directory,telemetry,licences,org.mockito.Mockito.mock(com.trackpro.repository.DeviceAlertRepository.class));
     final UUID id=UUID.randomUUID(),account=UUID.randomUUID();final Instant from=Instant.parse("2026-11-01T00:00:00Z"),to=from.plusSeconds(3600);
     void vehicle(){var row=new DeviceEntity();row.setId(id);var org=new OrganisationEntity();org.setId(account);row.setOrganisation(org);when(directory.require(id,PlatformCapability.DEVICE_READ)).thenReturn(row);}
     com.trackpro.repository.PlaybackSample point(double latitude,double longitude,int minute){return point(latitude,longitude,minute,0);}

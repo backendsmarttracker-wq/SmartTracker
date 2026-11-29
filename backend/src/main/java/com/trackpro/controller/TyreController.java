@@ -23,8 +23,9 @@ public class TyreController {
 
     @GetMapping
     public Page<TyreRecord> list(@PageableDefault(size = 50) Pageable pageable,
-            @RequestParam(required = false) java.util.List<UUID> organisationId) {
-        return fleetService.listTyres(pageable, organisationId);
+            @RequestParam(required = false) java.util.List<UUID> organisationId,
+            @RequestParam(defaultValue = "") String search) {
+        return fleetService.listTyres(pageable, organisationId, search.length() > 120 ? search.substring(0, 120) : search);
     }
 
     @PostMapping

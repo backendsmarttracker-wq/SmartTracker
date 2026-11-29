@@ -92,6 +92,8 @@ export default function HistorySearch(props: Props) {
                 <option value="today">Today</option>
                 <option value="yesterday">Yesterday</option>
                 <option value="six-hours">Last 6 hours</option>
+                <option value="day">Last 24 hours</option>
+                <option value="week">Last 7 days</option>
                 <option value="custom">Custom</option>
               </select>
             </label>
@@ -176,12 +178,12 @@ export default function HistorySearch(props: Props) {
         <button
           className="st-button"
           type="button"
-          aria-label="Export history"
-          title="Export history"
+          aria-label="Download route"
+          title="Download route: PDF trip report, Excel, Google Earth or GPS track"
           disabled={!props.hasResults}
           onClick={props.onExport}
         >
-          <FiDownload />
+          <FiDownload /> Download
         </button>
       </div>
       {props.hasResults && (

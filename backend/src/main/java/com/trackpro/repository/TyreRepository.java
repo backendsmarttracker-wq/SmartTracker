@@ -6,7 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 
-public interface TyreRepository extends JpaRepository<TyreRecord, UUID> {
+public interface TyreRepository extends JpaRepository<TyreRecord, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<TyreRecord> {
     Page<TyreRecord> findByCreatedByIdAndOrganisationIsNullOrderByCreatedAtDesc(UUID userId,Pageable pageable);
     Page<TyreRecord> findByOrganisationIdOrderByCreatedAtDesc(UUID orgId, Pageable pageable);
     Page<TyreRecord> findByOrganisationIdInOrderByCreatedAtDesc(java.util.Collection<UUID> orgIds, Pageable pageable);
