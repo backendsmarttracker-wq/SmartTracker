@@ -258,17 +258,6 @@ function timeAgo(value?: string | null) {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-function formatDateTime(value?: string | null) {
-  if (!value) return "--";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "--";
-  return date.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function formatNotificationTime(value?: string | null) {
   if (!value) return "--";
@@ -964,13 +953,6 @@ function LiveTabPanel({
   );
 }
 
-type PlaybackHistory = {
-  deviceName?: string;
-  distanceM?: number;
-  durationSeconds?: number;
-  points?: LiveTabRow[];
-};
-
 function HistoryPanel({
   devices,
   selectedDeviceId,
@@ -995,9 +977,6 @@ function HistoryPanel({
   const [from, setFrom] = useState(todayStart);
   const [to, setTo] = useState(todayEnd);
   const [stopFilter, setStopFilter] = useState("all");
-  const [history, setHistory] = useState<PlaybackHistory | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [downloadsOpen, setDownloadsOpen] = useState(false);
 
   function changePeriod(value: string) {
@@ -1021,43 +1000,19 @@ function HistoryPanel({
     }
   }
 
-  async function showHistory() {
-    if (!deviceId || !from || !to) return;
-    setLoading(true);
-    setError("");
-    try {
-      const params = playbackParams(deviceId, from, to);
-      const response = await fetch(`/api/playback?${params}`, {
-        cache: "no-store",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok)
-        throw new Error(data?.message || "History could not be loaded.");
-      setHistory(data);
-    } catch (cause) {
-      setHistory(null);
-      setError(
-        cause instanceof Error ? cause.message : "History could not be loaded.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  // The replay player (route, numbered stops, drives and stops timeline, play / pause, seek and speed) lives on
+  // History; the live map opens it for the chosen vehicle and period and starts playing.
   function playHistory() {
     if (!deviceId || !from || !to) return;
     const params = playbackParams(deviceId, from, to);
     params.set("autoplay", "1");
+    if (stopFilter !== "all") params.set("movement", stopFilter);
     router.push(`/app/history?${params}`);
   }
 
   function exportHistory() {
     setDownloadsOpen((open) => !open);
   }
-
-  const points = (history?.points ?? []).filter(
-    (point) => stopFilter === "all" || Number(point.speedKph ?? 0) <= 1,
-  );
 
   return (
     <div className="space-y-3">
@@ -1078,62 +1033,15 @@ function HistoryPanel({
         }}
         movement={stopFilter}
         onMovement={setStopFilter}
-        loading={loading}
-        hasResults={Boolean(history?.points?.length)}
-        onSearch={() => void showHistory()}
+        loading={false}
+        hasResults={Boolean(deviceId && from && to)}
+        searchLabel="Play route"
+        onSearch={playHistory}
         onExport={exportHistory}
-        onClear={() => setHistory(null)}
       />
+      <p className="st-muted" style={{ fontSize: 12, margin: 0 }}>Opens the replay player with the route, stops and a drives and stops timeline. Press Space to play or pause.</p>
       {downloadsOpen && deviceId && from && to && <RouteDownloads deviceId={deviceId} from={from} to={to} onClose={() => setDownloadsOpen(false)} />}
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-[11px] font-semibold text-red-700">
-          {error}
-        </div>
-      )}
-      {history && (
-        <div className="rounded-lg border border-[#dbe5ee] bg-white p-3 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[13px] font-extrabold text-[#061337]">
-                {history.deviceName || "Playback history"}
-              </div>
-              <div className="mt-1 text-[10px] font-semibold text-[#64748b]">
-                {points.length} points ·{" "}
-                {formatPlaybackDistance(history.distanceM)} ·{" "}
-                {formatPlaybackDuration(history.durationSeconds)}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={playHistory}
-              disabled={!history.points?.length}
-              className="flex h-9 items-center gap-2 rounded-md bg-[#f24464] px-3 text-[11px] font-bold text-white disabled:opacity-40"
-            >
-              <FiPlay /> Play
-            </button>
-          </div>
-          <div className="mt-3 max-h-64 overflow-y-auto">
-            {points
-              .slice()
-              .reverse()
-              .slice(0, 100)
-              .map((point, index) => (
-                <div
-                  key={point.id ?? index}
-                  className="flex items-center justify-between border-t border-[#eef2f6] py-2 text-[10px]"
-                >
-                  <span className="font-medium text-[#536987]">
-                    {formatDateTime(point.eventTime ?? point.receivedAt)}
-                  </span>
-                  <span className="font-bold text-[#0D8A80]">
-                    {Math.round(Number(point.speedKph ?? 0))} km/h
-                  </span>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -1152,16 +1060,7 @@ function playbackParams(deviceId: string, from: string, to: string) {
   });
 }
 
-function formatPlaybackDistance(meters?: number) {
-  return `${((meters ?? 0) / 1000).toFixed(2)} km`;
-}
 
-function formatPlaybackDuration(seconds?: number) {
-  const value = Number(seconds ?? 0);
-  const hours = Math.floor(value / 3600);
-  const minutes = Math.floor((value % 3600) / 60);
-  return hours ? `${hours}h ${minutes}m` : `${minutes} min`;
-}
 
 function NotificationsTable({
   rows,
@@ -2473,7 +2372,7 @@ function FleetPage() {
         >
           <header className="st-drawer-head">
             <span className="st-drawer-icon" aria-hidden="true">
-              {fuelOpen ? <FiDroplet /> : activePanelTab === "Geofence" ? <FiHexagon /> : activePanelTab === "Landmark" ? <FiMapPin /> : activePanelTab === "Trips" ? <FiActivity /> : <FiAlertTriangle />}
+              {fuelOpen ? <FiDroplet /> : activePanelTab === "Geofence" ? <FiHexagon /> : activePanelTab === "Landmark" ? <FiMapPin /> : activePanelTab === "Trips" ? <FiActivity /> : activePanelTab === "History" ? <FiPlay /> : <FiAlertTriangle />}
             </span>
             <span className="st-drawer-titles">
               <strong>

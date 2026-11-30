@@ -26,7 +26,7 @@ export default function GlobalVehiclesPage() {
   const columns = useMemo<Column[]>(
     () => [
       { key: "vehiclePlate", label: "Plate number" },
-      { key: "organisationName", label: "Organisation", sortable: false, render: (row: DataRow) => text(row.organisationName) },
+      { key: "organisationName", label: "Account", sortable: false, render: (row: DataRow) => text(row.organisationName) },
       { key: "ownerName", label: "Driver", sortable: false, render: (row: DataRow) => text(row.ownerName) },
       { key: "status", label: "Status" },
       { key: "imei", label: "IMEI" },

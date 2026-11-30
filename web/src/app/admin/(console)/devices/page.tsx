@@ -173,7 +173,7 @@ function ObjectIconPicker({ value, onChange }: { value: string; onChange: (value
 
 function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
   const [licencePackId, setLicencePackId] = useState("");
-  const [mode, setMode] = useState<FormMode>("single");
+  const [mode, setMode] = useState<FormMode>("bulk");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -327,14 +327,14 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
   }
 
   return (
-    <Modal title="Add devices" onClose={onClose} busy={loading} className="st-legacy-device-modal">
+    <Modal title="Bulk import devices" onClose={onClose} busy={loading} className="st-legacy-device-modal">
       <div className="w-full max-w-lg rounded-3xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)", maxHeight: "90vh", overflowY: "auto" }}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-base font-bold text-[var(--st-ink)]">Add Device(s)</h2>
-            <p className="text-xs mt-0.5" style={{ color: "var(--st-muted)" }}>Register new hardware to the platform inventory</p>
+            <h2 className="text-base font-bold text-[var(--st-ink)]">Bulk import devices</h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--st-muted)" }}>Register many trackers at once; use Add device for a single tracker</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}>
             <FiX size={15} />
@@ -350,8 +350,8 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
           </div>
         ) : (
           <>
-            {/* Mode tabs */}
-            <div className="flex gap-1 mx-6 mt-5 rounded-xl p-1" style={{ background: "var(--st-soft)", width: "fit-content" }}>
+            {/* Single devices use the standard Add device dialog; this dialog is the bulk importer. */}
+            <div hidden className="flex gap-1 mx-6 mt-5 rounded-xl p-1" style={{ background: "var(--st-soft)", width: "fit-content" }}>
               {(["single", "bulk"] as FormMode[]).map(m => (
                 <button key={m} onClick={() => { setMode(m); setError(""); }}
                   className="h-8 px-5 rounded-lg text-xs font-semibold capitalize transition-colors"
@@ -468,7 +468,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                           onClick={() => setAssignMode(m)}
                           className="h-7 px-3 transition-colors"
                           style={{ background: assignMode === m ? "var(--st-button)" : "transparent", color: assignMode === m ? "var(--st-surface)" : "var(--st-muted)" }}>
-                          {m === "org" ? "Organisation" : "User"}
+                          {m === "org" ? "Account" : "User"}
                         </button>
                       ))}
                     </div>
@@ -571,7 +571,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                           onClick={() => setBulkAssignMode(m)}
                           className="h-7 px-3 transition-colors"
                           style={{ background: bulkAssignMode === m ? "var(--st-button)" : "transparent", color: bulkAssignMode === m ? "var(--st-surface)" : "var(--st-muted)" }}>
-                          {m === "org" ? "Organisation" : "User"}
+                          {m === "org" ? "Account" : "User"}
                         </button>
                       ))}
                     </div>
@@ -1029,7 +1029,7 @@ export default function DeviceManagerPage() {
     { key: "deviceType", label: "Type" },
     { key: "firmware", label: "Firmware" },
     { key: "vehiclePlate", label: "Assigned vehicle", render: (row: DataRow) => fromApiDto(row).vehicle || "—" },
-    { key: "organisationName", label: "Organisation", sortable: false, render: (row: DataRow) => fromApiDto(row).orgName },
+    { key: "organisationName", label: "Account", sortable: false, render: (row: DataRow) => fromApiDto(row).orgName },
     { key: "assignedUserNames", label: "Users", sortable: false, render: (row: DataRow) => { const names = fromApiDto(row).assignedUserNames; return <span title={names.join(", ")}>{names.length ? `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}` : "—"}</span>; } },
     { key: "activationStatus", label: "Activation", render: (row: DataRow) => <ActivationBadge status={fromApiDto(row).activationStatus} /> },
     { key: "status", label: "Status", render: (row: DataRow) => { const status = fromApiDto(row).status; const sc = STATUS_COLORS[status] ?? STATUS_COLORS.Offline; return <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: sc.bg, color: sc.color }}>{status}</span>; } },
@@ -1102,7 +1102,7 @@ export default function DeviceManagerPage() {
           <><button onClick={() => setShowRegistration(true)} className="st-button st-primary">
             <FiPlus size={13} /> Add device
           </button>
-          <button onClick={()=>setShowModal(true)} className="st-button">Bulk / advanced</button></>
+          <button onClick={()=>setShowModal(true)} className="st-button">Bulk import</button></>
         }
         rowActions={(row) => {
           const d = fromApiDto(row);

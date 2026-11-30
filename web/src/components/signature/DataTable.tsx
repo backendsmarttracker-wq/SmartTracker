@@ -688,7 +688,7 @@ export default function DataTable({
                               : textOf(read(row, column.key))}
                         </td>
                       ))}
-                      <td className="st-row-actions-cell"><RowActions label={textOf(read(row,columns[0].key))} items={[
+                      <td className="st-row-actions-cell"><RowActions label={[read(row,columns[0].key),row.name,row.vehiclePlate,row.imei,row.id].map((value)=>value==null?"":String(value).trim()).find((value)=>value&&value!=="—")??"row"} items={[
                         { label: "View details", onClick: () => setDetail(row) },
                         ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : deviceRows && canManage && Boolean(row[mapIdKey]) ? [{ label: "Edit vehicle", onClick: () => setEditingDevice(row) }] : []),
                         ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/map?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),

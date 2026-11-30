@@ -91,7 +91,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   const [period, setPeriod] = useState(validRange ? "custom" : "today");
   const [from, setFrom] = useState(() => validRange ? localInput(new Date(initialFrom!)) : startOfToday());
   const [to, setTo] = useState(() => validRange ? localInput(new Date(initialTo!)) : localInput(new Date()));
-  const [stopFilter, setStopFilter] = useState("all");
+  const [stopFilter, setStopFilter] = useState(() => { const value = initial.get("movement"); return value === "drives" || value === "stops" ? value : "all"; });
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -207,7 +207,9 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   const shownSegments =
     stopFilter === "stops"
       ? segments.filter((segment) => !segment.moving)
-      : segments;
+      : stopFilter === "drives"
+        ? segments.filter((segment) => segment.moving)
+        : segments;
   const current = points[cursor] ?? null;
   const transitionMs = Math.max(90, 700 / speed);
   const currentHeading =

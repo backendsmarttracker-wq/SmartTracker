@@ -21,7 +21,8 @@ type Props = {
   hasResults: boolean;
   onSearch: () => void;
   onExport: () => void;
-  onClear: () => void;
+  onClear?: () => void;
+  searchLabel?: string;
 };
 function dateLabel(value: string) {
   const date = new Date(value);
@@ -154,7 +155,8 @@ export default function HistorySearch(props: Props) {
               value={props.movement}
               onChange={(event) => props.onMovement(event.target.value)}
             >
-              <option value="all">All movement</option>
+              <option value="all">Drives and stops</option>
+              <option value="drives">Drives only</option>
               <option value="stops">Stops only</option>
             </select>
           </label>
@@ -173,7 +175,7 @@ export default function HistorySearch(props: Props) {
             props.from >= props.to
           }
         >
-          {props.loading ? "Loading…" : "Show history"}
+          {props.loading ? "Loading…" : props.searchLabel ?? "Show history"}
         </button>
         <button
           className="st-button"
@@ -186,7 +188,7 @@ export default function HistorySearch(props: Props) {
           <FiDownload /> Download
         </button>
       </div>
-      {props.hasResults && (
+      {props.hasResults && props.onClear && (
         <button
           className="st-link st-history-clear"
           type="button"
