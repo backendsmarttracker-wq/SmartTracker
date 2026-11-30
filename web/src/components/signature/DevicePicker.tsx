@@ -43,7 +43,7 @@ export default function DevicePicker({ id, value, onChange, label = "Vehicle", r
     const controller = new AbortController();
     scopedJsonRead<DataRow>(`${prefix}/${encodeURIComponent(value)}`, selectedKey, controller.signal).then((row) => {
       if (controller.signal.aborted) return;
-      if (scope !== null && !scope.includes(String(row.organisationId))) throw Error("Choose a device in the current tenant selection.");
+      if (scope !== null && !scope.includes(String(row.organisationId))) throw Error("Choose a device in the selected accounts.");
       setSelected({ key: selectedKey, row, error: "" });
     }).catch((error) => { if (!controller.signal.aborted) setSelected({ key: selectedKey, row: null, error: error.message }); });
     return () => controller.abort();
@@ -111,7 +111,7 @@ export default function DevicePicker({ id, value, onChange, label = "Vehicle", r
     <button type="button" className="st-device-picker-toggle" disabled={disabled} aria-label={value ? `Clear ${label}` : `Open ${label} choices`} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (value) { onChange(""); setQuery(""); } else setOpen((current) => !current); input.current?.focus(); }}>{value ? <FiX /> : <FiChevronDown />}</button>
     {open && <div ref={panel} popover="manual" className="st-device-options">
       <div id={listId} role="listbox" aria-label={`${label} choices`} className="st-device-options-list">{visible.map((row, index) => <button key={String(row.id)} id={`${listId}-${index}`} type="button" tabIndex={-1} role="option" aria-selected={String(row.id) === value} data-active={index === activeIndex || undefined} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(index)} onClick={() => choose(row)}><strong>{vehicleName(row)}</strong><small>{textOf(row.imei)}</small></button>)}</div>
-      {(!visible.length || rows.error) && <p role="status">{rows.error || (rows.loading || rows.key !== resultKey ? "Loading devices…" : "No matching devices.")}</p>}
+      {(!visible.length || rows.error) && <p role="status">{rows.error || (rows.loading || rows.key !== resultKey ? "Loading devices…" : query ? "No matching devices." : kind === "sensors" ? "No fuel inputs yet. Add one first in Fuel Hub › Setup › Sensors." : kind === "cameras" ? "No cameras registered in the selected accounts." : "No devices in the selected accounts.")}</p>}
       {rows.key === resultKey && rows.error && !visible.length && <button type="button" className="st-button st-small" onClick={() => setAttempt((current) => current + 1)}>Retry search</button>}
       {rows.key === resultKey && rows.next && (visible.length >= 200 ? <p>Type more of the name or IMEI to narrow these results.</p> : <button type="button" className="st-button st-small" disabled={rows.loading} onClick={() => void more()}>{rows.loading ? "Loading…" : "Load more results"}</button>)}
     </div>}

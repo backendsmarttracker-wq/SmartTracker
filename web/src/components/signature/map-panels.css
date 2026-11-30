@@ -337,12 +337,14 @@
 }
 .st-history-search-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 8px;
 }
 .st-history-search-actions .st-button {
   min-width: 0;
   padding: 0 10px;
+  justify-content: center;
+  white-space: nowrap;
 }
 .st-history-clear {
   justify-self: center;

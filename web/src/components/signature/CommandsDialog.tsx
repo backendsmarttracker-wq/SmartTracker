@@ -35,16 +35,20 @@ const SMS_SAMPLES: { group: string; items: { label: string; text: string }[] }[]
     ],
   },
   {
-    group: "Teltonika FMB (port 5027) — start the SMS with two spaces",
+    group: "Teltonika FMB (port 5027; 5127 only after Fuel Hub prepares the tracking gateway). Start the SMS with two spaces",
     items: [
       { label: "Point to Smart Tracker", text: `  setparam 2004:${HOST};2005:5027;2006:0` },
+      { label: "Fuel tracker after gateway is prepared", text: `  setparam 2004:${HOST};2005:5127;2006:0` },
       { label: "APN · MTN Nigeria", text: "  setparam 2001:web.gprs.mtnnigeria.net;2002:web;2003:web" },
       { label: "Check the server setting", text: "  getparam 2004" },
     ],
   },
   {
-    group: "JT/T 808 trackers and dashcams (port 5015)",
-    items: [{ label: "Server and port", text: `${HOST}  ·  5015` }],
+    group: "JT/T 808 trackers (port 5015) and JT/T 1078 video recorders (port 5019)",
+    items: [
+      { label: "JT/T 808 tracker: server and port", text: `${HOST}  ·  5015` },
+      { label: "Video recorder: server and port", text: `${HOST}  ·  5019` },
+    ],
   },
 ];
 

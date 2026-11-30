@@ -26,9 +26,16 @@ public record DeviceCreateRequest(
         @Size(max=40) String objectIcon,
         @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.DecimalMax("10000000") @jakarta.validation.constraints.Digits(integer=8,fraction=3) java.math.BigDecimal odometerKm,
         @jakarta.validation.Valid DeviceRegistrationDetails registrationDetails,
-        java.util.UUID licencePackId
+        java.util.UUID licencePackId,
+        /* Account that should also see the vehicle when it is registered in another account (no free seat there). */
+        java.util.UUID secondaryAccountId
 ) {
+    public DeviceCreateRequest(String imei,String name,String deviceType,String firmware,String simCard,String serialNo,String vehiclePlate,String notes,
+            String protocol,String model,java.util.UUID organisationId,String mobileCarrier,String simIccid,String simApn,String objectIcon,
+            java.math.BigDecimal odometerKm,DeviceRegistrationDetails registrationDetails,java.util.UUID licencePackId){
+        this(imei,name,deviceType,firmware,simCard,serialNo,vehiclePlate,notes,protocol,model,organisationId,mobileCarrier,simIccid,simApn,objectIcon,odometerKm,registrationDetails,licencePackId,null);
+    }
     public DeviceCreateRequest(String imei, String name, String deviceType, String firmware, String simCard, String serialNo, String vehiclePlate, String notes) {
-        this(imei, name, deviceType, firmware, simCard, serialNo, vehiclePlate, notes, null, null,null,null,null,null,null,null,null,null);
+        this(imei, name, deviceType, firmware, simCard, serialNo, vehiclePlate, notes, null, null,null,null,null,null,null,null,null,null,null);
     }
 }

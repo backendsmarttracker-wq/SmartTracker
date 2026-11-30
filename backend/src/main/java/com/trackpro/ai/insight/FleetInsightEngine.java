@@ -132,7 +132,7 @@ public class FleetInsightEngine {
                 String severity=minutes>=offlineCriticalHours*60L?"CRITICAL":minutes>=offlineHighHours*60L?"HIGH":"MEDIUM";
                 String type=minutes>=offlineHighHours*60L?"VEHICLE_OFFLINE":"STALE_GPS"; String key=type+":"+device.getId(); observed.add(key);
                 boolean created=upsert(userId,orgId,key,type,"DEVICES",severity,device,"Tracker reporting interruption",
-                        latest==null?device.getName()+" has never reported telemetry.":device.getName()+" has not reported for "+minutes+" minutes.",
+                        latest==null?device.getName()+" has never reported telemetry.":device.getName()+" has not reported for "+elapsed(minutes)+".",
                         "The latest telemetry timestamp is outside the configured reporting window.",
                         Map.of("minutesSinceReport",minutes==Long.MAX_VALUE?-1:minutes,"thresholdMinutes",staleMinutes),
                         "Check tracker power, GSM coverage, APN settings, and server connectivity.",now);
@@ -271,6 +271,12 @@ public class FleetInsightEngine {
         value.setEntityType(String.valueOf(metric.getOrDefault("entityType","VEHICLE")));value.setEntityId(entityId);value.setEntityName(entityName);value.setRecommendedAction(action);
         try{value.setMetricJson(mapper.writeValueAsString(metric));}catch(Exception ignored){value.setMetricJson("{}");}
         value.setLastObservedAt(now);value.setUpdatedAt(now);value.setExpiresAt(now.plus(Duration.ofDays(30)));insights.save(value);return created;
+    }
+
+    static String elapsed(long minutes){
+        if(minutes<60)return minutes+(minutes==1?" minute":" minutes");
+        long hours=minutes/60; if(hours<48)return hours+(hours==1?" hour":" hours");
+        long days=hours/24; return days+" days";
     }
 
     public ScanHealth health(){return health;}

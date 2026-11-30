@@ -38,9 +38,12 @@ public class DeviceScope {
         return predicate()+" AND EXISTS(SELECT 1 FROM organisations fo WHERE fo.id=d.organisation_id AND lower(fo.status) IN "+AccountStatus.OPERATIONAL_SQL+")";
     }
     public static String predicate(){
-        // Archived devices (V58) never belong to a live fleet scope.
+        // Archived devices (V58) never belong to a live fleet scope. Secondary account links (V102) grant read visibility;
+        // writes re-check the owning account (DeviceDirectoryService.require).
         return """
-          (d.archived_at IS NULL AND (:globalScope=true OR d.organisation_id IN (:accountIds) OR (:personalScope=true AND
+          (d.archived_at IS NULL AND (:globalScope=true OR d.organisation_id IN (:accountIds)
+            OR EXISTS(SELECT 1 FROM device_account_links dl WHERE dl.device_id=d.id AND dl.organisation_id IN (:accountIds))
+            OR (:personalScope=true AND
             (d.owner_user_id=:actor OR EXISTS(SELECT 1 FROM device_user_assignments du WHERE du.device_id=d.id AND du.user_id=:actor)))))
           """;
     }

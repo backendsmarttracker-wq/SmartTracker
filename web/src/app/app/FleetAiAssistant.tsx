@@ -41,7 +41,7 @@ export default function FleetAiAssistant({ open, onOpenChange }: { open: boolean
 
 function Conversation({ storageKey, open, setOpen }: { storageKey: string; open: boolean; setOpen: (value: boolean) => void }) {
   const { account, scope, tenants } = useWorkspace();
-  const scopeLabel = scope === null ? account.roles.includes("SUPER_ADMIN") ? "All tenants" : "Your account" : scope.length === 0 ? "No tenants selected" : scope.map((id) => tenants.find((tenant) => tenant.id === id)?.name ?? "Selected tenant").join(", ");
+  const scopeLabel = scope === null ? account.roles.includes("SUPER_ADMIN") ? "All accounts" : "Your account" : scope.length === 0 ? "No accounts selected" : scope.map((id) => tenants.find((tenant) => tenant.id === id)?.name ?? "Selected tenant").join(", ");
   const [hydratedKey, setHydratedKey] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -456,7 +456,7 @@ function Conversation({ storageKey, open, setOpen }: { storageKey: string; open:
               rows={2}
               maxLength={500}
               disabled={scope?.length === 0 || hydratedKey !== storageKey}
-              placeholder={scope?.length === 0 ? "Select a tenant first" : "Ask about your fleet…"}
+              placeholder={scope?.length === 0 ? "Select an account first" : "Ask about your fleet…"}
               className="min-h-10 flex-1 resize-none rounded-md border border-[var(--st-border)] px-3 py-2 text-xs text-[var(--st-ink)] outline-none focus:border-[var(--st-focus,#3b82f6)]"
             />
             {loading ? (

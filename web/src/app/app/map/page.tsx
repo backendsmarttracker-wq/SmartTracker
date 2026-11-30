@@ -419,7 +419,7 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
   const today = todayKm != null ? `${todayKm.toFixed(1)} km` : todayM != null ? `${(todayM / 1000).toFixed(1)} km` : null;
   const updated = seen ? new Date(seen).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
   const tile = (label: string, value: string | null, hue: string) =>
-    `<div class="st-vcard-tile" style="--hue:${hue}"><span>${escapeHtml(label)}</span><strong${value ? "" : ' class="is-none"'}>${escapeHtml(value ?? "None")}</strong></div>`;
+    `<div class="st-vcard-tile" style="--hue:${hue}"><span>${escapeHtml(label)}</span><strong${value ? "" : ' class="is-none"'}>${escapeHtml(value ?? "—")}</strong></div>`;
   const plate = String(d.vehiclePlate ?? d.plateNumber ?? "").trim();
   const device = [d.model, d.imei ? `IMEI ${d.imei}` : null].filter(Boolean).join(" · ");
   const lat = Number(t.latitude), lng = Number(t.longitude);
@@ -663,9 +663,9 @@ function VehicleDetailsModal({
   const odometerText = odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null;
   const tiles: { label: string; value: string; hue: string; icon: React.ReactNode; tone?: "good" | "muted" }[] = [
     { label: "Speed", value: `${key === "moving" ? Math.round(Number(telem?.speedKph ?? 0)) : 0} km/h`, hue: "indigo", icon: <FiActivity /> },
-    { label: "Odometer", value: odometerText ?? "None", hue: "sky", icon: <FiNavigation />, tone: odometerText ? undefined : "muted" },
+    { label: "Odometer", value: odometerText ?? "—", hue: "sky", icon: <FiNavigation />, tone: odometerText ? undefined : "muted" },
     { label: "Engine", value: telem?.ignition == null ? "Unknown" : ignition ? "On" : "Off", hue: "amber", icon: <FiPower />, tone: ignition ? "good" : "muted" },
-    { label: "Vehicle battery", value: voltage ?? "None", hue: "emerald", icon: <FiBattery />, tone: voltage ? undefined : "muted" },
+    { label: "Vehicle battery", value: voltage ?? "—", hue: "emerald", icon: <FiBattery />, tone: voltage ? undefined : "muted" },
     ...(fuelText ? [{ label: "Fuel", value: fuelText, hue: "teal", icon: <FiDroplet /> }] : []),
   ];
   const tabLabel = (id: string) =>
@@ -721,8 +721,8 @@ function VehicleDetailsModal({
                 <div className="st-vdetails-boxhead"><FiMapPin aria-hidden="true" />Location</div>
                 {address && address !== coords(telem) && <p className="st-vdetails-place">{address}</p>}
                 <div className="st-vdetails-cols">
-                  <span><small>Latitude</small><b>{hasFix ? lat.toFixed(6) : "None"}</b></span>
-                  <span><small>Longitude</small><b>{hasFix ? lng.toFixed(6) : "None"}</b></span>
+                  <span><small>Latitude</small><b>{hasFix ? lat.toFixed(6) : "—"}</b></span>
+                  <span><small>Longitude</small><b>{hasFix ? lng.toFixed(6) : "—"}</b></span>
                   <span><small>Updated</small><b>{timeAgo(seen)}</b></span>
                 </div>
                 {hasFix && (
@@ -775,20 +775,20 @@ function VehicleDetailsModal({
               <div className="st-vdetails-box">
                 {kv([
                   ["Ignition", telem ? (ignition ? "On" : "Off") : "Unknown"],
-                  ["Vehicle battery", voltage ?? "None"],
+                  ["Vehicle battery", voltage ?? "—"],
                   ["GSM signal", telem?.gsmSignal != null ? String(telem.gsmSignal) : "Not reported"],
                   ["GPS accuracy", telem?.accuracyM != null ? `${Math.round(Number(telem.accuracyM))} m` : "Not reported"],
                   ["Heading", telem?.headingDeg != null ? `${Math.round(Number(telem.headingDeg))}°` : "Not reported"],
                   ["Altitude", telem?.altitudeM != null ? `${Math.round(Number(telem.altitudeM))} m` : "Not reported"],
-                  ["Odometer", odometerText ?? "None"],
+                  ["Odometer", odometerText ?? "—"],
                   ...(fuelText ? [["Fuel", fuelText] as [string, string]] : []),
                 ])}
               </div>
               <div className="st-vdetails-box" data-hue="indigo">
                 <div className="st-vdetails-boxhead"><FiClock aria-hidden="true" />Report timestamps</div>
                 <div className="st-vdetails-cols is-2">
-                  <span><small>GPS fix</small><b>{telem?.eventTime ? new Date(telem.eventTime).toLocaleString() : "None"}</b></span>
-                  <span><small>Server received</small><b>{telem?.receivedAt ? new Date(telem.receivedAt).toLocaleString() : "None"}</b></span>
+                  <span><small>GPS fix</small><b>{telem?.eventTime ? new Date(telem.eventTime).toLocaleString() : "—"}</b></span>
+                  <span><small>Server received</small><b>{telem?.receivedAt ? new Date(telem.receivedAt).toLocaleString() : "—"}</b></span>
                 </div>
               </div>
             </>
@@ -796,14 +796,14 @@ function VehicleDetailsModal({
           {tab === "device" && (
             <div className="st-vdetails-box">
               {kv([
-                ["Registration", String(device.vehiclePlate ?? device.plateNumber ?? "") || "None"],
-                ["Name", String(device.name ?? "") || "None"],
-                ["IMEI", String(device.imei ?? "") || "None"],
-                ["Device type", String(device.deviceType ?? "") || "None"],
-                ["Model", String(device.model ?? "") || "None"],
-                ["SIM card", sim || "None"],
-                ["Carrier", cleanCarrier(device.mobileCarrier) || "None"],
-                ["Account", String(device.organisationName ?? "") || "None"],
+                ["Registration", String(device.vehiclePlate ?? device.plateNumber ?? "") || "—"],
+                ["Name", String(device.name ?? "") || "—"],
+                ["IMEI", String(device.imei ?? "") || "—"],
+                ["Device type", String(device.deviceType ?? "") || "—"],
+                ["Model", String(device.model ?? "") || "—"],
+                ["SIM card", sim || "—"],
+                ["Carrier", cleanCarrier(device.mobileCarrier) || "—"],
+                ["Account", String(device.organisationName ?? "") || "—"],
               ])}
               <Link className="st-vdetails-link" href={`/app/devices/${encodeURIComponent(String(device.id))}`}>Open device page ↗</Link>
             </div>

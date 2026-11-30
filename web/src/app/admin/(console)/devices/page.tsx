@@ -476,7 +476,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                   <div className="grid grid-cols-2 gap-3">
                     {assignMode === "org" ? (
                       <Field label="Assign to Organisation">
-                        <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="— None —" required value={assignOrg} onChange={(id, name) => { setAssignOrg(id); setAssignOrgName(name ?? ""); }} />
+                        <AccountPicker endpoint="/api/admin/accounts" label="Account" emptyLabel="— None —" required value={assignOrg} onChange={(id, name) => { setAssignOrg(id); setAssignOrgName(name ?? ""); }} />
                       </Field>
                     ) : (
                       <Field label="Assign to User">
@@ -577,7 +577,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                     </div>
                   </div>
                   {bulkAssignMode === "org" ? (
-                    <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="— None —" value={bulkOrg} onChange={(id, name) => { setBulkOrg(id); setBulkOrgName(name ?? ""); }} />
+                    <AccountPicker endpoint="/api/admin/accounts" label="Account" emptyLabel="— None —" value={bulkOrg} onChange={(id, name) => { setBulkOrg(id); setBulkOrgName(name ?? ""); }} />
                   ) : (
                     <AdminUserSelect value={bulkUser} onChange={id => setBulkUser(id)} />
                   )}
@@ -1093,8 +1093,8 @@ export default function DeviceManagerPage() {
               </select>
             </label>
             <div className="st-field">
-              <span>Organisation</span>
-              <AccountPicker endpoint="/api/admin/accounts" label="Organisation" emptyLabel="All organisations" value={draft.organisationId} onChange={(organisationId) => setDraft((current) => ({ ...current, organisationId }))} />
+              <span>Account</span>
+              <AccountPicker endpoint="/api/admin/accounts" label="Account" emptyLabel="All accounts" value={draft.organisationId} onChange={(organisationId) => setDraft((current) => ({ ...current, organisationId }))} />
             </div>
           </FilterMenu>
         }

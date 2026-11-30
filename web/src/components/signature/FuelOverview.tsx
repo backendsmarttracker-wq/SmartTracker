@@ -22,7 +22,7 @@ type Overview = {
 const EVENT_LABEL: Record<string, string> = { LOW_FUEL: "Low fuel", FUEL_DRAINAGE: "Confirmed drain", FUEL_REFUEL: "Confirmed refuel" };
 const BAND_ACCENT: Record<string, Accent> = { critical: "red", low: "amber", mid: "blue", good: "blue", full: "green" };
 const day = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-const fmt = (value: number | null | undefined, digits = 0) => (value == null ? "None" : value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+const fmt = (value: number | null | undefined, digits = 0) => (value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
 
 /** Fuel Hub overview: fleet fuel figures, tank levels, fuel events, critical tanks and latest events for a period. */
 export default function FuelOverview() {
@@ -62,9 +62,9 @@ export default function FuelOverview() {
   const s = data?.summary;
   const cards: { label: string; value: string; sub?: string; accent: Accent; icon: string }[] = [
     { label: "Vehicles reporting", value: s ? String(s.vehiclesReporting) : "…", sub: s ? `${s.sensors} fuel sensor${s.sensors === 1 ? "" : "s"}` : undefined, accent: "blue", icon: "truck" },
-    { label: "Avg fuel %", value: s ? (s.avgFuelPct == null ? "None" : `${fmt(s.avgFuelPct, 1)}%`) : "…", sub: s && s.lowFuelVehicles ? `${s.lowFuelVehicles} below 15%` : undefined, accent: "teal", icon: "fuel" },
+    { label: "Avg fuel %", value: s ? (s.avgFuelPct == null ? "—" : `${fmt(s.avgFuelPct, 1)}%`) : "…", sub: s && s.lowFuelVehicles ? `${s.lowFuelVehicles} below 15%` : undefined, accent: "teal", icon: "fuel" },
     { label: "Fuel in tanks (L)", value: s ? fmt(s.fuelInTanksL) : "…", sub: "Current fleet stock", accent: "violet", icon: "fuel" },
-    { label: "Fleet km/L", value: s ? fmt(s.fleetKmPerL, 2) : "…", sub: s ? `${fmt(s.distanceKm)} km on ${fmt(s.consumedL)} L in this period` : undefined, accent: "green", icon: "activity" },
+    { label: "Fleet km/L", value: s ? fmt(s.fleetKmPerL, 2) : "…", sub: s ? s.distanceKm == null || s.consumedL == null ? "Needs distance and fuel used in this period" : `${fmt(s.distanceKm)} km on ${fmt(s.consumedL)} L in this period` : undefined, accent: "green", icon: "activity" },
     { label: "Refuelled (L)", value: s ? fmt(s.refuelledL) : "…", sub: s ? `${s.refuelCount} refuel${s.refuelCount === 1 ? "" : "s"} in this period` : undefined, accent: "amber", icon: "history" },
   ];
   const maxBand = Math.max(1, ...(data?.bands ?? []).map((band) => band.count));

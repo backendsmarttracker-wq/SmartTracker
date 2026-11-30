@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AlertService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.trackpro.service.DeviceAccountLinks accountLinks;
 
     private static final Logger log = LoggerFactory.getLogger(AlertService.class);
 
@@ -148,6 +150,7 @@ public class AlertService {
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/alerts", dto));
         java.util.UUID account=alert.getDevice().getOrganisation()==null?null:alert.getDevice().getOrganisation().getId();
         if(account!=null)com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + account + "/alerts", dto));
+        if(accountLinks!=null)for(java.util.UUID linked:accountLinks.accounts(deviceId))if(!linked.equals(account))com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + linked + "/alerts", dto));
         publishToMqtt(alert.getDevice().getId(), dto);
     }
 

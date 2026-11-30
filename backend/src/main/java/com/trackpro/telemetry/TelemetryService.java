@@ -38,6 +38,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class TelemetryService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.trackpro.service.DeviceAccountLinks accountLinks;
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
     private static final Pattern SMS_BATTERY_VOLTAGE = Pattern.compile("(?i)BAT\\s+VOL[:\\s]+([-+]?\\d+(?:\\.\\d+)?)");
@@ -279,6 +281,7 @@ public class TelemetryService {
         com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/telemetry", dto));
         java.util.UUID account=device.getOrganisation()==null?null:device.getOrganisation().getId();
         if(account!=null)com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + account + "/telemetry", dto));
+        if(accountLinks!=null)for(java.util.UUID linked:accountLinks.accounts(device.getId()))if(!linked.equals(account))com.trackpro.service.CommittedEffects.run(()->ws.convertAndSend("/topic/accounts/" + linked + "/telemetry", dto));
 
         if(frame.latitude()!=null&&frame.longitude()!=null&&!Boolean.FALSE.equals(frame.gpsFix()))tripDetectionService.processTelemetry(frame, device);
 

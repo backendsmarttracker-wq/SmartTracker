@@ -29,6 +29,10 @@ public class DeviceService {
     private final FleetCapacity capacity;
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.beans.factory.ObjectProvider<com.trackpro.gateway.TrackingGatewayService> trackingGateway;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private DeviceAccountLinkService accountLinks;
+    /** Protocols with their own native listener (GT06 5023, Teltonika 5027): these never auto-enrol in the gateway. */
+    private static final java.util.Set<String> NATIVE_INTAKE=java.util.Set.of("gt06","teltonika");
 
     public DeviceService(DeviceRepository deviceRepository, UserRepository userRepository,DefaultTenant defaultTenant,DeviceDirectoryService directory,com.trackpro.licensing.LicenceGateway licences,FleetCapacity capacity) {
         this.deviceRepository = deviceRepository;
@@ -77,13 +81,15 @@ public class DeviceService {
         device=deviceRepository.save(device);
         if(req.licencePackId()!=null){
             deviceRepository.flush();licences.assign(req.licencePackId(),device.getId(),false);
-            // New licensed trackers use the configured listener derived from their selected model.
-            // Existing devices retain their current intake until an operator deliberately changes it.
-            if(trackingGateway!=null){
-                var gateway=trackingGateway.getObject();
-                if(!"dashcam".equalsIgnoreCase(device.getDeviceType())&&gateway.supportsNewDevice(device.getProtocol()))gateway.connect(device.getId(),new com.trackpro.gateway.TrackingGatewayService.Connection(true,device.getProtocol()));
+            // GT06 and Teltonika trackers report on their native listeners (5023, 5027); switching them to the
+            // tracking gateway is opt-in from Fuel Hub. Models served only by the gateway (Queclink and others) enrol now.
+            String protocol=device.getProtocol()==null?"":device.getProtocol().toLowerCase(java.util.Locale.ROOT);
+            if(trackingGateway!=null&&!NATIVE_INTAKE.contains(protocol)&&!"dashcam".equalsIgnoreCase(device.getDeviceType())){
+                var gateway=trackingGateway.getIfAvailable();
+                if(gateway!=null&&gateway.supportsNewDevice(protocol))gateway.connect(device.getId(),new com.trackpro.gateway.TrackingGatewayService.Connection(true,protocol));
             }
         }
+        if(req.secondaryAccountId()!=null&&accountLinks!=null)accountLinks.linkOnRegistration(device,req.secondaryAccountId());
         return toDto(device);
     }
 

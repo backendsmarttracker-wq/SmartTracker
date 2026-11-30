@@ -150,6 +150,18 @@ public class LicenceGateway {
           ORDER BY p.created_at,p.id LIMIT 1
           """,Map.of("owner",owner,"plan",plan),UUID.class).stream().findFirst().orElse(null);
     }
+    /** The plan of the device's current seat, if it holds one. */
+    public java.util.Optional<String> currentPlan(UUID deviceId){
+        return jdbc.queryForList("SELECT p.plan FROM licence_slots s JOIN licence_packs p ON p.id=s.pack_id WHERE s.device_id=:id",Map.of("id",deviceId),String.class).stream().findFirst();
+    }
+    /** An unrevoked pack held by the account with at least one free seat of the plan; packs with the most stock first. */
+    public java.util.Optional<UUID> availablePack(UUID accountId,String plan){
+        return jdbc.queryForList("""
+            SELECT p.id FROM licence_packs p WHERE p.organisation_id=:account AND p.plan=:plan AND p.revoked=false
+              AND EXISTS(SELECT 1 FROM licence_slots s WHERE s.pack_id=p.id AND s.device_id IS NULL AND s.remaining_seconds>0)
+            ORDER BY (SELECT count(*) FROM licence_slots s WHERE s.pack_id=p.id AND s.device_id IS NULL AND s.remaining_seconds>0) DESC,p.id
+            """,Map.of("account",accountId,"plan",plan),UUID.class).stream().findFirst();
+    }
     public void release(UUID deviceId){
         var owner=jdbc.query("SELECT organisation_id FROM devices WHERE id=:id FOR UPDATE",Map.of("id",deviceId),(row,index)->row.getObject(1,UUID.class)).stream().findFirst().orElseThrow(()->new NotFoundException("Device not found"));
         allowed(PlatformCapability.DEVICE_MANAGE,owner);allowed(PlatformCapability.LICENCE_DISTRIBUTE,owner);

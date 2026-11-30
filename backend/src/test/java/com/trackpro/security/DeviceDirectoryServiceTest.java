@@ -25,7 +25,7 @@ class DeviceDirectoryServiceTest {
     @BeforeEach void setup(){
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:directory_"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
         jdbc.execute("CREATE TABLE devices(id UUID PRIMARY KEY,organisation_id UUID,owner_user_id UUID,name VARCHAR(120),vehicle_plate VARCHAR(32),imei VARCHAR(32),device_type VARCHAR(32),status VARCHAR(32),created_at TIMESTAMP,gateway_device_id UUID,data_visible_from TIMESTAMP,archived_at TIMESTAMP WITH TIME ZONE)");
-        jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,name VARCHAR(200))");jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");
+        jdbc.execute("CREATE TABLE organisations(id UUID PRIMARY KEY,name VARCHAR(200))");jdbc.execute("CREATE TABLE device_user_assignments(device_id UUID,user_id UUID)");jdbc.execute("CREATE TABLE device_account_links(device_id UUID,organisation_id UUID)");
         jdbc.update("INSERT INTO organisations VALUES(?,?)",own,"Own account");jdbc.update("INSERT INTO organisations VALUES(?,?)",foreign,"Foreign account");
         when(scopes.resolve(PlatformCapability.DEVICE_READ)).thenReturn(new AccountScopeResolver.Scope(actor,own,false,true,Set.of(own)));
         when(scopes.resolve(PlatformCapability.DEVICE_MANAGE)).thenReturn(new AccountScopeResolver.Scope(actor,own,false,false,Set.of(own)));

@@ -310,7 +310,7 @@ function Mileage({ revision }: { revision: number }) {
                     >
                       {textOf(row.vehiclePlate ?? row.name)}
                     </Link>
-                    {row.vehiclePlate && row.name !== row.vehiclePlate ? (
+                    {row.vehiclePlate && String(row.name ?? "").trim().toLowerCase() !== String(row.vehiclePlate).trim().toLowerCase() ? (
                       <small>{textOf(row.name)}</small>
                     ) : null}
                   </td>
@@ -588,7 +588,7 @@ function FleetDashboard() {
               : "—",
           },
           {
-            label: "Latest reports", accent: "violet", icon: "cpu",
+            label: "Vehicles in fleet", accent: "violet", icon: "cpu",
             value: snapshot?.fleet.total ?? "—",
             href: "/app/map",
           },

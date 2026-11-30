@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class LocationService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.trackpro.service.DeviceAccountLinks accountLinks;
     private final DeviceRepository deviceRepository;
     private final LocationRepository locationRepository;
     private final SimpMessagingTemplate messagingTemplate;
@@ -58,6 +60,7 @@ public class LocationService {
             CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/devices/" + deviceId + "/location", dto));
             UUID account=device.getOrganisation()==null?null:device.getOrganisation().getId();
             if(account!=null)CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/accounts/" + account + "/locations", dto));
+            if(accountLinks!=null)for(UUID linked:accountLinks.accounts(deviceId))if(!linked.equals(account))CommittedEffects.run(()->messagingTemplate.convertAndSend("/topic/accounts/" + linked + "/locations", dto));
         }
         return dto;
     }

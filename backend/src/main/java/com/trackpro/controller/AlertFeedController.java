@@ -22,7 +22,7 @@ public class AlertFeedController {
     record Query(String where, MapSqlParameterSource params) {}
     private Query query(Filters filters) {
         var p=scopes.resolve(filters.organisationId()).parameters();
-        String where=" FROM device_alerts a JOIN devices d ON d.id=a.device_id WHERE "+DeviceScope.predicate()+" AND (d.data_visible_from IS NULL OR a.alert_time>=d.data_visible_from)";
+        String where=" FROM device_alerts a JOIN devices d ON d.id=a.device_id WHERE "+DeviceScope.fleetPredicate()+" AND (d.data_visible_from IS NULL OR a.alert_time>=d.data_visible_from)";
         if(filters.from()!=null&&filters.to()!=null&&filters.from().isAfter(filters.to()))throw new BadRequestException("From must be before to.");
         if(filters.from()!=null){where+=" AND a.alert_time>=:from";p.addValue("from",Timestamp.from(filters.from()));}
         if(filters.to()!=null){where+=" AND a.alert_time<=:to";p.addValue("to",Timestamp.from(filters.to()));}

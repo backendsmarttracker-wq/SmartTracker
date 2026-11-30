@@ -62,7 +62,7 @@ function Picker() {
     const close=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};
     document.addEventListener("pointerdown",close);return ()=>document.removeEventListener("pointerdown",close);
   },[open]);
-  const allLabel=account.roles.includes("SUPER_ADMIN")?"All tenants":"All managed accounts";
+  const allLabel=account.roles.includes("SUPER_ADMIN")?"All accounts":"All managed accounts";
   const label=scope===null?allLabel:scope.length===0?"No accounts":scope.length===1?(tenants.find(tenant=>tenant.id===selectedId)?.name ?? (resolved?.id===selectedId?resolved.name:null) ?? "1 account"):`${scope.length} accounts`;
   const loading=result.key!==key||result.page!==page,rows=result.key===key?result.rows:[];
   useEffect(()=>{

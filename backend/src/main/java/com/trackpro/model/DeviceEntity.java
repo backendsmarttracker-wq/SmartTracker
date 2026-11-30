@@ -86,6 +86,15 @@ public class DeviceEntity {
     )
     private Set<UserEntity> assignedUsers = new LinkedHashSet<>();
 
+    /** Secondary accounts that can see this device; the owning organisation keeps ownership and the licence seat. */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "device_account_links",
+            joinColumns = @JoinColumn(name = "device_id"),
+            inverseJoinColumns = @JoinColumn(name = "organisation_id")
+    )
+    private Set<OrganisationEntity> linkedAccounts = new LinkedHashSet<>();
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organisation_id")
     private OrganisationEntity organisation;
@@ -298,4 +307,5 @@ public class DeviceEntity {
     public Instant getArchivedAt() { return archivedAt; }
     public UUID getArchivedBy() { return archivedBy; }
     public void archive(UUID actor, Instant at) { archivedAt = at; archivedBy = actor; }
+    public Set<OrganisationEntity> getLinkedAccounts() { return linkedAccounts; }
 }

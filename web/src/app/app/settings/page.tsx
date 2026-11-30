@@ -7,16 +7,13 @@ import Icon from "@/components/signature/Icon";
 import { useWorkspace } from "@/components/signature/WorkspaceContext";
 import { ALERT_SOUNDS } from "../AlertWatcher";
 import styles from "./settings.module.css";
+import { ROLE_LABELS } from "@/lib/roleLabels";
 
-const ROLE_LABELS: Record<string, string> = {
-  SUPER_ADMIN: "Root superadmin", PLATFORM_SUPER_ADMIN: "Platform superadmin", PLATFORM_ADMIN: "Platform admin",
-  TENANT_ADMIN: "Account admin", ADMIN: "Admin", FLEET_MANAGER: "Fleet manager", VIEWER: "Viewer", DRIVER: "Driver", USER: "User",
-};
 const SECTIONS = [
   { id: "profile", label: "Profile", icon: "users" },
   { id: "appearance", label: "Appearance", icon: "settings" },
   { id: "notifications", label: "Notifications", icon: "bell" },
-  { id: "organisation", label: "Organisation", icon: "building", admin: true },
+  { id: "organisation", label: "Account", icon: "building", admin: true },
   { id: "help", label: "Help", icon: "help" },
 ] as const;
 
@@ -108,7 +105,7 @@ export default function SettingsPage() {
           </section>
 
           {admin && <section className="st-card" id="organisation">
-            <div className="st-card-head"><h2>Organisation</h2></div>
+            <div className="st-card-head"><h2>Account</h2></div>
             <div className="st-card-body">
               {linkRow("/app/settings/accounts", "building", "Accounts", "Accounts and subaccounts, plans and vehicle limits.")}
               {linkRow("/app/settings/licences", "key", "Licences", "Licence packs and seat assignment.")}

@@ -51,17 +51,20 @@ class RootFleetReadTest {
         login("ADMIN");var org=new OrganisationEntity();org.setId(orgId);var owner=new UserEntity();owner.setId(userId);owner.setOrganisation(org);when(users.findById(userId)).thenReturn(Optional.of(owner));when(devices.save(any())).thenAnswer(invocation->{DeviceEntity device=invocation.getArgument(0);device.setId(deviceId);return device;});
         var created=service.createMine(new com.trackpro.dto.device.DeviceCreateRequest("123456789012345","Tenant vehicle",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,UUID.randomUUID()));assertEquals(orgId,created.organisationId());verify(devices).save(argThat(device->device.getOwner()==owner&&device.getOrganisation()==org));
     }
-    @Test void licensedModelUsesConfiguredGatewayWithoutAdditionalFormFields(){
+    @Test void licensedModelStaysOnStandardIntakeUntilGatewayIsChosen(){ // gateway enrolment happens only from Fuel Hub
         login("ADMIN");var organisation=new OrganisationEntity();organisation.setId(orgId);var owner=new UserEntity();owner.setId(userId);owner.setOrganisation(organisation);
         when(users.findById(userId)).thenReturn(Optional.of(owner));
         when(devices.save(any())).thenAnswer(invocation->{DeviceEntity device=invocation.getArgument(0);device.setId(deviceId);return device;});
         var gateway=mock(com.trackpro.gateway.TrackingGatewayService.class);
         @SuppressWarnings("unchecked") org.springframework.beans.factory.ObjectProvider<com.trackpro.gateway.TrackingGatewayService> provider=mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(provider.getObject()).thenReturn(gateway);when(gateway.supportsNewDevice("teltonika")).thenReturn(true);
+        when(provider.getIfAvailable()).thenReturn(gateway);lenient().when(gateway.supportsNewDevice(any())).thenReturn(true);
         org.springframework.test.util.ReflectionTestUtils.setField(service,"trackingGateway",provider);
         var request=new com.trackpro.dto.device.DeviceCreateRequest("123456789012345","Vehicle","GPS Tracker",null,null,null,"ABC 123",null,"teltonika","FMB130",null,null,null,null,null,null,null,UUID.randomUUID());
         assertEquals("FMB130",service.createMine(request).model());
-        verify(gateway).connect(deviceId,new com.trackpro.gateway.TrackingGatewayService.Connection(true,"teltonika"));
+        verify(gateway,never()).connect(any(),any());
         verify(devices).flush();
+        var queclink=new com.trackpro.dto.device.DeviceCreateRequest("123456789012346","Van","GPS Tracker",null,null,null,"ABC 124",null,"gl200","GV300",null,null,null,null,null,null,null,UUID.randomUUID());
+        service.createMine(queclink);
+        verify(gateway).connect(deviceId,new com.trackpro.gateway.TrackingGatewayService.Connection(true,"gl200"));
     }
 }

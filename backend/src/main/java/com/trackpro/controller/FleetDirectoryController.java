@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/v1/devices")
 public class FleetDirectoryController {
+    @org.springframework.beans.factory.annotation.Autowired private DeviceAccountLinkService accountLinks;
     private final DeviceScope scopes;private final DeviceDirectoryService directory;private final NamedParameterJdbcTemplate jdbc;
     private final DeviceService devices;private final AdminDeviceService admin;private final ObjectMapper mapper;
     public FleetDirectoryController(DeviceScope scopes,DeviceDirectoryService directory,NamedParameterJdbcTemplate jdbc,DeviceService devices,AdminDeviceService admin,ObjectMapper mapper){this.scopes=scopes;this.directory=directory;this.jdbc=jdbc;this.devices=devices;this.admin=admin;this.mapper=mapper;}
@@ -68,7 +69,8 @@ public class FleetDirectoryController {
         if(request.action().equals("assign")){
             if(CurrentUser.principal().roles().stream().noneMatch(Set.of("SUPER_ADMIN","ADMIN","TENANT_ADMIN")::contains))throw new org.springframework.security.access.AccessDeniedException("Account administrator access required");
             if(request.organisationId()==null)throw new BadRequestException("Choose a destination account");directory.requireAccount(request.organisationId(),PlatformCapability.DEVICE_MANAGE);
-            for(var id:ids)admin.assignOrganisation(id,request.organisationId());
+            // Primary move: ownership and a free same-plan seat in the destination account change together.
+            for(var id:ids)accountLinks.link(id,request.organisationId(),DeviceAccountLinkService.Mode.PRIMARY);
         }else for(var id:ids)devices.deleteMine(id);
         return Map.of("updated",ids.size());
     }

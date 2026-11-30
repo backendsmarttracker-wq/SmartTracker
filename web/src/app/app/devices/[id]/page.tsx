@@ -196,9 +196,9 @@ export default function DeviceDetailPage() {
           <>
             {telemNote && <p className={styles.note} role="status">{telemNote}</p>}
             <div className={styles.tiles}>
-              <div className={styles.tile} data-hue="indigo"><FiActivity aria-hidden="true" /><span><small>Speed</small><b>{telem ? `${Math.round(Number(telem.speedKph ?? 0))} km/h` : "None"}</b></span></div>
+              <div className={styles.tile} data-hue="indigo"><FiActivity aria-hidden="true" /><span><small>Speed</small><b>{telem ? `${Math.round(Number(telem.speedKph ?? 0))} km/h` : "—"}</b></span></div>
               <div className={styles.tile} data-hue="amber"><FiPower aria-hidden="true" /><span><small>Engine</small><b>{telem?.ignition == null ? "Unknown" : telem.ignition ? "On" : "Off"}</b></span></div>
-              <div className={styles.tile} data-hue="emerald"><FiBattery aria-hidden="true" /><span><small>Vehicle battery</small><b>{telem?.voltageMv ? `${(telem.voltageMv / 1000).toFixed(2)} V` : "None"}</b></span></div>
+              <div className={styles.tile} data-hue="emerald"><FiBattery aria-hidden="true" /><span><small>Vehicle battery</small><b>{telem?.voltageMv ? `${(telem.voltageMv / 1000).toFixed(2)} V` : "—"}</b></span></div>
               <div className={styles.tile} data-hue="sky"><FiClock aria-hidden="true" /><span><small>Last update</small><b>{seen ? new Date(seen).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Never"}</b></span></div>
             </div>
             {hasFix && (
@@ -210,11 +210,11 @@ export default function DeviceDetailPage() {
             )}
             <dl className={styles.facts}>
               <div><dt><FiCpu aria-hidden="true" />IMEI</dt><dd>{device.imei}</dd></div>
-              <div><dt>Device type</dt><dd>{device.deviceType || "None"}</dd></div>
-              <div><dt>SIM card</dt><dd>{sim || "None"}</dd></div>
-              <div><dt>Carrier</dt><dd>{carrier || "None"}</dd></div>
-              <div><dt>Account</dt><dd>{device.organisationName || "None"}</dd></div>
-              <div><dt>Registered</dt><dd>{device.createdAt ? new Date(device.createdAt).toLocaleDateString() : "None"}</dd></div>
+              <div><dt>Device type</dt><dd>{device.deviceType || "—"}</dd></div>
+              <div><dt>SIM card</dt><dd>{sim || "—"}</dd></div>
+              <div><dt>Carrier</dt><dd>{carrier || "—"}</dd></div>
+              <div><dt>Account</dt><dd>{device.organisationName || "—"}</dd></div>
+              <div><dt>Registered</dt><dd>{device.createdAt ? new Date(device.createdAt).toLocaleDateString() : "—"}</dd></div>
             </dl>
             {canManage && (
               <form className={styles.section} onSubmit={save}>

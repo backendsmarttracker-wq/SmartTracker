@@ -63,7 +63,7 @@ export default function GlobalVehiclesPage() {
           }}
         >
           <div className="st-field">
-            <span>Organisation</span>
+            <span>Account</span>
             <AccountPicker
               endpoint="/api/admin/accounts"
               label="Organisation"

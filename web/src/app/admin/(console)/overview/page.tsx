@@ -124,11 +124,11 @@ export default function AdminOverviewPage() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard icon={FiUsers}         label="Organisations"   value={String(stats?.totalOrgs ?? "—")}    sub={`${stats?.activeOrgs ?? "—"} active`}              iconColor="var(--st-green)"  loading={loading} />
+        <StatCard icon={FiUsers}         label="Accounts"        value={String(stats?.totalOrgs ?? "—")}    sub={`${stats?.activeOrgs ?? "—"} active`}              iconColor="var(--st-green)"  loading={loading} />
         <StatCard icon={FiCpu}           label="Devices"         value={String(stats?.totalDevices ?? "—")} sub={`${stats?.onlineDevices ?? "—"} online`}           iconColor="var(--st-muted)"  loading={loading} />
         <StatCard icon={FiUsers}         label="Users"           value={String(stats?.totalUsers ?? "—")}   sub="Platform-wide"                                     iconColor="var(--st-amber)"  loading={loading} />
         <StatCard icon={FiAlertTriangle} label="Total Alerts"    value={String(stats?.totalAlerts ?? "—")}  sub={`${stats?.unackedAlerts ?? "—"} unacknowledged`}   iconColor="var(--st-red)"  loading={loading} />
-        <StatCard icon={FiActivity}      label="Orgs w/ Devices" value={String(stats?.orgsWithDevices ?? vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
+        <StatCard icon={FiActivity}      label="Accounts with devices" value={String(stats?.orgsWithDevices ?? vehiclesPerOrg.length)}      sub="Have active devices"                               iconColor="var(--st-amber)"  loading={loading} />
       </div>
 
       <VideoOperationsPanel />
@@ -137,7 +137,7 @@ export default function AdminOverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Devices per org */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Devices per Organisation (Top 8)</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Devices per account (top 8)</div>
           {vehiclesPerOrg.length === 0 ? (
             <div className="h-48 flex items-center justify-center text-xs" style={{ color: "var(--st-muted)" }}>
               {loading ? "Loading…" : "No device data yet"}
@@ -180,7 +180,7 @@ export default function AdminOverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Recent orgs */}
         <div className="rounded-2xl p-5" style={CARD_STYLE}>
-          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Recent Organisations</div>
+          <div className="text-sm font-bold text-[var(--st-ink)] mb-4">Recent accounts</div>
           {loading ? (
             <div className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="h-8 rounded-lg animate-pulse" style={{ background: "var(--st-soft)" }} />)}</div>
           ) : recentOrgs.length === 0 ? (

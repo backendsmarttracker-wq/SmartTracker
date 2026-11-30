@@ -51,6 +51,7 @@ public class AccountDirectoryService {
         if(root!=null){accounts.lockById(root).orElseThrow(()->new NotFoundException("Parent account not found"));tree.validateChild(request.parentId());}
         if(accounts.existsBySlug(request.slug()))throw new BadRequestException("Account slug is already in use");
         var row=new OrganisationEntity();row.setId(UUID.randomUUID());row.setName(request.name().strip());row.setSlug(request.slug());row.setAdminEmail(request.adminEmail().strip());row.setParentId(request.parentId());
+        if(request.adminEmail()!=null&&!request.adminEmail().isBlank())row.setAdminEmail(request.adminEmail());
         if(request.plan()!=null&&!request.plan().isBlank())row.setPlan(com.trackpro.licensing.LicencePlan.parse(request.plan()).label());
         row.setVehicleLimit(request.vehicleLimit());validateLimit(row,request.vehicleLimit());
         if(request.trialDays()!=null){

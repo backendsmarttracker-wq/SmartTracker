@@ -29,8 +29,8 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     @Query("SELECT d FROM DeviceEntity d WHERE d.id IN :ids")
     List<DeviceEntity> findDirectoryRows(@Param("ids") java.util.Collection<UUID> ids);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths={"organisation","owner","gatewayDevice"})
-    @Query("SELECT DISTINCT d FROM DeviceEntity d LEFT JOIN d.owner owner LEFT JOIN d.assignedUsers assigned LEFT JOIN d.organisation account " +
-            "WHERE d.id IN :ids AND (:globalScope=true OR account.id IN :accountIds OR (:personalScope=true AND (owner.id=:actor OR assigned.id=:actor)))")
+    @Query("SELECT DISTINCT d FROM DeviceEntity d LEFT JOIN d.owner owner LEFT JOIN d.assignedUsers assigned LEFT JOIN d.organisation account LEFT JOIN d.linkedAccounts linked " +
+            "WHERE d.id IN :ids AND (:globalScope=true OR account.id IN :accountIds OR linked.id IN :accountIds OR (:personalScope=true AND (owner.id=:actor OR assigned.id=:actor)))")
     List<DeviceEntity> findScopedDirectoryRows(@Param("ids") java.util.Collection<UUID> ids,@Param("globalScope") boolean global,
             @Param("personalScope") boolean personal,@Param("actor") UUID actor,@Param("accountIds")java.util.Collection<UUID> accountIds);
     List<DeviceEntity> findByGatewayDeviceId(UUID id,Pageable pageable);

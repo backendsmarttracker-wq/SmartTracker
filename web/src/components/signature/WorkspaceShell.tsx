@@ -35,6 +35,7 @@ import {
 import { rowsFrom, textOf, vehicleName, type DataRow } from "./data";
 import Icon from "./Icon";
 import PageHeader from "./PageHeader";
+import { primaryRoleLabel } from "@/lib/roleLabels";
 import "./signature.css";
 import "./map-panels.css";
 import BrandMark from "@/components/BrandMark";
@@ -554,13 +555,7 @@ export default function WorkspaceShell({
                 <span className="st-profile-meta">
                   <strong>{account?.displayName ?? "Account"}</strong>
                   <small>
-                    {admin
-                      ? account?.roles.includes("PLATFORM_SUPER_ADMIN") ? "Platform superadmin" : "Root superadmin"
-                      : account?.demo
-                        ? "Demo"
-                        : (account?.roles[0]
-                          ?.replaceAll("_", " ")
-                          .toLowerCase() ?? "")}
+                    {account?.demo ? "Demo" : primaryRoleLabel(account?.roles)}
                   </small>
                 </span>
                 <span className="st-avatar">
@@ -812,7 +807,6 @@ export default function WorkspaceShell({
               {admin &&
                 page &&
                 [
-                  "/admin/organisations",
                   "/admin/system/audit-log",
                   "/admin/system/health",
                   "/admin/devices",

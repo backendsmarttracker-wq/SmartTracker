@@ -30,7 +30,7 @@ export default function AccountWorkspace({ id }: { id?: string }) {
   const columns = useMemo<Column[]>(() => [
     { key: "name", label: "Account", render: (row) => <Link className="st-link" href={`${route}/${row.id}`}>{textOf(row.name)}</Link> },
     { key: "slug", label: "Slug" }, { key: "adminEmail", label: "Contact", sortable: false },
-    { key: "parentId", label: "Hierarchy", sortable: false, render: (row) => row.platformDefault ? "Default fleet" : row.parentId ? "Subaccount" : "Tenant" },
+    { key: "parentId", label: "Hierarchy", sortable: false, render: (row) => row.platformDefault ? "Default fleet" : row.parentId ? "Subaccount" : "Client account" },
     { key: "plan", label: "Plan", render: (row) => plans.includes(String(row.plan)) ? String(row.plan) : "Plan review required" },
     { key: "status", label: "Status" }, { key: "vehicleLimit", label: "Vehicle limit", numeric: true, render: row => row.platformDefault ? "Unlimited" : row.vehicleLimit == null ? "—" : Number(row.vehicleLimit).toLocaleString() },
     { key: "trialExpiresAt", label: "Trial ends", render: row => row.trialExpiresAt ? new Date(String(row.trialExpiresAt)).toLocaleString() : "—" },
@@ -70,7 +70,7 @@ function AccountDialog({ action, access, endpoint, canIssueTrial, onClose, onSav
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => previous?.focus(); }, []);
   async function submit(event: FormEvent) { event.preventDefault(); if (busy) return; setBusy(true); setError("");
     const payload = { ...form, slug: slugify(form.slug || form.name), adminEmail: form.adminEmail.trim(), name: form.name.trim() };
-    const body = action.kind === "status" ? { status: row?.status === "Suspended" ? "Active" : "Suspended", vehicleLimit: 0 } : action.kind === "edit" ? { name: form.name, plan: form.plan, vehicleLimit: form.vehicleLimit } : { ...payload, vehicleLimit: liveTrial ? 5 : form.vehicleLimit, parentId: form.parentId || null, ...(liveTrial ? { trialDays } : {}) };
+    const body = action.kind === "status" ? { status: row?.status === "Suspended" ? "Active" : "Suspended", vehicleLimit: 0 } : action.kind === "edit" ? { name: form.name.trim(), adminEmail: form.adminEmail.trim(), plan: form.plan, vehicleLimit: form.vehicleLimit } : { ...payload, vehicleLimit: liveTrial ? 5 : form.vehicleLimit, parentId: form.parentId || null, ...(liveTrial ? { trialDays } : {}) };
     try { const response = await fetch(endpoint + (row ? `/${row.id}` : ""), { method: action.kind === "delete" ? "DELETE" : row ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const data = await response.json().catch(() => null); if (!response.ok) throw Error(data?.message ?? "Account could not be saved."); onSaved(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Account could not be saved."); } finally { setBusy(false); }
   }
