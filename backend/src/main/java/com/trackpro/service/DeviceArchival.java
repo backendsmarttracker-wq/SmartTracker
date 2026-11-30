@@ -24,6 +24,7 @@ final class DeviceArchival {
             throw new BadRequestException("Archive or detach this vehicle's accessories first");
         licences.release(device.getId());
         device.setStatus("Archived");
+        device.getLinkedAccounts().clear(); // An archived vehicle is no longer shared with secondary accounts.
         device.archive(CurrentUser.userId(),Instant.now());
         devices.saveAndFlush(device);
     }

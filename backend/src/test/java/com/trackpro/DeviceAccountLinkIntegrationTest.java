@@ -67,6 +67,10 @@ class DeviceAccountLinkIntegrationTest {
 
         http.perform(delete("/api/v1/devices/"+device+"/account-links/"+client.getId()).header("Authorization",root)).andExpect(status().isOk());
         http.perform(get("/api/v1/devices/"+device).header("Authorization",clientAuth)).andExpect(status().isNotFound());
+
+        link(root,device,client.getId(),"SECONDARY").andExpect(status().isOk());
+        http.perform(delete("/api/v1/devices/"+device).header("Authorization",root)).andExpect(result->assertTrue(result.getResponse().getStatus()<300,"archive"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM device_account_links WHERE device_id=?",Integer.class,device),"archiving clears secondary links");
     }
 
     @Test void primaryLinkNeedsAFreeSeatAndMovesOwnershipWithIt()throws Exception{
