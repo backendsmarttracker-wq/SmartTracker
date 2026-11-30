@@ -4,3 +4,5 @@
 .cardCopyright{font-size:12px;line-height:1.7;color:#8496ad}.secure{font-size:12px}.secure svg{width:14px;height:14px}
 .marketingCopy{max-width:470px}.marketingCopy h2{font-size:clamp(36px,3.3vw,52px);margin-bottom:18px}.marketingCopy>p{font-size:16px;margin:0}
 .features{margin-top:30px}.features strong{font-size:14.5px}.features small{font-size:13px}.features svg{width:22px;height:22px}.marketingFooter{font-size:12.5px}
+.forgot{padding:0;border:0;background:none;font:inherit;font-size:12px;color:#5175ad;cursor:pointer}.forgot:hover{text-decoration:underline}.forgot:focus-visible{outline:2px solid #2f5fb6;outline-offset:2px;border-radius:3px}
+.forgotNote{margin:0;padding:10px 12px;border-radius:10px;background:#f1f5fb;border:1px solid #dfe7f2;color:#435873;font-size:12.5px;line-height:1.55}.forgotNote a{color:#244f90;font-weight:600}

@@ -26,6 +26,7 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
     [showPassword, setShowPassword] = useState(false),
     [submitting, setSubmitting] = useState(false),
     [error, setError] = useState(""),
+    [forgot, setForgot] = useState(false),
     [demo, setDemo] = useState<{ email: string; password: string } | null>(null);
   useEffect(() => {
     // The demo button appears only while the server confirms a verified view-only demo user.
@@ -187,9 +188,9 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
             <div className={styles.field}>
               <div className={styles.labelRow}>
                 <label htmlFor="login-password">Password</label>
-                <a href="mailto:support@smarttracker.cloud?subject=Password%20reset%20request">
+                <button type="button" className={styles.forgot} aria-expanded={forgot} aria-controls="login-forgot" onClick={() => setForgot((value) => !value)}>
                   Forgot password?
-                </a>
+                </button>
               </div>
               <div className={styles.inputWrap}>
                 <LuLockKeyhole aria-hidden="true" />
@@ -220,6 +221,12 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
                 </button>
               </div>
             </div>
+            {forgot && (
+              <p className={styles.forgotNote} id="login-forgot" role="status">
+                Your account administrator can set a new password for you. No administrator? Email{" "}
+                <a href="mailto:support@smarttracker.cloud?subject=Password%20reset">support@smarttracker.cloud</a>.
+              </p>
+            )}
             <button
               className={styles.submit}
               type="submit"
