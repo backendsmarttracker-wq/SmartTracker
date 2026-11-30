@@ -117,7 +117,6 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
           <BrandMark size={56} />
         </Link>
         <div className={styles.marketingCopy}>
-          <span className={styles.eyebrow}>THE WHOLE FLEET. ONE CLEAR PICTURE.</span>
           <h2 id="login-marketing-title">Your fleet.<br/>A clearer <em>perspective.</em></h2>
           <p>
             Track vehicles, monitor fuel and review safety events in one
@@ -147,11 +146,8 @@ export default function LoginClient({ nextPath }: { nextPath: string }) {
             <BrandMark size={44} />
           </div>
           <header className={styles.cardHeader}>
-            <span className={styles.cardEyebrow}>YOUR SMART TRACKER WORKSPACE</span>
             <h1 id="login-page-title">Welcome back</h1>
-            <p className={styles.intro}>
-              Sign in to see where your vehicles are right now.
-            </p>
+            <p className={styles.intro}>Sign in to your fleet.</p>
           </header>
           {error && (
             <p className={styles.error} role="alert" id="login-error">
