@@ -40,7 +40,9 @@ FROM unnest(ARRAY[
     'geofences','route_definitions',
     -- Video configuration rows replaced on save (JDBC delete-then-insert): VideoRecorderSettings
     -- (channels, usage policy, parameter values) and VideoVendorService (external device binding).
-    'video_camera_channels','video_usage_policies','video_parameter_values','video_vendor_devices'
+    'video_camera_channels','video_usage_policies','video_parameter_values','video_vendor_devices',
+    -- Secondary account links removed from a vehicle (DeviceAccountLinkService.unlink, primary transfer).
+    'device_account_links'
 ]) AS t
 WHERE to_regclass('public.'||quote_ident(t)) IS NOT NULL
 \gexec
