@@ -107,6 +107,12 @@ function vehicleHtml(data: MarkerData, selected: boolean) {
   </span>`;
 }
 
+const STOP_PX = 26;
+/** Replay stop: a red parking pin with its tip on the stop position. */
+function stopHtml() {
+  return `<span class="st-stop-pin" style="width:${STOP_PX}px;height:${STOP_PX + 8}px"><span><b>P</b></span></span>`;
+}
+
 function metres(a: LatLng, b: LatLng) {
   return a.distanceTo(b);
 }
@@ -441,13 +447,15 @@ export default function LeafletMap({
     const shown = new Set<string>();
     const clusterKeys = new Set<string>();
     const points = latest.current.filter((data) => Number.isFinite(data.lat) && Number.isFinite(data.lng) && !(data.lat === 0 && data.lng === 0));
-    const singles: MarkerData[] = [];
+    // Replay stops are always shown individually; only vehicles are grouped into count circles.
+    const singles: MarkerData[] = points.filter((data) => data.kind === "stop" && data.id !== focused);
+    const vehiclesOnly = points.filter((data) => data.kind !== "stop");
     if (focused) {
       const only = points.find((data) => data.id === focused);
       if (only) singles.push(only);
-    } else if (instance.getZoom() < CLUSTER_OFF_ZOOM && points.length > 1) {
+    } else if (instance.getZoom() < CLUSTER_OFF_ZOOM && vehiclesOnly.length > 1) {
       // Greedy screen-space clustering: each unassigned vehicle gathers everything within the radius.
-      const projected = points.map((data) => ({ data, at: instance.latLngToLayerPoint([data.lat, data.lng]) }));
+      const projected = vehiclesOnly.map((data) => ({ data, at: instance.latLngToLayerPoint([data.lat, data.lng]) }));
       const used = new Set<number>();
       projected.forEach((seed, index) => {
         if (used.has(index)) return;
@@ -485,7 +493,7 @@ export default function LeafletMap({
         });
       });
     } else {
-      singles.push(...points);
+      singles.push(...vehiclesOnly);
     }
     clusters.current.forEach((entry, identity) => {
       if (!clusterKeys.has(identity)) { entry.marker.remove(); clusters.current.delete(identity); }
@@ -493,9 +501,12 @@ export default function LeafletMap({
     singles.forEach((data) => {
       shown.add(data.id);
       const selected = data.id === focused;
-      const key = `${motionOf(data)}|${data.moving ? 1 : 0}|${data.objectIcon ?? ""}|${selected ? 1 : 0}`;
+      const stop = data.kind === "stop";
+      const key = `${stop ? "stop" : motionOf(data)}|${data.moving ? 1 : 0}|${data.objectIcon ?? ""}|${selected ? 1 : 0}`;
       const px = selected ? VEHICLE_SELECTED_PX : VEHICLE_PX;
-      const icon = () => L.divIcon({ className: "st-map-marker", html: vehicleHtml(data, selected), iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
+      const icon = () => stop
+        ? L.divIcon({ className: "st-map-marker", html: stopHtml(), iconSize: [STOP_PX, STOP_PX + 8], iconAnchor: [STOP_PX / 2, STOP_PX + 8] })
+        : L.divIcon({ className: "st-map-marker", html: vehicleHtml(data, selected), iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
       let entry = vehicles.current.get(data.id);
       if (!entry) {
         const marker = L.marker([data.lat, data.lng], { icon: icon(), keyboard: true, zIndexOffset: selected ? 1000 : 0 }).addTo(instance);

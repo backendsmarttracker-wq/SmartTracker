@@ -121,6 +121,38 @@
   transform: scale(1.14);
 }
 
+/* Replay stops: red parking pin, tip on the position. */
+.st-map-marker > .st-stop-pin {
+  position: relative;
+  display: block;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  filter: drop-shadow(0 2px 3px rgba(2, 6, 23, 0.35));
+}
+.st-stop-pin > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #c22a31;
+  color: #fff;
+  font: 700 12px/1 system-ui, sans-serif;
+  box-sizing: border-box;
+}
+.st-stop-pin > span > b {
+  transform: rotate(45deg);
+  font-weight: 700;
+}
 /* Clusters: white disc, status ring (moving, idle, stopped, inactive), count. */
 .st-cluster-marker {
   background: transparent;

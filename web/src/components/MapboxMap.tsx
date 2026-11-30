@@ -30,6 +30,8 @@ export type MarkerData = {
   stale?: boolean;
   /** Device time of this fix (ms), used to pace the focused vehicle's glide. */
   fixTime?: number;
+  /** "stop": a replay stop drawn as a parking pin, never grouped into a count circle. */
+  kind?: "vehicle" | "stop";
 };
 
 export interface MapProps {

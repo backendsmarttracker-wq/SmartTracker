@@ -200,7 +200,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
   const stops = useMemo(() => segments.filter(segment => !segment.moving && segment.durationSeconds > 0), [segments]);
   const stopMarkers = useMemo(() => stops.map((segment, index) => ({
     id: `stop-${segment.startIndex}`, lat: segment.start.latitude, lng: segment.start.longitude,
-    color: "#c22a31", pulsing: false, status: "stopped", label: `Stop ${index + 1}`,
+    color: "#c22a31", pulsing: false, status: "stopped", kind: "stop" as const, label: `Stop ${index + 1}`,
     hoverLabel: `Stop ${index + 1} · ${formatDuration(segment.durationSeconds)}`,
     popupHtml: `<div class="tp-popup-inner"><strong>Stop ${index + 1}</strong><p>${formatSegmentTime(segment.start.eventTime)} – ${formatSegmentTime(segment.end.eventTime)}</p><p>${formatDuration(segment.durationSeconds)}</p></div>`,
   })), [stops]);
