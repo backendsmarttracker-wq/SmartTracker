@@ -87,6 +87,10 @@
 .st-map-marker > .st-vehicle {
   position: relative;
   display: block;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
   filter: none;
   transition: opacity 0.2s ease;
 }
