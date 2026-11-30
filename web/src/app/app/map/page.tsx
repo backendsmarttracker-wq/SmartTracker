@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback, useRef, memo } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, memo, type PointerEvent as ReactPointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import CommandsDialog from "@/components/signature/CommandsDialog";
 import { cleanCarrier, cleanSim } from "@/lib/simText";
@@ -1301,6 +1301,30 @@ function FleetPage() {
   const [detailsDeviceId, setDetailsDeviceId] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState("hybrid");
   const [vehiclePanelOpen, setVehiclePanelOpen] = useState(true);
+  // Phones: the fleet list is a bottom sheet with three heights (peek, half, full); drag the handle or tap it.
+  const [sheet, setSheet] = useState<"peek" | "half" | "full">("half");
+  const sheetDrag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
+  function sheetDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    const panel = event.currentTarget.parentElement; if (!panel) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sheetDrag.current = { y: event.clientY, height: panel.getBoundingClientRect().height, moved: false };
+    panel.classList.add("is-dragging");
+  }
+  function sheetMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = sheetDrag.current, panel = event.currentTarget.parentElement; if (!drag || !panel) return;
+    const delta = drag.y - event.clientY; if (Math.abs(delta) > 6) drag.moved = true;
+    const limit = (panel.offsetParent as HTMLElement | null)?.clientHeight ?? window.innerHeight;
+    panel.style.height = `${Math.min(limit - 16, Math.max(64, drag.height + delta))}px`;
+  }
+  function sheetUp(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = sheetDrag.current, panel = event.currentTarget.parentElement; sheetDrag.current = null; if (!drag || !panel) return;
+    panel.classList.remove("is-dragging");
+    if (!drag.moved) { panel.style.height = ""; setSheet((value) => (value === "peek" ? "half" : value === "half" ? "full" : "peek")); return; }
+    const limit = (panel.offsetParent as HTMLElement | null)?.clientHeight ?? window.innerHeight;
+    const share = panel.getBoundingClientRect().height / limit;
+    panel.style.height = "";
+    setSheet(share < 0.3 ? "peek" : share < 0.7 ? "half" : "full");
+  }
   const [pins, setPins] = useState<string[]>([]);
   const [fleetSort, setFleetSort] = useState("updated");
   const [sharing, setSharing] = useState<DeviceRow | null>(null);
@@ -1531,6 +1555,8 @@ function FleetPage() {
       }
     } catch (cause) {
       if (controller.signal.aborted) return;
+      // A shared read cancelled under us (another screen cleared the cache) is not a failure: read again quietly.
+      if ((cause as Error)?.name === "AbortError") { window.setTimeout(() => { if (request.current === controller) void load(); }, 1200); return; }
       setMapError(cause instanceof Error ? cause.message : "The live fleet could not be refreshed.");
     } finally {
       if (request.current === controller) inFlight.current = false;
@@ -2005,7 +2031,8 @@ function FleetPage() {
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
-        <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length || loading ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
+        <aside id="st-vehicle-panel" data-sheet={sheet} className={`st-live-list${visibleDevices.length || loading ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
+          <button type="button" className="st-sheet-handle" aria-label={sheet === "full" ? "Fold fleet list" : "Expand fleet list"} title="Drag or tap to resize" onPointerDown={sheetDown} onPointerMove={sheetMove} onPointerUp={sheetUp} onPointerCancel={sheetUp}><span /></button>
           <div className="st-live-list-head">
             <div className="st-live-list-title">
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>

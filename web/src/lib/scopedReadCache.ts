@@ -1,7 +1,8 @@
 /** Short-lived, memory-only read reuse. Keys include actor, permissions, scope and the full query. */
 type Entry<T> = { value: T; until: number; keep: number; bytes: number };
-type Pending = { controller: AbortController; readers: number; promise: Promise<unknown>; resolve: (value: unknown) => void; reject: (error: unknown) => void; generation: number; timer: ReturnType<typeof setTimeout> };
+type Pending = { controller: AbortController; readers: number; promise: Promise<unknown>; resolve: (value: unknown) => void; reject: (error: unknown) => void; generation: number; timer: ReturnType<typeof setTimeout>; timedOut?: boolean };
 const aborted = () => new DOMException("Read cancelled", "AbortError");
+const slow = () => Error("The server is taking too long to answer. Retry in a moment.");
 /**
  * `ttlMs` is how long a value is served without asking the server again. `staleMs` keeps it a while longer
  * for `peek`, so screens can paint the last known data while they revalidate (stale-while-revalidate).
@@ -24,7 +25,7 @@ export function createScopedReadCache({ ttlMs = 5000, staleMs = 0, capacity = 64
           while (values.size > capacity || bytes > byteLimit) discard(values.keys().next().value!);
         }
         job.entry.resolve(value);
-      }).catch((error) => { if (pending.get(job.key) === job.entry) pending.delete(job.key); job.entry.reject(error); }).finally(() => { clearTimeout(job.entry.timer); if (pending.get(job.key) === job.entry) pending.delete(job.key); active--; pump(); });
+      }).catch((error) => { if (pending.get(job.key) === job.entry) pending.delete(job.key); job.entry.reject(job.entry.timedOut ? slow() : job.entry.controller.signal.aborted ? aborted() : error); }).finally(() => { clearTimeout(job.entry.timer); if (pending.get(job.key) === job.entry) pending.delete(job.key); active--; pump(); });
     }
   }
   function subscribe<T>(entry: Pending, signal?: AbortSignal): Promise<T> {
@@ -51,7 +52,7 @@ export function createScopedReadCache({ ttlMs = 5000, staleMs = 0, capacity = 64
         const controller = new AbortController();
         let resolve!: (value: unknown) => void, reject!: (error: unknown) => void;
         const promise = new Promise<unknown>((yes, no) => { resolve = yes; reject = no; });
-        entry = { controller, readers: 0, promise, resolve, reject, generation, timer: setTimeout(() => controller.abort(), 15000) };
+        entry = { controller, readers: 0, promise, resolve, reject, generation, timer: setTimeout(() => { entry!.timedOut = true; controller.abort(); }, 15000) };
         pending.set(key, entry); queue.push({ key, entry, load });
       }
       const answer = subscribe<T>(entry, signal); pump(); return answer;
