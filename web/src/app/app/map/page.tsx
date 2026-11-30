@@ -1039,7 +1039,6 @@ function HistoryPanel({
         onSearch={playHistory}
         onExport={exportHistory}
       />
-      <p className="st-muted" style={{ fontSize: 12, margin: 0 }}>Opens the replay player with the route, stops and a drives and stops timeline. Press Space to play or pause.</p>
       {downloadsOpen && deviceId && from && to && <RouteDownloads deviceId={deviceId} from={from} to={to} onClose={() => setDownloadsOpen(false)} />}
 
     </div>

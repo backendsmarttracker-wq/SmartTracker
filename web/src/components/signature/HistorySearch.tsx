@@ -4,6 +4,7 @@ import {
   FiCalendar,
   FiChevronDown,
   FiDownload,
+  FiX,
 } from "react-icons/fi";
 import DevicePicker from "./DevicePicker";
 type Props = {
@@ -143,7 +144,7 @@ export default function HistorySearch(props: Props) {
         aria-expanded={advanced}
         onClick={() => setAdvanced((value) => !value)}
       >
-        Advanced
+        More options
         <FiChevronDown className={advanced ? "is-open" : ""} />
       </button>
       {advanced && (
@@ -194,7 +195,7 @@ export default function HistorySearch(props: Props) {
           type="button"
           onClick={props.onClear}
         >
-          Clear route
+          <FiX aria-hidden="true" /> Clear route
         </button>
       )}
     </form>
