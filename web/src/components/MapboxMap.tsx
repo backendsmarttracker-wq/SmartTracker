@@ -42,6 +42,8 @@ export interface MapProps {
   cardAvoid?: string[];
   center?: [number, number];
   zoom?: number;
+  /** Remembers the camera per key for this browser session: the map reopens where it was left, without refitting. */
+  viewKey?: string;
   style?: string;
   className?: string;
   onMarkerClick?: (id: string) => void;

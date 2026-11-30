@@ -1568,6 +1568,7 @@ function FleetPage() {
       if (selectedScope?.length === 0) { setDevices([]); setTelemetry({}); setFuelByVehicle({}); setDashcamByVehicle({}); setNextCursor(null); return; }
       const allDevices: DeviceRow[] = [];
       let cursor: string | null = null, focused: DeviceRow | null = null;
+      const snapshotKey = `st-live-fleet:${fleetReadKey}`;
       const publish = () => {
         if (focused && !allDevices.some((row) => row.id === focused!.id)) allDevices.push(focused);
         setNextCursor(cursor);
@@ -1605,6 +1606,14 @@ function FleetPage() {
           return next;
         });
       };
+      // First paint: the last fleet seen in this browser session, refreshed in place by the request below, so the
+      // panel and markers never collapse to "Loading" and zero counts while the network answers.
+      if (showSpinner && liveIds.current.size === 0) {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem(snapshotKey) ?? "null") as DeviceRow[] | null;
+          if (Array.isArray(cached) && cached.length) { allDevices.push(...cached); publish(); allDevices.length = 0; }
+        } catch { /* The snapshot is a convenience. */ }
+      }
       for (let batch = 0; batch < (loadAll ? 50 : batches); batch++) {
         const query = new URLSearchParams({ tab: "objects-page", limit: "100", search: serverSearch });
         if (cursor) query.set("after", cursor);
@@ -1617,6 +1626,9 @@ function FleetPage() {
         focused = focused ?? page?.focused ?? null;
         cursor = page?.hasMore ? page.nextCursor : null;
         publish();
+        if (batch === 0 && !serverSearch && !focusedDevice) {
+          try { sessionStorage.setItem(snapshotKey, JSON.stringify(allDevices.slice(0, 300))); } catch { /* Storage may be full or blocked. */ }
+        }
         if (!cursor) break;
       }
     } catch (cause) {
@@ -2084,6 +2096,7 @@ function FleetPage() {
           cardAvoid={CARD_AVOID}
           center={[3.3792, 6.5244]}
           zoom={12}
+          viewKey={`live:${account.id}:${scopeKey}`}
           style={MAP_STYLES.find((item) => item.id === mapStyle)?.style}
           className="h-full w-full"
           onMarkerClick={setSelected}
@@ -2094,7 +2107,7 @@ function FleetPage() {
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
-        <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
+        <aside id="st-vehicle-panel" className={`st-live-list${visibleDevices.length || loading ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
           <div className="st-live-list-head">
             <div className="st-live-list-title">
               <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
@@ -2198,8 +2211,8 @@ function FleetPage() {
           </div>
           <div className="st-live-rows" ref={fleetRowsRef}>
             {loading ? (
-              <div className="st-empty" role="status">
-                Loading vehicles…
+              <div className="st-live-skeleton" role="status" aria-label="Loading vehicles">
+                {Array.from({ length: 6 }, (_, index) => <div key={index} className="st-live-skeleton-row"><span /><span /></div>)}
               </div>
             ) : !visibleDevices.length ? (
               <div className="st-empty">

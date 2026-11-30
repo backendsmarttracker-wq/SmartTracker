@@ -114,6 +114,17 @@ function metres(a: LatLng, b: LatLng) {
 type Glide = { from: LatLng; to: LatLng; start: number; duration: number };
 type Entry = { marker: Marker; data: MarkerData; key: string; glide: Glide | null; heading: number };
 
+type SavedView = { lat: number; lng: number; zoom: number };
+function readView(key: string): SavedView | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(`st-map-view:${key}`) ?? "null") as SavedView | null;
+    return value && Number.isFinite(value.lat) && Number.isFinite(value.lng) && Number.isFinite(value.zoom) ? value : null;
+  } catch { return null; }
+}
+function writeView(key: string, view: SavedView) {
+  try { sessionStorage.setItem(`st-map-view:${key}`, JSON.stringify(view)); } catch { /* The saved view is a convenience. */ }
+}
+
 export default function LeafletMap({
   markers,
   flyToId,
@@ -121,6 +132,7 @@ export default function LeafletMap({
   focusId = null,
   center = [3.3792, 6.5244],
   zoom = 12,
+  viewKey,
   style = "hybrid",
   className = "w-full h-full",
   onMarkerClick,
@@ -158,7 +170,7 @@ export default function LeafletMap({
     frame = useRef<number | null>(null),
     lastFollowCheck = useRef(0),
     basemap = useRef<Basemap | null>(null),
-    initial = useRef({ center, zoom }),
+    initial = useRef({ center, zoom, viewKey }),
     click = useRef(onMarkerClick),
     hover = useRef(onMarkerHover),
     didFit = useRef(false),
@@ -277,10 +289,12 @@ export default function LeafletMap({
         if (disposed || !container.current) return;
         library.current = L;
         const options = initial.current;
+        const saved = options.viewKey ? readView(options.viewKey) : null;
+        if (saved) didFit.current = true;
         // CSS zoom completion timers can outlive a route. Pan/fly animations remain stoppable.
         map.current = L.map(container.current, { zoomControl: false, zoomAnimation: false }).setView(
-          [options.center[1], options.center[0]],
-          options.zoom,
+          saved ? [saved.lat, saved.lng] : [options.center[1], options.center[0]],
+          saved ? saved.zoom : options.zoom,
         );
         L.control.zoom({ position: "bottomright" }).addTo(map.current);
         map.current.on("click", (event) => mapClick.current?.([event.latlng.lng, event.latlng.lat]));
@@ -288,7 +302,10 @@ export default function LeafletMap({
         map.current.on("dragstart", () => { follow.current = false; dragging.current = true; });
         map.current.on("dragend", () => { dragging.current = false; });
         map.current.on("movestart", () => { cameraBusy.current = true; });
-        map.current.on("moveend", () => { cameraBusy.current = false; layout.current(); });
+        map.current.on("moveend", () => {
+          cameraBusy.current = false; layout.current();
+          if (options.viewKey && map.current && !focus.current) { const at = map.current.getCenter(); writeView(options.viewKey, { lat: at.lat, lng: at.lng, zoom: map.current.getZoom() }); }
+        });
         map.current.on("zoomend", () => layout.current());
         map.current.on("move zoom", () => placeCardRef.current());
         map.current.on("mousedown", () => hideCardRef.current());
