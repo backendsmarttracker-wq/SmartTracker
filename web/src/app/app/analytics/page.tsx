@@ -1,4 +1,6 @@
 "use client";
+import FleetTrends from "@/components/signature/FleetTrends";
+import { clearScopedReads } from "@/lib/scopedReadCache";
 import { directoryResponse } from "@/lib/fetchDirectory";
 
 import Link from "next/link";
@@ -264,6 +266,7 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [snapshotTime, setSnapshotTime] = useState(0);
+  const [trendsRevision, setTrendsRevision] = useState(0);
 
   async function load() {
     setLoading(true);
@@ -405,7 +408,7 @@ export default function AnalyticsPage() {
         </div>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => { clearScopedReads(); setTrendsRevision((value) => value + 1); void load(); }}
           className="st-button"
         >
           <FiRefreshCw className={loading ? "animate-spin" : ""} size={13} />
@@ -418,6 +421,8 @@ export default function AnalyticsPage() {
           {error}
         </div>
       )}
+
+      <div className="mb-3"><FleetTrends revision={trendsRevision} /></div>
 
       <section className="mb-3 overflow-hidden rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[var(--st-shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--st-line,#e3e8f0)] px-3 py-3">

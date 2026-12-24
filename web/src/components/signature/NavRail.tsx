@@ -18,6 +18,15 @@ export type RailItem = { id: string; title: string; icon: string } & (
 const OPEN_DELAY = 80;
 const CLOSE_DELAY = 160;
 
+/** Top-level sections by purpose. A section that is not listed joins Operations. */
+const GROUPS = [
+  { title: "Monitor", ids: ["dashboard", "live", "history"] },
+  { title: "Operations", ids: ["control", "fuel", "video", "maintenance"] },
+  { title: "Insights", ids: ["reports"] },
+  { title: "System", ids: ["settings", "support", "admin"] },
+];
+const groupOf = (id: string) => GROUPS.find((group) => group.ids.includes(id))?.title ?? "Operations";
+
 const opensElsewhere = (event: MouseEvent) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 /**
@@ -137,7 +146,7 @@ export default function NavRail({
     }
   }
 
-  const dividerBefore = items.find((item) => ["settings", "support", "admin"].includes(item.id))?.id;
+  const groups = GROUPS.map(({ title }) => ({ title, items: items.filter((item) => groupOf(item.id) === title) })).filter((group) => group.items.length);
   return (
     <aside
       ref={aside}
@@ -197,14 +206,15 @@ export default function NavRail({
         </button>
       </div>
       <nav ref={list} aria-label="Main navigation">
-        {items.map((item) => {
+        {groups.map((group) => (
+        <div key={group.title} className="st-rail-group" role="group" aria-label={group.title}>
+        <div className="st-rail-heading" aria-hidden="true"><span>{group.title}</span></div>
+        {group.items.map((item) => {
           const active = activeId === item.id;
           const className = `st-rail-item${active ? " is-active" : ""}`;
-          const divider = item.id === dividerBefore && <div className="st-rail-divider" />;
           if (!item.hub)
             return (
               <div key={item.id}>
-                {divider}
                 <Link
                   href={item.href}
                   className={className}
@@ -220,7 +230,6 @@ export default function NavRail({
           const isOpen = shown && expanded === item.id;
           return (
             <div key={item.id} data-group={item.id}>
-              {divider}
               <button
                 type="button"
                 className={className}
@@ -257,6 +266,8 @@ export default function NavRail({
             </div>
           );
         })}
+        </div>
+        ))}
       </nav>
       <div className="st-rail-foot">
         <button type="button" className="st-rail-item st-rail-signout" aria-label="Sign out" onClick={onSignOut}>

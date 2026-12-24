@@ -101,10 +101,21 @@
   color: var(--rail-accent);
   font-weight: 650;
 }
-.st-rail-divider {
-  height: 1px;
-  margin: 8px 4px;
-  background: var(--rail-line);
+/* Groups: the heading keeps its height while the rail is closed, where it is a short line, so no row moves when it opens. */
+.st-sidebar .st-rail-heading {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: clamp(22px, 5.2vh, 44px);
+  padding: 0 12px 5px;
+  color: var(--rail-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.st-rail-group:first-child > .st-rail-heading {
+  height: 20px;
 }
 .st-rail-foot {
   flex: none;
@@ -155,6 +166,21 @@
   .st-sidebar :is(.st-rail-item > span, .st-rail-chevron, .st-sidebar-brand .st-brand > span) {
     transition: opacity 0.12s ease, transform 0.16s ease;
   }
+  .st-sidebar .st-rail-heading > span {
+    transition: opacity 0.12s ease;
+  }
+  .st-sidebar:not([data-open]) .st-rail-heading > span {
+    opacity: 0;
+  }
+  .st-sidebar:not([data-open]) .st-rail-group:not(:first-child) > .st-rail-heading::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--rail-line);
+  }
   .st-sidebar:not([data-open]) :is(.st-rail-item > span, .st-rail-chevron, .st-sidebar-brand .st-brand > span) {
     opacity: 0;
   }
@@ -168,11 +194,24 @@
   .st-sidebar > nav {
     padding-block: 2px;
   }
-  .st-rail-divider {
-    margin-block: 4px;
+  .st-sidebar .st-rail-heading {
+    height: 26px;
+  }
+  .st-rail-group:first-child > .st-rail-heading {
+    height: 16px;
+    padding-bottom: 1px;
   }
   .st-rail-foot {
     padding-block: 4px;
+  }
+}
+@media (min-width: 861px) and (max-height: 600px) {
+  .st-sidebar .st-rail-item {
+    height: 33px;
+  }
+  .st-sidebar .st-rail-heading {
+    height: 18px;
+    padding-bottom: 1px;
   }
 }
 /* Map panes and controls stack inside their own map, so they can never cover the open navigation. */

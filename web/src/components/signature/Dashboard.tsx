@@ -25,6 +25,7 @@ import { pageById } from "./navigation";
 import { accentIcon, type Accent } from "./accent";
 import { useDashboardData, useRecentAlerts, useVideoCameras, type DashboardSnapshot } from "./useDashboardData";
 import type { VideoCamera } from "./videoShared";
+import FleetTrends from "./FleetTrends";
 import { useMileageData } from "./useMileageData";
 import { CustomRange } from "./PeriodPicker";
 import { useWorkspace } from "./WorkspaceContext";
@@ -43,6 +44,7 @@ const WIDGETS = [
   ["motion", "Fleet motion", "activity", "green"],
   ["fuel", "Fuel snapshot", "fuel", "teal"],
   ["video", "Video snapshot", "video", "red"],
+  ["trends", "Distance and driving", "chart", "blue"],
   ["connectivity", "Status charts", "dashboard", "blue"],
   ["drivers", "Driver intelligence", "users", "violet"],
   ["telemetry", "Telemetry", "activity", "blue"],
@@ -733,6 +735,7 @@ function FleetDashboard() {
       />
     ),
     video: <VideoSnapshot revision={revision} registered={snapshot?.cameras ?? null} />,
+    trends: <FleetTrends revision={revision} compact />,
     activity: (
       <Activity fleet={fleet} revision={revision} insightsAllowed={canReadFleetInsights(account)} />
     ),

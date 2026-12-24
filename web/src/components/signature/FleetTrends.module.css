@@ -1,0 +1,27 @@
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.head h2 { margin: 0; color: var(--st-ink); font-size: 15px; font-weight: 600; }
+.periods { margin-left: auto; }
+/* Dashboard: the period sits on the section heading's own line. While arranging, that line holds the move buttons. */
+:global(.st-widget:not(.is-arranging)) .inline { width: fit-content; margin: -40px 0 6px auto; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card { display: flex; flex-direction: column; min-width: 0; min-height: 300px; padding: 14px 16px; }
+.title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.title h3 { margin: 0; color: var(--st-ink); font-size: 14px; font-weight: 600; }
+.title p { margin: 2px 0 0; color: var(--st-muted); font-size: 12px; }
+.title > strong { flex: none; color: var(--st-ink); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plot { flex: 1; min-height: 200px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; color: var(--st-secondary); font-size: 12px; list-style: none; }
+.legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.legend strong { margin-left: 4px; color: var(--st-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.empty { display: grid; flex: 1; place-items: center; margin: 0; color: var(--st-muted); font-size: 13px; text-align: center; }
+.bars { display: grid; flex: 1; align-content: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.bars > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; color: var(--st-secondary); font-size: 13px; }
+.bars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars strong { color: var(--st-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bars small { margin-left: 6px; color: var(--st-muted); font-size: 12px; font-weight: 400; }
+.bars i { grid-column: 1 / -1; height: 7px; overflow: hidden; border-radius: 4px; background: var(--st-sunken); }
+.bars i > b { display: block; height: 100%; border-radius: 4px; background: var(--st-amber); }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .card { min-height: 280px; padding: 12px; }
+}
