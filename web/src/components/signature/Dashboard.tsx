@@ -23,7 +23,8 @@ import PageHeader from "./PageHeader";
 import Icon from "./Icon";
 import { pageById } from "./navigation";
 import { accentIcon, type Accent } from "./accent";
-import { useDashboardData, useRecentAlerts, type DashboardSnapshot } from "./useDashboardData";
+import { useDashboardData, useRecentAlerts, useVideoCameras, type DashboardSnapshot } from "./useDashboardData";
+import type { VideoCamera } from "./videoShared";
 import { useMileageData } from "./useMileageData";
 import { CustomRange } from "./PeriodPicker";
 import { useWorkspace } from "./WorkspaceContext";
@@ -41,10 +42,10 @@ import styles from "./Dashboard.module.css";
 const WIDGETS = [
   ["motion", "Fleet motion", "activity", "green"],
   ["fuel", "Fuel snapshot", "fuel", "teal"],
+  ["video", "Video snapshot", "video", "red"],
   ["connectivity", "Status charts", "dashboard", "blue"],
   ["drivers", "Driver intelligence", "users", "violet"],
   ["telemetry", "Telemetry", "activity", "blue"],
-  ["video", "Video snapshot", "video", "red"],
   ["activity", "Recent activity", "history", "amber"],
   ["mileage", "Mileage by vehicle", "truck", "green"],
 ] as const;
@@ -463,6 +464,22 @@ function Mileage({ revision }: { revision: number }) {
     </div>
   );
 }
+/** Camera counts from the video hub: how many exist, are connected now, and may stream. */
+function VideoSnapshot({ revision, registered }: { revision: number; registered: number | null }) {
+  const { cameras, loading } = useVideoCameras(revision);
+  const count = (test: (camera: VideoCamera) => boolean) => (cameras ? cameras.filter(test).length : loading ? "…" : "—");
+  return (
+    <Band
+      items={[
+        { label: "Cameras", accent: "blue", icon: "camera", value: cameras?.length ?? registered ?? "—", href: "/app/video/cameras" },
+        { label: "Connected now", accent: "green", icon: "video", value: count((camera) => camera.online), href: "/app/cctv" },
+        { label: "Offline", accent: "red", icon: "alert", value: count((camera) => !camera.online), href: "/app/video" },
+        { label: "Licensed for video", accent: "violet", icon: "shield", value: count((camera) => camera.videoLicensed), href: "/app/video/events" },
+      ]}
+    />
+  );
+}
+
 export default function Dashboard() {
   const { account } = useWorkspace();
   if (account.roles.includes("PLATFORM_ADMIN")) return <><PageHeader page={pageById("dashboard")!} tenant={false} /><div className="st-grid st-grid-2"><section className="st-card" data-accent="blue"><div className="st-card-head"><h2>Managed accounts</h2></div><div className="st-card-body st-form-stack"><p>View authorised tenants and subaccounts.</p><Link className="st-button st-primary" href="/app/settings/accounts">Open accounts</Link></div></section><section className="st-card" data-accent="violet"><div className="st-card-head"><h2>Licence inventory</h2></div><div className="st-card-body st-form-stack"><p>Manage seats within your delegated account scope.</p><Link className="st-button" href="/app/settings/licences">Open licences</Link></div></section></div></>;
@@ -715,35 +732,7 @@ function FleetDashboard() {
         ]}
       />
     ),
-    video: (
-      <Band
-        items={[
-          {
-            label: "Registered cameras", accent: "blue", icon: "camera",
-            value: snapshot?.cameras ?? "—",
-            href: "/app/video/cameras",
-          },
-          {
-            label: "Streaming", accent: "teal", icon: "video",
-            value: "View streams",
-            href: "/app/cctv",
-            action: true,
-          },
-          {
-            label: "Video events", accent: "red", icon: "clipboard",
-            value: "Review evidence",
-            action: true,
-            href: "/app/video/events",
-          },
-          {
-            label: "Driver scores", accent: "violet", icon: "chart",
-            value: "View scores",
-            action: true,
-            href: "/app/drivers/performance",
-          },
-        ]}
-      />
-    ),
+    video: <VideoSnapshot revision={revision} registered={snapshot?.cameras ?? null} />,
     activity: (
       <Activity fleet={fleet} revision={revision} insightsAllowed={canReadFleetInsights(account)} />
     ),

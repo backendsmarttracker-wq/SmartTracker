@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FiChevronDown, FiLogOut, FiX } from "react-icons/fi";
 import BrandMark from "@/components/BrandMark";
 import { canOpenPage } from "./access";
-import Icon from "./Icon";
+import RailIcon from "./RailIcon";
 import { pageById, type HubDefinition, type PageDefinition } from "./navigation";
 import type { WorkspaceAccount } from "./WorkspaceContext";
 
@@ -212,7 +212,7 @@ export default function NavRail({
                   aria-current={active ? "page" : undefined}
                   onClick={followed}
                 >
-                  <Icon name={item.icon} size={20} />
+                  <RailIcon name={item.icon} />
                   <span>{item.title}</span>
                 </Link>
               </div>
@@ -230,7 +230,7 @@ export default function NavRail({
                 aria-current={active ? "true" : undefined}
                 onClick={() => toggle(item.id)}
               >
-                <Icon name={item.icon} size={20} />
+                <RailIcon name={item.icon} />
                 <span>{item.title}</span>
                 <FiChevronDown className="st-rail-chevron" aria-hidden="true" size={16} />
               </button>

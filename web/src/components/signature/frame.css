@@ -30,7 +30,7 @@
   width: 100%;
   height: 42px;
   margin: 0 0 2px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -43,6 +43,10 @@
 }
 .st-sidebar .st-rail-item > svg {
   flex: none;
+}
+/* The soft half of a two-tone icon: strong enough to read on every sidebar colour. */
+.st-sidebar .st-rail-item > svg [opacity] {
+  opacity: 0.28;
 }
 .st-sidebar .st-rail-item > span {
   flex: 1;

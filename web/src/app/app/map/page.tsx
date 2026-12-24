@@ -851,9 +851,8 @@ function VehicleStatusSummary({
           onClick={() => onChange(active === item.key ? "all" : item.key)}
           style={{ "--status-color": item.color } as React.CSSProperties}
         >
-          <i />
-          {item.label}
-          <strong>{counts[item.key]}</strong>
+          <span><i />{item.label}</span>
+          <strong>{counts[item.key].toLocaleString()}</strong>
         </button>
       ))}
     </div>

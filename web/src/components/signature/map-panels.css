@@ -91,18 +91,17 @@
 .st-live-list-head > .st-search { border-color: var(--st-line); border-radius: 8px; background: var(--st-surface); }
 .st-live-list-head > .st-search:focus-within { border-color: var(--st-focus); }
 
-/* Status filters: one row of compact pills; pressing the active one again shows every vehicle. */
-.st-fleet-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Status filters: always one row of equal cells with the count under its label, so large counts have the whole cell. Pressing the active one again shows every vehicle. */
+.st-fleet-filters { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .st-fleet-filters > button {
-  display: inline-flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 8px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  height: 42px;
+  padding: 0 4px;
   border: 1px solid var(--st-line);
-  border-radius: 28px;
+  border-radius: 10px;
   background: var(--st-surface);
   color: var(--st-secondary);
   font: inherit;
@@ -110,8 +109,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.st-fleet-filters i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--status-color); }
-.st-fleet-filters strong { color: var(--st-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-fleet-filters > button > * { max-width: 100%; overflow: hidden; line-height: 16px; text-overflow: ellipsis; }
+.st-fleet-filters i { display: inline-block; margin-right: 5px; vertical-align: 1px; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--status-color); }
+.st-fleet-filters strong { color: var(--st-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-fleet-filters > button[data-empty="true"] strong { color: var(--st-muted); }
 .st-fleet-filters > button:hover { border-color: var(--status-color); }
 .st-fleet-filters > button[aria-pressed="true"] {
@@ -121,6 +121,12 @@
   font-weight: 600;
 }
 .st-fleet-filters > button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+
+@media (max-width: 400px) {
+  .st-fleet-filters { gap: 4px; }
+  .st-fleet-filters > button { padding: 0 1px; }
+  .st-fleet-filters i { width: 6px; height: 6px; margin-right: 3px; }
+}
 
 .st-live-rows { padding: 0 12px; overscroll-behavior: contain; scrollbar-width: thin; }
 .st-live-skeleton { display: grid; gap: 8px; padding-top: 2px; }
@@ -183,6 +189,10 @@
   cursor: pointer;
 }
 .st-fleet-card-actions > button:hover:not(:disabled) { background: var(--st-blue-soft); color: var(--st-blue); }
+/* Quiet until needed: row actions show on hover, on focus and on the selected vehicle; touch screens always show them. */
+@media (hover: hover) {
+  .st-fleet-card:not(:hover, :focus-within, .is-selected) .st-fleet-card-actions { opacity: 0; }
+}
 .st-fleet-card-actions > button:disabled { opacity: 0.4; cursor: not-allowed; }
 .st-fleet-card-actions > button:focus-visible,
 .st-fleet-card .st-pin:focus-visible { outline: 2px solid var(--st-focus); outline-offset: -1px; }
@@ -195,15 +205,14 @@
 .st-fleet-card-place { display: flex; align-items: center; gap: 5px; height: 17px; min-width: 0; color: var(--st-secondary); font-size: 12px; line-height: 17px; }
 .st-fleet-card-place > svg { flex: none; color: var(--st-muted); }
 .st-fleet-card-place > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-fleet-card-stats { display: flex; gap: 5px; height: 37px; margin-top: 5px; }
-.st-fleet-chip { display: grid; flex: 1 1 auto; align-content: center; min-width: 0; padding: 0 7px; border: 1px solid var(--st-line); border-radius: 8px; }
+.st-fleet-card-stats { display: flex; gap: 14px; height: 37px; margin-top: 5px; border-top: 1px solid var(--st-line); }
+.st-fleet-chip { display: grid; flex: 1 1 auto; align-content: center; min-width: 0; }
 .st-fleet-chip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-fleet-chip > b { font-size: 12.5px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .st-fleet-chip > small { color: var(--st-muted); font-size: 11.5px; line-height: 15px; }
 .st-fleet-chip[data-tone="good"] > b { color: var(--st-green); }
 .st-fleet-chip[data-tone="bad"] > b { color: var(--st-red); }
 /* Not reporting: the tiles are the last known values, so they read as past rather than live. */
-.st-fleet-card-stats[data-last-known] > .st-fleet-chip { border-style: dashed; }
 .st-fleet-card-stats[data-last-known] > .st-fleet-chip:not([data-tone="bad"]) > b { color: var(--st-muted); }
 
 .st-live-reopen {

@@ -5,6 +5,7 @@ import { scopedReadKey, clearScopedReads } from "@/lib/scopedReadCache";
 import { useWorkspace } from "./WorkspaceContext";
 import { rowsFrom, type DataRow } from "./data";
 import { canReadFleetInsights } from "./access";
+import { videoApi, type VideoCamera } from "./videoShared";
 
 export type DashboardSnapshot = {
   generatedAt: string;
@@ -103,4 +104,32 @@ export function useRecentAlerts(page: number, size: number, revision: number) {
   }, [context, scopeKey, page, size, revision]);
   const current = result?.context === context ? result : null;
   return { rows: current?.rows ?? [], total: current?.total ?? 0, page: current?.page ?? 0, loaded: current?.loaded ?? false, error: current?.error ?? "" };
+}
+
+/** Cameras in the selected accounts, re-read with the dashboard and every minute while the page is visible. */
+export function useVideoCameras(revision: number) {
+  const { account, scope } = useWorkspace();
+  const context = scopedReadKey(account, scope, "dashboard-video");
+  const scopeKey = scope === null ? "all" : [...scope].sort().join(",");
+  const [result, setResult] = useState<{ context: string; cameras: VideoCamera[] | null } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      if (scopeKey === "") { setResult({ context, cameras: [] }); return; }
+      const params = new URLSearchParams();
+      if (scopeKey !== "all") scopeKey.split(",").forEach((id) => params.append("organisationId", id));
+      try {
+        const cameras = await videoApi<VideoCamera[]>(`/api/video/hub/cameras?${params}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setResult({ context, cameras: Array.isArray(cameras) ? cameras : null });
+      } catch {
+        // Unknown is shown as a dash; an old count could pass for a live one.
+        if (!controller.signal.aborted) setResult({ context, cameras: null });
+      }
+    }
+    const initial = setTimeout(() => void load(), 0);
+    const interval = setInterval(() => { if (!document.hidden) void load(); }, 60_000);
+    return () => { controller.abort(); clearTimeout(initial); clearInterval(interval); };
+  }, [context, scopeKey, revision]);
+  const current = result?.context === context ? result : null;
+  return { cameras: current?.cameras ?? null, loading: !current };
 }
