@@ -65,6 +65,7 @@ export default function AdminOverviewPage() {
   const [orgs, setOrgs]     = useState<OrgRow[]>([]);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
   async function load() {
@@ -111,7 +112,7 @@ export default function AdminOverviewPage() {
       <div className="flex items-center justify-between">
         <h1 className="sr-only">Platform overview</h1>
         <p className="m-0 text-xs" style={{ color: "var(--st-muted)" }}>Last refreshed: {lastRefresh.toLocaleTimeString()}</p>
-        <button onClick={load} className="st-button">
+        <button onClick={() => { setRefresh((value) => value + 1); void load(); }} className="st-button">
           <FiRefreshCw size={12} className={loading ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
@@ -125,10 +126,8 @@ export default function AdminOverviewPage() {
         <StatCard icon={FiActivity}      label="Accounts with devices" value={String(stats?.orgsWithDevices ?? vehiclesPerOrg.length)}      sub="Have active devices"                               accent="violet"  loading={loading} />
       </div>
 
-      <VideoOperationsPanel />
-
       {/* Charts row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Devices per org */}
         <div className="st-card st-card-body">
           <h2 className="m-0 mb-3 text-sm font-semibold text-[var(--st-ink)]">Devices per account (top 8)</h2>
@@ -168,9 +167,11 @@ export default function AdminOverviewPage() {
             </ResponsiveContainer>
           )}
         </div>
+
+        <VideoOperationsPanel refresh={refresh} />
       </div>
 
-      {/* Bottom tables */}
+      {/* Recent activity */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Recent orgs */}
         <div className="st-card st-card-body">
@@ -180,24 +181,17 @@ export default function AdminOverviewPage() {
           ) : recentOrgs.length === 0 ? (
             <p className="text-xs text-center py-6" style={{ color: "var(--st-muted)" }}>No organisations yet</p>
           ) : (
-            <table className="st-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentOrgs.map((o) => (
-                  <tr key={o.id}>
-                    <td className="st-identity font-medium">{o.name}</td>
-                    <td><StatusBadge status={o.status ?? "Active"} /></td>
-                    <td style={{ color: "var(--st-muted)" }}>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div>
+              {recentOrgs.map((o) => (
+                <div key={o.id} className="flex items-center gap-3 py-2" style={{ borderBottom: "1px solid var(--st-line)" }}>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-semibold text-[var(--st-ink)] truncate">{o.name}</div>
+                    <div className="text-xs" style={{ color: "var(--st-muted)" }}>Created {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}</div>
+                  </div>
+                  <StatusBadge status={o.status ?? "Active"} />
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
@@ -209,8 +203,8 @@ export default function AdminOverviewPage() {
           ) : alerts.length === 0 ? (
             <p className="text-xs text-center py-6" style={{ color: "var(--st-muted)" }}>No alerts recorded yet</p>
           ) : (
-            <div className="space-y-1">
-              {alerts.slice(0, 8).map((a) => (
+            <div>
+              {alerts.slice(0, 5).map((a) => (
                 <div key={a.id} className="flex items-center gap-3 py-2" style={{ borderBottom: "1px solid var(--st-line)" }}>
                   <SeverityDot severity={a.severity ?? a.alertType ?? "INFO"} />
                   <div className="flex-1 min-w-0">

@@ -156,11 +156,20 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
   Optional<TelemetryEvent> findTopByDeviceIdAndVoltageMvIsNotNullOrderByReceivedAtDesc(
       UUID deviceId);
 
-  Optional<TelemetryEvent> findTopByDeviceIdAndVoltageMvBetweenOrderByReceivedAtDesc(
-      UUID deviceId, Integer minimumMv, Integer maximumMv);
+  interface ReportedStatus {
+    Boolean getIgnition(); Integer getVoltageMv(); Integer getGsmSignal(); Boolean getPowerCut(); Boolean getLowInternalBattery();
+    String getVoltageText(); Instant getEventTime();
+  }
 
-  Optional<TelemetryEvent> findTopByDeviceIdAndRawPayloadContainingIgnoreCaseOrderByReceivedAtDesc(
-      UUID deviceId, String rawPayload);
+  /**
+   * Status fields of a tracker's newest reports, newest first. Always page this: it is one short index range read,
+   * whereas searching for "the newest row that has a voltage" reads a tracker's whole history when none exists.
+   */
+  @Query("select t.ignition as ignition,t.voltageMv as voltageMv,t.gsmSignal as gsmSignal,t.powerCut as powerCut,"
+      + "t.lowInternalBattery as lowInternalBattery,t.eventTime as eventTime,"
+      + "(case when t.voltageMv is null and upper(t.rawPayload) like '%BAT VOL%' then t.rawPayload else null end) as voltageText"
+      + " from TelemetryEvent t where t.device.id=:device order by t.eventTime desc,t.receivedAt desc,t.id desc")
+  List<ReportedStatus> findRecentStatus(@Param("device") UUID deviceId,Pageable page);
 
   @Query("select t from TelemetryEvent t where t.device.id in :deviceIds order by t.eventTime desc, t.receivedAt desc, t.id desc")
   List<TelemetryEvent> findRecentForDevices(

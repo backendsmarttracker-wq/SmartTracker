@@ -579,3 +579,8 @@ textarea.st-input {
   .st-table td .st-link,
   .st-table td .st-pin { display: inline-flex; align-items: center; min-height: 32px; min-width: 28px; }
 }
+/* Small phones: the pinned name column leaves room for the pinned actions column beside it. */
+@media (max-width: 480px) {
+  .st-workspace .st-register .st-identity { max-width: 176px; }
+  .st-workspace .st-register thead th.st-row-actions-heading { z-index: 5; }
+}

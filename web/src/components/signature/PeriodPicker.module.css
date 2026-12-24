@@ -1,11 +1,21 @@
-.picker { display: grid; gap: 8px; }
-.segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 2px; padding: 2px; border: 1px solid var(--st-line); border-radius: 28px; background: var(--st-surface); }
-.segmented button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; border: 0; border-radius: 28px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.segmented button:hover { color: var(--st-ink); }
-.segmented button[aria-pressed="true"] { background: var(--st-head); color: var(--st-ink); font-weight: 600; }
-.segmented button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
-.custom { display: grid; grid-template-columns: 1fr; align-items: end; gap: 8px; padding: 10px; border: 1px solid var(--st-line); border-radius: 10px; background: var(--st-surface); }
-.custom label { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--st-muted); }
-.custom > button { justify-self: end; }
-.custom input { min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--st-line); border-radius: 8px; background: var(--st-surface); color: var(--st-ink); font: inherit; font-size: 12px; }
-.custom p { grid-column: 1 / -1; margin: 0; color: var(--st-red); font-size: 12px; }
+.picker { min-width: 0; max-width: 100%; }
+.segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 2px; padding: 2px; border: 1px solid var(--st-line); border-radius: 28px; background: var(--st-surface); }
+/* An applied range is named in its segment, so the presets give it their spare width. */
+.segmented[data-custom] { grid-template-columns: repeat(4, auto) minmax(0, 1fr); }
+.segmented > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 28px; background: transparent; color: var(--st-secondary); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.segmented > button:hover { color: var(--st-ink); }
+.segmented > button[aria-pressed="true"] { background: var(--st-head); color: var(--st-ink); font-weight: 600; }
+.segmented > button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+.trigger { min-width: 0; }
+.trigger > svg { flex: none; }
+.trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.popover { position: fixed; inset: auto; box-sizing: border-box; width: min(288px, calc(100vw - 24px)); margin: 0; padding: 12px; border: 1px solid var(--st-line); border-radius: 14px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); overflow: visible; }
+.popover form { display: grid; gap: 8px; margin: 0; }
+.popover label { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--st-secondary); font-size: 12.5px; font-weight: 500; }
+.popover input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--st-line); border-radius: 8px; background: var(--st-surface); color: var(--st-ink); font: inherit; font-size: 13px; font-weight: 400; }
+.popover input:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 1px; }
+.popover footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.popover p { min-width: 0; margin: 0; color: var(--st-muted); font-size: 12px; line-height: 1.35; }
+.popover p[data-invalid] { color: var(--st-red); }
+@media (max-width: 860px) { .popover footer > button:global(.st-small) { height: 34px; } }

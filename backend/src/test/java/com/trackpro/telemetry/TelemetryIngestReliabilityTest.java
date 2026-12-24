@@ -118,4 +118,20 @@ class TelemetryIngestReliabilityTest {
         var moved=devices.findById(d.getId()).orElseThrow();moved.setDataVisibleFrom(Instant.now());devices.saveAndFlush(moved);
         assertNull(ingestion.lastKnownVoltageMv(devices.findById(d.getId()).orElseThrow()));
     }
+
+    @Test void lastKnownStatusIsReadFromRecentReportsAndFollowsNewOnes(){
+        var d=tracker();Instant start=Instant.now().minusSeconds(200).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        ingestion.ingestPacket(List.of(DeviceFrame.builder().imei(d.getImei()).eventTime(start).ignition(false).powerCut(false).lowInternalBattery(false).gsmSignal(3).rawPayload("BAT VOL:12.6").build()));
+        ingestion.ingestPacket(List.of(fix(d,start.plusSeconds(60),6.5).build()));
+        var latest=composed(d);
+        assertEquals(12600,latest.voltageMv());assertEquals(3,latest.gsmSignal());assertEquals(false,latest.powerCut());assertEquals(false,latest.lowInternalBattery());
+        ingestion.ingestPacket(List.of(DeviceFrame.builder().imei(d.getImei()).eventTime(start.plusSeconds(90)).powerCut(true).lowInternalBattery(true).build()));
+        ingestion.ingestPacket(List.of(fix(d,start.plusSeconds(120),6.6).build()));
+        latest=composed(d);
+        assertEquals(12600,latest.voltageMv());assertEquals(true,latest.powerCut());assertEquals(true,latest.lowInternalBattery());
+    }
+    private com.trackpro.dto.telemetry.TelemetryEventDto composed(DeviceEntity d){
+        return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->ingestion.composeLatestTelemetry(
+            telemetry.findTopByDeviceIdOrderByEventTimeDescReceivedAtDescIdDesc(d.getId()).orElseThrow(),telemetry.findLatestValidPosition(d.getId()).orElse(null)));
+    }
 }

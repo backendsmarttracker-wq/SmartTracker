@@ -453,7 +453,7 @@ export default function AnalyticsPage() {
           ))}
         </div>
 
-        <div className="grid gap-2 p-3 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 p-3 lg:grid-cols-2 xl:grid-cols-3">
           {loading && !insights ? (
             <div className="col-span-full py-6 text-center text-xs font-semibold text-[var(--st-muted,#596b83)]">Checking fleet signals...</div>
           ) : visibleInsights.length === 0 ? (

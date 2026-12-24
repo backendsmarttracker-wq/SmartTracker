@@ -67,16 +67,25 @@ public class TelemetryService {
     private final Optional<AlertRuleCache> alertRuleCache;
     private final TripDetectionService tripDetectionService;
     private final TelemetryIngestGuard ingestGuard;
-    /** Keyed by device and its data-visibility boundary: an ownership transfer changes the boundary and invalidates the entry. */
-    private record CachedVoltage(Instant boundary, Integer voltageMv, Instant expiresAt) {
-        boolean validFor(DeviceEntity device, Instant now) {
-            return java.util.Objects.equals(boundary, device.getDataVisibleFrom()) && (expiresAt == null || now.isBefore(expiresAt));
+    /**
+     * Newest known value of each status field a tracker does not repeat in every report. Keyed by device and its
+     * data-visibility boundary: an ownership transfer changes the boundary and invalidates the entry.
+     */
+    private record LastKnown(Instant boundary, Integer voltageMv, Integer gsmSignal, Boolean ignition, Boolean powerCut,
+                             Boolean lowInternalBattery, Instant expiresAt) {
+        boolean sameOwner(DeviceEntity device) { return java.util.Objects.equals(boundary, device.getDataVisibleFrom()); }
+        /** Values of {@code older} fill only the fields this entry does not know. */
+        LastKnown orElse(LastKnown older) {
+            return new LastKnown(boundary, first(voltageMv, older.voltageMv), first(gsmSignal, older.gsmSignal), first(ignition, older.ignition),
+                    first(powerCut, older.powerCut), first(lowInternalBattery, older.lowInternalBattery), expiresAt);
         }
     }
-    private static final int VOLTAGE_CACHE_LIMIT = 10000;
-    private static final Duration NO_VOLTAGE_CACHE_TTL = Duration.ofSeconds(60);
+    private static final int LAST_KNOWN_CACHE_LIMIT = 10000;
+    private static final Duration LAST_KNOWN_CACHE_TTL = Duration.ofMinutes(5);
+    /** Reports read to find a status field. Never search the whole history: many trackers never send some fields. */
+    static final int LAST_KNOWN_REPORTS = 500;
     private static final Pattern HEX_ONLY = Pattern.compile("[0-9A-Fa-f]*");
-    private final ConcurrentMap<UUID, CachedVoltage> vehicleVoltageCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, LastKnown> lastKnownCache = new ConcurrentHashMap<>();
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired(required = false) private TelemetryRejectionLog rejectionLog;
     /** Newest report per device for fleet-wide reads; maintained under the ingestion lock in this transaction. */
@@ -267,11 +276,10 @@ public class TelemetryService {
         device.setStatus("Online");
         deviceRepository.save(device);
 
-        TelemetryEventDto dto = toDto(event);
+        TelemetryEventDto dto = toLiveDto(event);
 
         com.trackpro.service.CommittedEffects.run(()->{
-            if(isVehicleVoltage(frame.voltageMv()))cacheVoltage(device,frame.voltageMv());
-            else if(frame.rawPayload()!=null&&SMS_BATTERY_VOLTAGE.matcher(frame.rawPayload()).find())vehicleVoltageCache.remove(device.getId());
+            rememberReported(device,frame);
             stateCache.ifPresent(c -> c.put(device.getId(), dto));
         });
 
@@ -502,44 +510,47 @@ public class TelemetryService {
                 dto.id(), dto.deviceId(), dto.imei(), dto.eventTime(), dto.receivedAt(),
                 dto.latitude(), dto.longitude(), dto.altitudeM(), dto.speedKph(), dto.headingDeg(),
                 dto.accuracyM(), dto.satellites(), dto.ignition(), voltageMv,
-                dto.gsmSignal(), dto.odometerM()
+                dto.gsmSignal(), dto.odometerM(), dto.positionTime(), dto.lastCommunicationAt(), dto.powerCut(), dto.lowInternalBattery()
         );
     }
 
-    public Integer resolveVoltageMv(DeviceEntity device, Integer reportedVoltageMv) {
-        if (isVehicleVoltage(reportedVoltageMv)) {
-            cacheVoltage(device, reportedVoltageMv);
-            return reportedVoltageMv;
-        }
-        return lastKnownVoltageMv(device);
-    }
-
-    /**
-     * Last vehicle voltage visible to the device's current account. Absence is cached briefly so history pages
-     * of a tracker that never reports voltage do not repeat the payload search for every row.
-     */
+    /** Last vehicle voltage visible to the device's current account, or null when recent reports carry none. */
     public Integer lastKnownVoltageMv(DeviceEntity device) {
-        UUID deviceId = device.getId();
-        Instant now = Instant.now();
-        CachedVoltage cached = vehicleVoltageCache.get(deviceId);
-        if (cached != null && cached.validFor(device, now)) return cached.voltageMv();
-        Integer stored = telemetryRepository.findTopByDeviceIdAndVoltageMvBetweenOrderByReceivedAtDesc(deviceId, 6000, 100000)
-                .map(TelemetryEvent::getVoltageMv)
-                .or(() -> telemetryRepository.findTopByDeviceIdAndRawPayloadContainingIgnoreCaseOrderByReceivedAtDesc(deviceId, "BAT VOL")
-                        .flatMap(event -> parseSmsBatteryVoltage(event.getRawPayload())))
-                .orElse(null);
-        boundCache();
-        vehicleVoltageCache.put(deviceId, new CachedVoltage(device.getDataVisibleFrom(), stored, stored == null ? now.plus(NO_VOLTAGE_CACHE_TTL) : null));
-        return stored;
+        return lastKnown(device).voltageMv();
     }
 
-    private void cacheVoltage(DeviceEntity device, Integer voltageMv) {
-        boundCache();
-        vehicleVoltageCache.put(device.getId(), new CachedVoltage(device.getDataVisibleFrom(), voltageMv, null));
+    private LastKnown lastKnown(DeviceEntity device) {
+        LastKnown cached = lastKnownCache.get(device.getId());
+        if (cached != null && !cached.sameOwner(device)) cached = null;
+        if (cached != null && Instant.now().isBefore(cached.expiresAt())) return cached;
+        Integer voltageMv = null, gsmSignal = null;
+        Boolean ignition = null, powerCut = null, lowInternalBattery = null;
+        for (var report : telemetryRepository.findRecentStatus(device.getId(), org.springframework.data.domain.PageRequest.of(0, LAST_KNOWN_REPORTS))) {
+            // Newest first: everything from here on was reported under the previous account.
+            if (device.getDataVisibleFrom() != null && report.getEventTime() != null && report.getEventTime().isBefore(device.getDataVisibleFrom())) break;
+            if (voltageMv == null) voltageMv = isVehicleVoltage(report.getVoltageMv()) ? report.getVoltageMv()
+                    : parseSmsBatteryVoltage(report.getVoltageText()).orElse(null);
+            gsmSignal = first(gsmSignal, report.getGsmSignal());
+            ignition = first(ignition, report.getIgnition());
+            powerCut = first(powerCut, report.getPowerCut());
+            lowInternalBattery = first(lowInternalBattery, report.getLowInternalBattery());
+        }
+        LastKnown loaded = new LastKnown(device.getDataVisibleFrom(), voltageMv, gsmSignal, ignition, powerCut, lowInternalBattery,
+                Instant.now().plus(LAST_KNOWN_CACHE_TTL));
+        if (cached != null) loaded = loaded.orElse(cached);
+        if (lastKnownCache.size() >= LAST_KNOWN_CACHE_LIMIT) lastKnownCache.clear();
+        lastKnownCache.put(device.getId(), loaded);
+        return loaded;
     }
 
-    private void boundCache() {
-        if (vehicleVoltageCache.size() >= VOLTAGE_CACHE_LIMIT) vehicleVoltageCache.clear();
+    /** Keeps an already loaded entry current; a device nobody has looked at is loaded on first read. */
+    private void rememberReported(DeviceEntity device, DeviceFrame frame) {
+        lastKnownCache.computeIfPresent(device.getId(), (id, known) -> {
+            if (!known.sameOwner(device)) return null;
+            Integer voltageMv = isVehicleVoltage(frame.voltageMv()) ? frame.voltageMv() : parseSmsBatteryVoltage(frame.rawPayload()).orElse(null);
+            return new LastKnown(known.boundary(), voltageMv, frame.gsmSignal(), frame.ignition(), frame.powerCut(),
+                    frame.lowInternalBattery(), known.expiresAt()).orElse(known);
+        });
     }
 
     public TelemetryEventDto composeLatestTelemetry(TelemetryEvent latestReport, TelemetryEvent latestPosition) {
@@ -548,7 +559,10 @@ public class TelemetryService {
         TelemetryEvent position = latestPosition != null ? latestPosition : report;
         boolean positionFresh = report.getEventTime() == null || position.getEventTime() == null
                 || Math.abs(Duration.between(position.getEventTime(), report.getEventTime()).toMinutes()) < 2;
-        Integer voltageMv = resolveVoltageMv(report.getDevice(), report.getVoltageMv());
+        LastKnown known = lastKnown(report.getDevice());
+        Boolean ignition = first(first(report.getIgnition(), known.ignition()), position.getIgnition());
+        // Without a recent fix a parked vehicle stands still; for a running one the speed is simply not known.
+        Double speedWithoutFix = Boolean.FALSE.equals(ignition) ? Double.valueOf(0.0) : null;
         // A report flagged as an invalid fix never supplies coordinates on its own.
         boolean invalidOnly = latestPosition == null && Boolean.FALSE.equals(report.getGpsFix());
         return new TelemetryEventDto(
@@ -557,15 +571,16 @@ public class TelemetryService {
                 invalidOnly ? null : first(position.getLatitude(), report.getLatitude()),
                 invalidOnly ? null : first(position.getLongitude(), report.getLongitude()),
                 first(position.getAltitudeM(), report.getAltitudeM()),
-                first(report.getSpeedKph(), positionFresh ? position.getSpeedKph() : Double.valueOf(0.0)),
+                first(report.getSpeedKph(), positionFresh ? position.getSpeedKph() : speedWithoutFix),
                 first(position.getHeadingDeg(), report.getHeadingDeg()),
                 first(position.getAccuracyM(), report.getAccuracyM()),
                 first(position.getSatellites(), report.getSatellites()),
-                first(report.getIgnition(), position.getIgnition()),
-                voltageMv,
-                first(report.getGsmSignal(), position.getGsmSignal()),
+                ignition,
+                isVehicleVoltage(report.getVoltageMv()) ? report.getVoltageMv() : known.voltageMv(),
+                first(first(report.getGsmSignal(), known.gsmSignal()), position.getGsmSignal()),
                 calibratedOdometer(report.getDevice(), first(report.getOdometerM(), position.getOdometerM())),
-                invalidOnly?null:position.getEventTime(),report.getDevice().getLastCommunicationAt()==null?report.getReceivedAt():report.getDevice().getLastCommunicationAt()
+                invalidOnly?null:position.getEventTime(),report.getDevice().getLastCommunicationAt()==null?report.getReceivedAt():report.getDevice().getLastCommunicationAt(),
+                first(report.getPowerCut(), known.powerCut()), first(report.getLowInternalBattery(), known.lowInternalBattery())
         );
     }
 
@@ -665,7 +680,21 @@ public class TelemetryService {
                 e.getLatitude(), e.getLongitude(), e.getAltitudeM(),
                 e.getSpeedKph(), e.getHeadingDeg(), e.getAccuracyM(),
                 e.getSatellites(), e.getIgnition(), e.getVoltageMv(),
-                e.getGsmSignal(), e.getOdometerM()
+                e.getGsmSignal(), e.getOdometerM(),
+                e.getLatitude() != null && e.getLongitude() != null ? e.getEventTime() : null, e.getReceivedAt(),
+                e.getPowerCut(), e.getLowInternalBattery()
+        );
+    }
+
+    /** The report as pushed to live screens, with the same calibrated odometer the latest-telemetry reads return. */
+    static TelemetryEventDto toLiveDto(TelemetryEvent e) {
+        TelemetryEventDto dto = toDto(e);
+        return new TelemetryEventDto(
+                dto.id(), dto.deviceId(), dto.imei(), dto.eventTime(), dto.receivedAt(),
+                dto.latitude(), dto.longitude(), dto.altitudeM(), dto.speedKph(), dto.headingDeg(),
+                dto.accuracyM(), dto.satellites(), dto.ignition(), dto.voltageMv(), dto.gsmSignal(),
+                calibratedOdometer(e.getDevice(), e.getOdometerM()),
+                dto.positionTime(), dto.lastCommunicationAt(), dto.powerCut(), dto.lowInternalBattery()
         );
     }
 

@@ -1,0 +1,107 @@
+/* Dashboard-only layout. Doubled class names outrank the shared surface rules whatever order the sheets load in. */
+.hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Summary tiles ---------- */
+/* Every row of tiles in a band takes the height of the tallest one. */
+.band.band { grid-auto-rows: 1fr; }
+.note.note { margin-left: 6px; color: var(--st-muted); font-size: 12px; font-weight: 400; }
+
+/* ---------- Charts and driver directory ---------- */
+.chartCard { display: flex; flex-direction: column; container-type: inline-size; }
+.chartCard > :global(.st-donut) { flex: 1; }
+.directory { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: 12px; padding: 12px 16px 16px; }
+.directory p { margin: 0; color: var(--st-muted); font-size: 12.5px; }
+.directory dl { display: grid; margin: 0; border-top: 1px solid var(--st-line); }
+.directory dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; border-bottom: 1px solid var(--st-line); font-size: 12.5px; }
+.directory dt { min-width: 0; color: var(--st-secondary); }
+.directory dd { margin: 0; color: var(--st-ink); font-weight: 600; }
+/* A smaller ring leaves the legend enough width for its labels on one line. */
+@container (max-width: 380px) {
+  .chartCard > :global(.st-donut) :global(.st-donut-chart) { width: 108px; height: 108px; }
+}
+
+/* ---------- Insights and activity ---------- */
+.feedCard { --feed-row: 54px; display: flex; flex-direction: column; }
+.feed { display: grid; flex: 1 0 auto; grid-auto-rows: minmax(var(--feed-row), 72px); align-content: start; box-sizing: border-box; height: calc(var(--slots) * var(--feed-row)); margin: 6px 0 0; padding: 0 16px; list-style: none; }
+/* Pages of a longer list keep one row height, so the last page does not spread out. */
+.feed[data-paged] { grid-auto-rows: var(--feed-row); }
+.feed > li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; border-bottom: 1px solid var(--st-line); }
+.feed > li:last-child { border-bottom: 0; }
+.tone { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--st-hue) 13%, transparent); color: var(--st-hue); }
+.tone > svg { width: 16px; height: 16px; }
+.feedText { display: flex; flex-direction: column; justify-content: center; align-self: stretch; min-width: 0; color: inherit; }
+.feedText > strong { overflow: hidden; color: var(--st-ink); font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.feedText > small { overflow: hidden; color: var(--st-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+a.feedText:hover > strong { color: var(--st-blue); }
+a.feedText:focus-visible { outline: 2px solid var(--st-focus); outline-offset: -2px; border-radius: 6px; }
+.time { display: grid; justify-items: end; color: var(--st-secondary); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.time > span { color: var(--st-muted); }
+.ask.ask { width: 34px; height: 34px; color: var(--st-blue); }
+.ask.ask:hover { background: var(--st-blue-soft); color: var(--st-blue); }
+.ask > svg { width: 16px; height: 16px; }
+.empty { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; min-height: calc(var(--slots) * var(--feed-row) + 6px); padding: 16px; color: var(--st-muted); font-size: 12.5px; text-align: center; }
+.empty > svg { box-sizing: content-box; width: 18px; height: 18px; margin-bottom: 6px; padding: 9px; border-radius: 50%; background: var(--st-sunken); color: var(--st-secondary); }
+.empty > strong { color: var(--st-ink); font-size: 13.5px; font-weight: 600; }
+.empty > p { margin: 0; }
+.skeleton > i { align-self: center; height: 32px; border-radius: 8px; background: var(--st-sunken); animation: feed-pulse 1.2s ease-in-out infinite; }
+@keyframes feed-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .skeleton > i { animation: none; } }
+
+/* ---------- Footer shared by the paged cards ---------- */
+.footer.footer.footer.footer { flex: none; flex-wrap: nowrap; align-items: center; min-height: 49px; box-sizing: border-box; margin-top: auto; padding: 8px 16px; border-top: 1px solid var(--st-line); color: var(--st-secondary); }
+.footer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footer small { color: var(--st-muted); font-size: 12px; }
+.footer > :global(.st-pagination) { flex: none; flex-wrap: nowrap; }
+
+/* ---------- Mileage ---------- */
+.mileage { display: flex; flex-direction: column; }
+.mileage .custom { flex: 0 1 auto; min-width: 0; }
+.mileageTable { padding: 10px 12px 6px; }
+.mileageTable[data-paged] { min-height: calc(6 * 46px + 16px); }
+.mileageTable > table { table-layout: fixed; }
+.tripsCol { width: 90px; }
+.distanceCol { width: 50%; }
+.trips { color: var(--st-muted); }
+.mileageTable.mileageTable :global(.st-mileage-distance) > i { flex: 1; width: auto; max-width: none; height: 8px; }
+.mileageTable td[colspan] { white-space: normal; }
+.vehicle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vehicle.vehicle.vehicle > :global(.st-link) { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
+.vehicle > small { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  /* Same two columns as the motion tiles; four would squeeze the figures beside the sidebar. */
+  .band.band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  /* Two charts share a row here, so the directory takes the whole next one instead of leaving a hole beside it. */
+  .charts > :last-child { grid-column: 1 / -1; }
+  .charts .directory { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 8px 24px; }
+  .charts .directory > p { grid-column: 1 / -1; }
+}
+@media (max-width: 860px) {
+  /* Cards stack, so each keeps its own height; the second line may wrap once instead of hiding text a mouse could reveal. */
+  .feedCard { --feed-row: 62px; }
+  .feed { height: auto; grid-auto-rows: var(--feed-row); }
+  .feed[data-paged] { min-height: calc(var(--slots) * var(--feed-row)); }
+  .feed > li { gap: 10px; }
+  .feedText > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .empty { min-height: 170px; }
+  .mileage.mileage :global(.st-tabs) { flex: 1 1 100%; }
+  .mileage.mileage :global(.st-search) { flex-basis: 120px; }
+  .mileage.mileage :global(.st-toolbar-right) > button:global(.st-button.st-small) { height: 36px; }
+}
+@media (max-width: 480px) {
+  /* Room for the label: the whole tile is the link, so its arrow can go. */
+  .band.band > .action.action[data-accent] { padding-right: 10px; }
+  .action.action > svg { display: none; }
+  .mileage.mileage :global(.st-tabs) { gap: 4px; }
+  .mileage.mileage :global(.st-tabs) > button { padding: 0 11px; }
+  /* The plate comes first: the name goes under it instead of sharing its line. */
+  .vehicle { flex-direction: column; align-items: flex-start; gap: 0; }
+  .vehicle.vehicle.vehicle > :global(.st-link) { max-width: 100%; line-height: 20px; }
+  .vehicle > small { max-width: 100%; line-height: 16px; }
+  .tripsCol { width: 74px; }
+  .distanceCol { width: 40%; }
+  .mileageTable.mileageTable :global(.st-mileage-distance) { flex-direction: column-reverse; align-items: stretch; gap: 4px; }
+  .mileageTable.mileageTable :global(.st-mileage-distance) > i { flex: none; height: 5px; }
+}

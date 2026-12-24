@@ -1,22 +1,31 @@
 "use client";
 import Modal from "./Modal";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createElement, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  FiAlertCircle,
+  FiAlertTriangle,
   FiArrowDown,
   FiArrowUp,
   FiArrowUpRight,
   FiCheck,
+  FiChevronLeft,
+  FiChevronRight,
   FiDownload,
+  FiInfo,
   FiSettings,
   FiX,
 } from "react-icons/fi";
+import { LuSparkles } from "react-icons/lu";
+import { alertIcon } from "@/lib/alertIcon";
+import { alertLabel, severityLabel } from "@/lib/alertLabel";
 import PageHeader from "./PageHeader";
 import Icon from "./Icon";
 import { pageById } from "./navigation";
 import { accentIcon, type Accent } from "./accent";
-import { useDashboardData } from "./useDashboardData";
+import { useDashboardData, useRecentAlerts, type DashboardSnapshot } from "./useDashboardData";
 import { useMileageData } from "./useMileageData";
+import { CustomRange } from "./PeriodPicker";
 import { useWorkspace } from "./WorkspaceContext";
 import { canReadModule, canReadFleetInsights } from "./access";
 import {
@@ -25,7 +34,9 @@ import {
   rowsFrom,
   textOf,
   csvDownload,
+  type DataRow,
 } from "./data";
+import styles from "./Dashboard.module.css";
 
 const WIDGETS = [
   ["motion", "Fleet motion", "activity", "green"],
@@ -43,14 +54,17 @@ function Donut({
   label,
   values,
   accent,
+  ready,
 }: {
   label: string;
   values: { label: string; value: number; color: string }[];
   accent?: Accent;
+  /** False until the figures arrive, so an unloaded chart does not read as zero devices. */
+  ready: boolean;
 }) {
   const total = values.reduce((sum, item) => sum + item.value, 0);
   return (
-    <article className="st-card" data-accent={accent}>
+    <article className={`st-card ${styles.chartCard}`} data-accent={accent}>
       <div className="st-card-head">
         <h2>{label}</h2>
       </div>
@@ -91,7 +105,7 @@ function Donut({
             })}
           </svg>
           <span>
-            <strong>{total}</strong>
+            <strong>{ready ? total : "—"}</strong>
             <small>devices</small>
           </span>
         </div>
@@ -100,9 +114,9 @@ function Donut({
             <div key={item.label}>
               <i style={{ background: item.color }} />
               <span>{item.label}</span>
-              <strong>{item.value}</strong>
+              <strong>{ready ? item.value : "—"}</strong>
               <small>
-                {total ? Math.round((item.value / total) * 100) : 0}%
+                {ready ? `${total ? Math.round((item.value / total) * 100) : 0}%` : ""}
               </small>
             </div>
           ))}
@@ -125,12 +139,17 @@ function Band({
   }[];
 }) {
   return (
-    <div className="st-band">
+    <div className={`st-band ${styles.band}`}>
       {items.map((item) => {
         const body = (
           <>
             {item.action ? (
               <>
+                {item.accent && (
+                  <i className="st-accent-chip" aria-hidden="true">
+                    <Icon name={item.icon ?? accentIcon[item.accent]} size={16} />
+                  </i>
+                )}
                 <strong>{item.label}</strong>
                 <span>{item.value}</span>
                 <FiArrowUpRight
@@ -146,17 +165,16 @@ function Band({
                   </i>
                 )}
                 <span>{item.label}</span>
-                <strong>{item.value}</strong>
+                <strong>{item.value}{item.note && <small className={styles.note}>{item.note}</small>}</strong>
               </>
             )}
-            {item.note && <small>{item.note}</small>}
           </>
         );
         return item.href ? (
           <Link
             href={item.href}
             key={item.label}
-            className={item.action ? "st-band-action" : undefined}
+            className={item.action ? `st-band-action ${styles.action}` : undefined}
             data-accent={item.accent}
           >
             {body}
@@ -168,50 +186,185 @@ function Band({
     </div>
   );
 }
+const PAGE_ROWS = 6;
+/** Card footer shared by the paged dashboard lists: "1–6 of 24", an optional note, and previous/next. `page` is zero-based. */
+function Pager({ page, total, noun, loaded, note, onPage }: { page: number; total: number; noun: string; loaded: boolean; note?: string; onPage: (page: number) => void }) {
+  const last = Math.min(total, (page + 1) * PAGE_ROWS);
+  return (
+    <div className={`st-table-footer ${styles.footer}`}>
+      <span>
+        {!loaded ? "—" : total ? `${(page * PAGE_ROWS + 1).toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}` : `0 ${noun}`}
+        {note && <small title={note}> · {note}</small>}
+      </span>
+      <div className="st-pagination">
+        <button type="button" aria-label={`Previous ${noun}`} title="Previous" disabled={page <= 0} onClick={() => onPage(page - 1)}><FiChevronLeft aria-hidden="true" /></button>
+        <button type="button" aria-label={`Next ${noun}`} title="Next" disabled={last >= total} onClick={() => onPage(page + 1)}><FiChevronRight aria-hidden="true" /></button>
+      </div>
+    </div>
+  );
+}
+type FeedItem = { id: string; tone: Accent; icon: ReactNode; severity?: string; title: string; detail: string; href?: string; end: ReactNode };
+/** One activity card. Both cards get the same `slots`, so they keep one height on every page. */
+function FeedCard({ title, link, accent, items, slots, paged, state, footer }: { title: string; link: ReactNode; accent: Accent; items: FeedItem[]; slots: number; paged: boolean; state: { loading: boolean; empty: ReactNode }; footer: ReactNode }) {
+  return (
+    <article className={`st-card ${styles.feedCard}`} data-accent={accent} style={{ "--slots": slots } as CSSProperties}>
+      <div className="st-card-head"><h2>{title}</h2>{link}</div>
+      {items.length ? (
+        <ul className={styles.feed} data-paged={paged || undefined}>
+          {items.map((item) => {
+            const text = <><strong title={item.title}>{item.title}</strong><small title={item.detail}>{item.detail}</small></>;
+            return (
+              <li key={item.id} data-accent={item.tone}>
+                <span className={styles.tone} title={item.severity && `${item.severity} severity`}>{item.icon}{item.severity && <span className={styles.hidden}>{item.severity} severity</span>}</span>
+                {item.href ? <Link href={item.href} className={styles.feedText}>{text}</Link> : <div className={styles.feedText}>{text}</div>}
+                {item.end}
+              </li>
+            );
+          })}
+        </ul>
+      ) : state.loading ? (
+        <div className={`${styles.feed} ${styles.skeleton}`} data-paged role="status" aria-label={`Loading ${title.toLowerCase()}`}>{Array.from({ length: slots }, (_, index) => <i key={index} />)}</div>
+      ) : (
+        <div className={styles.empty} role="status">{state.empty}</div>
+      )}
+      {footer}
+    </article>
+  );
+}
+const severityTone = (value: unknown): Accent => {
+  const level = String(value ?? "").toUpperCase();
+  return level === "CRITICAL" || level === "HIGH" ? "red" : level === "MEDIUM" ? "amber" : level === "LOW" ? "blue" : "slate";
+};
+const vehicleOnMap = (id: unknown) => id ? `/app/map?vehicle=${encodeURIComponent(String(id))}` : undefined;
+/** The time alone for today; the day as well for anything older. */
+function AlertTime({ value }: { value: unknown }) {
+  const date = new Date(String(value ?? "")), now = new Date();
+  if (!Number.isFinite(date.getTime())) return <span className={styles.time}>—</span>;
+  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <time className={styles.time} dateTime={date.toISOString()} title={date.toLocaleString()}>
+      {date.toDateString() !== now.toDateString() && <span>{date.toLocaleDateString([], { day: "numeric", month: "short", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" })}</span>}
+      {time}
+    </time>
+  );
+}
+function insightItem(row: DataRow): FeedItem {
+  const title = textOf(row.title, "Fleet insight"), detail = textOf(row.summary, textOf(row.entityName)), tone = severityTone(row.severity);
+  return {
+    id: String(row.id), tone, title, detail,
+    severity: row.severity ? severityLabel(row.severity) : undefined,
+    icon: tone === "red" ? <FiAlertTriangle aria-hidden="true" /> : tone === "amber" ? <FiAlertCircle aria-hidden="true" /> : <FiInfo aria-hidden="true" />,
+    href: String(row.entityType ?? "").toUpperCase() === "VEHICLE" ? vehicleOnMap(row.entityId) : undefined,
+    end: (
+      <button
+        type="button"
+        className={`st-icon-button ${styles.ask}`}
+        aria-label={`Ask AI Assistant about: ${title}. ${detail}`}
+        title="Ask AI Assistant"
+        onClick={() => window.dispatchEvent(new CustomEvent("fleet-ai:ask", { detail: { question: `Explain this fleet insight: ${title}. ${detail}` } }))}
+      >
+        <LuSparkles aria-hidden="true" />
+      </button>
+    ),
+  };
+}
+function alertItem(row: DataRow): FeedItem {
+  const type = read(row, "alertType", "type"), label = alertLabel(type), title = textOf(row.message, label);
+  return {
+    id: String(row.id), tone: severityTone(row.severity), title,
+    detail: textOf(row.vehicle, title === label ? "Open on the map" : label),
+    severity: row.severity ? severityLabel(row.severity) : undefined,
+    icon: createElement(alertIcon(type), { "aria-hidden": true }),
+    href: vehicleOnMap(row.deviceId),
+    end: <AlertTime value={row.alertTime} />,
+  };
+}
+/** Fleet insights beside the alert feed: same rows, same page size, same height. */
+function Activity({ fleet, revision, insightsAllowed }: { fleet: { snapshot: DashboardSnapshot | null; insights: DataRow | null; insightsUnavailable: boolean }; revision: number; insightsAllowed: boolean }) {
+  const [insightPage, setInsightPage] = useState(0), [alertPage, setAlertPage] = useState(0);
+  const feed = useRecentAlerts(alertPage, PAGE_ROWS, revision);
+  // If the feed cannot be read, the latest alerts in the dashboard snapshot still page, without vehicle names.
+  const recent = fleet.snapshot?.recentActivity ?? [], fallback = !feed.loaded && Boolean(feed.error) && recent.length > 0;
+  const recentPage = Math.min(alertPage, Math.max(0, Math.ceil(recent.length / PAGE_ROWS) - 1));
+  const alerts = fallback ? { rows: recent.slice(recentPage * PAGE_ROWS, (recentPage + 1) * PAGE_ROWS), total: recent.length, page: recentPage } : feed;
+  const alertsLoaded = feed.loaded || fallback;
+
+  const insights = rowsFrom(fleet.insights?.topInsights);
+  const open = Object.values((fleet.insights?.summary ?? {}) as Record<string, unknown>).reduce<number>((sum, count) => sum + (numeric(count) ?? 0), 0);
+  const insightIndex = Math.min(insightPage, Math.max(0, Math.ceil(insights.length / PAGE_ROWS) - 1));
+  const insightsLoading = !fleet.insights && !fleet.insightsUnavailable;
+
+  const waiting = (insightsAllowed && insightsLoading) || (!alertsLoaded && !feed.error);
+  const slots = waiting ? PAGE_ROWS : Math.max(3, Math.min(PAGE_ROWS, Math.max(alerts.total, insightsAllowed ? insights.length : 0)));
+  return (
+    <div className={`st-grid${insightsAllowed ? " st-grid-2" : ""}`}>
+      {insightsAllowed && (
+        <FeedCard
+          title="Fleet insights"
+          accent="blue"
+          link={<Link href="/app/analytics" className="st-link">View all</Link>}
+          items={insights.slice(insightIndex * PAGE_ROWS, (insightIndex + 1) * PAGE_ROWS).map(insightItem)}
+          slots={slots}
+          paged={insights.length > PAGE_ROWS}
+          state={{ loading: insightsLoading, empty: fleet.insightsUnavailable ? <><FiAlertCircle aria-hidden="true" /><strong>Fleet insights are unavailable</strong><p>They will return here as soon as they can be read.</p></> : <><FiCheck aria-hidden="true" /><strong>No open insights</strong><p>Nothing in your fleet needs attention.</p></> }}
+          footer={<Pager page={insightIndex} total={insights.length} noun="insights" loaded={fleet.insights !== null} note={open > insights.length ? `most severe of ${open.toLocaleString()} open` : undefined} onPage={setInsightPage} />}
+        />
+      )}
+      <FeedCard
+        title="Recent activity"
+        accent="red"
+        link={<Link href="/app/alerts" className="st-link">View alerts</Link>}
+        items={alerts.rows.map(alertItem)}
+        slots={slots}
+        paged={alerts.total > PAGE_ROWS}
+        state={{ loading: !alertsLoaded && !feed.error, empty: alertsLoaded ? <><Icon name="bell" size={18} /><strong>No recent alerts</strong><p>New alerts from your vehicles appear here.</p></> : <><FiAlertCircle aria-hidden="true" /><strong>Alerts are unavailable</strong><p>They will return here as soon as they can be read.</p></> }}
+        footer={<Pager page={alerts.page} total={alerts.total} noun="alerts" loaded={alertsLoaded} note={fallback ? "latest only" : feed.error && feed.loaded ? "not updated" : undefined} onPage={setAlertPage} />}
+      />
+    </div>
+  );
+}
 function Mileage({ revision }: { revision: number }) {
   const { scope } = useWorkspace();
   const [period, setPeriod] = useState("Today"),
     [query, setQuery] = useState(""),
-    [from, setFrom] = useState(""),
-    [to, setTo] = useState("");
+    [custom, setCustom] = useState<{ from: string; to: string } | null>(null),
+    [page, setPage] = useState(0);
   const dates = useMemo(() => {
+    if (period === "Custom" && custom) return custom;
     const end = new Date(revision);
     const start = new Date(end);
     start.setHours(0, 0, 0, 0);
     if (period === "7D") start.setDate(start.getDate() - 6);
     if (period === "30D") start.setDate(start.getDate() - 29);
-    if (period === "Custom") {
-      if (!from || !to) return null;
-      return {
-        from: new Date(from).toISOString(),
-        to: new Date(to).toISOString(),
-      };
-    }
     return { from: start.toISOString(), to: end.toISOString() };
-  }, [period, from, to, revision]);
-  const { rows, loading, error, hasMore, loadingMore, loadMore, total } = useMileageData(dates, scope, query);
-  const filtered = rows.filter((row) =>
-      [row.vehiclePlate, row.name]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-    ),
-    max = Math.max(1, ...filtered.map((row) => numeric(row.distanceKm) ?? 0));
+  }, [period, custom, revision]);
+  // One page ahead, so Next is ready before it is pressed.
+  const { rows, loading, error, total, retry } = useMileageData(dates, scope, query, period === "Custom" ? `${dates.from}/${dates.to}` : period, (page + 2) * PAGE_ROWS);
+  const index = Math.min(page, Math.max(0, Math.ceil(total / PAGE_ROWS) - 1)),
+    visible = rows.slice(index * PAGE_ROWS, (index + 1) * PAGE_ROWS),
+    max = Math.max(1, ...rows.map((row) => numeric(row.distanceKm) ?? 0));
   return (
-    <div className="st-card">
-      {/* One header row: period, search and export (the toolbar no longer stacks under the tabs). */}
+    <div className={`st-card ${styles.mileage}`}>
+      {/* One header row: period, search and export. A custom range is chosen in a popover. */}
       <div className="st-card-head st-mileage-head">
-        <div className="st-tabs" aria-label="Mileage period">
-          {["Today", "7D", "30D", "Custom"].map((value) => (
+        <div className="st-tabs" role="group" aria-label="Mileage period">
+          {["Today", "7D", "30D"].map((value) => (
             <button
               key={value}
+              type="button"
               className={period === value ? "is-active" : ""}
               aria-pressed={period === value}
-              onClick={() => setPeriod(value)}
+              onClick={() => { setPeriod(value); setPage(0); }}
             >
               {value}
             </button>
           ))}
+          <CustomRange
+            value={dates}
+            active={period === "Custom"}
+            className={`${styles.custom}${period === "Custom" ? " is-active" : ""}`}
+            onApply={(range) => { setCustom(range); setPeriod("Custom"); setPage(0); }}
+          />
         </div>
         <label className="st-search">
           <Icon name="truck" size={15} />
@@ -219,19 +372,21 @@ function Mileage({ revision }: { revision: number }) {
             aria-label="Search mileage by vehicle"
             placeholder="Search vehicles"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            maxLength={200}
+            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
           />
         </label>
         <div className="st-toolbar-right">
           <button
+            type="button"
             className="st-button st-small"
-            title="Distance covered: odometer where reported, otherwise GPS"
+            title={`${rows.length < total ? `Exports the first ${rows.length} of ${total} vehicles, longest distance first. ` : ""}Distance covered: odometer where reported, otherwise GPS`}
             disabled={loading || !rows.length}
             onClick={() =>
               csvDownload(
                 "vehicle-mileage.csv",
                 ["Vehicle", "Trips", "Distance (km)"],
-                filtered.map((row) => [
+                rows.map((row) => [
                   row.vehiclePlate ?? row.name,
                   row.tripCount,
                   row.distanceKm,
@@ -244,37 +399,10 @@ function Mileage({ revision }: { revision: number }) {
           </button>
         </div>
       </div>
-      {period === "Custom" && (
-        <div className="st-card-body st-form-grid">
-          <label className="st-field">
-            <span>From</span>
-            <input
-              className="st-input"
-              type="datetime-local"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </label>
-          <label className="st-field">
-            <span>To</span>
-            <input
-              className="st-input"
-              type="datetime-local"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-        </div>
-      )}
-      <div
-        className="st-mileage-scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="Mileage by vehicle; scroll for more rows"
-        onScroll={(event) => { const element = event.currentTarget; if (element.scrollTop + element.clientHeight >= element.scrollHeight - 100) loadMore(); }}
-      >
+      <div className={styles.mileageTable} data-paged={loading || total > PAGE_ROWS || undefined}>
         <table className="st-table">
-          <thead>
+          <colgroup><col /><col className={styles.tripsCol} /><col className={styles.distanceCol} /></colgroup>
+          <thead className="sr-only">
             <tr>
               <th>Vehicle</th>
               <th className="st-number">Trips</th>
@@ -282,66 +410,56 @@ function Mileage({ revision }: { revision: number }) {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={3}>Loading mileage…</td>
-              </tr>
-            ) : error ? (
+            {!visible.length ? (
               <tr>
                 <td colSpan={3} role="status">
-                  {error}
-                </td>
-              </tr>
-            ) : !filtered.length ? (
-              <tr>
-                <td colSpan={3}>
-                  {period === "Custom" && !dates
-                    ? "Choose a date range."
-                    : "No mileage recorded for this scope."}
+                  {error ? <>{error} <button type="button" className="st-button st-small" onClick={retry}>Retry</button></> : loading || total > 0 ? "Loading mileage…" : query.trim() ? "No vehicles match this search." : "No mileage recorded for this scope."}
                 </td>
               </tr>
             ) : (
-              filtered.map((row) => (
-                <tr key={String(row.deviceId)}>
-                  <td>
-                    <Link
-                      className="st-link"
-                      href={`/app/map?vehicle=${encodeURIComponent(String(row.deviceId))}`}
-                    >
-                      {textOf(row.vehiclePlate ?? row.name)}
-                    </Link>
-                    {row.vehiclePlate && String(row.name ?? "").trim().toLowerCase() !== String(row.vehiclePlate).trim().toLowerCase() ? (
-                      <small>{textOf(row.name)}</small>
-                    ) : null}
-                  </td>
-                  <td className="st-number">{textOf(row.tripCount)}</td>
-                  <td className="st-number">
-                    <div className="st-mileage-distance">
-                      {row.distanceKm != null && (
-                        <i>
-                          <span
-                            style={{
-                              width:
-                                ((numeric(row.distanceKm) ?? 0) / max) * 100 +
-                                "%",
-                            }}
-                          />
-                        </i>
-                      )}
-                      <strong>
-                        {row.distanceKm == null
-                          ? "—"
-                          : `${Number(row.distanceKm).toLocaleString(undefined, { maximumFractionDigits: 1 })} km`}
-                      </strong>
-                    </div>
-                  </td>
-                </tr>
-              ))
+              visible.map((row) => {
+                const plate = textOf(row.vehiclePlate ?? row.name), name = String(row.name ?? "").trim();
+                return (
+                  <tr key={String(row.deviceId)}>
+                    <td>
+                      <div className={styles.vehicle}>
+                        <Link className="st-link" title={plate} href={vehicleOnMap(row.deviceId) ?? "/app/map"}>
+                          {plate}
+                        </Link>
+                        {row.vehiclePlate && name && name.toLowerCase() !== String(row.vehiclePlate).trim().toLowerCase() ? (
+                          <small title={name}>{name}</small>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className={`st-number ${styles.trips}`}>{textOf(row.tripCount)}{row.tripCount != null && (Number(row.tripCount) === 1 ? " trip" : " trips")}</td>
+                    <td className="st-number">
+                      <div className="st-mileage-distance">
+                        {row.distanceKm != null && (
+                          <i>
+                            <span
+                              style={{
+                                width:
+                                  ((numeric(row.distanceKm) ?? 0) / max) * 100 +
+                                  "%",
+                              }}
+                            />
+                          </i>
+                        )}
+                        <strong>
+                          {row.distanceKm == null
+                            ? "—"
+                            : `${Number(row.distanceKm).toLocaleString(undefined, { maximumFractionDigits: 1 })} km`}
+                        </strong>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
-        {hasMore && <button className="st-button st-small st-mileage-more" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading more…" : `Load more vehicles (${rows.length} of ${total})`}</button>}
       </div>
+      <Pager page={index} total={total} noun="vehicles" loaded={!loading && (rows.length > 0 || !error)} note={error && visible.length ? "not updated" : undefined} onPage={setPage} />
     </div>
   );
 }
@@ -358,15 +476,16 @@ function FleetDashboard() {
     [draft, setDraft] = useState<Layout | null>(null),
     [arranging, setArranging] = useState(false),
     [drag, setDrag] = useState<string | null>(null),
-    [activityPage, setActivityPage] = useState(1),
     [revision, setRevision] = useState(() => Date.now());
   function refresh() {
     fleet.refresh();
     setRevision(Date.now());
   }
   useEffect(() => {
-    const timer = setInterval(() => setRevision(Date.now()), 30000);
-    return () => clearInterval(timer);
+    const tick = () => { if (!document.hidden) setRevision(Date.now()); };
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
   const key = "st-dashboard-layout:" + account.id;
   useEffect(() => {
@@ -397,11 +516,6 @@ function FleetDashboard() {
   }, [key]);
   const snapshot = fleet.snapshot;
   const counts = snapshot?.fleet.motion ?? { moving: 0, idle: 0, stopped: 0, inactive: 0 };
-  const alerts = snapshot?.recentActivity ?? [];
-  const activityIndex = Math.min(
-    activityPage,
-    Math.max(1, Math.ceil(alerts.length / 6)),
-  );
   const seenCount = snapshot?.fleet.reporting ?? 0;
   const fresh = snapshot?.fleet.online ?? 0;
   const fmt = (n: number) =>
@@ -490,16 +604,17 @@ function FleetDashboard() {
             value: snapshot?.fuel?.averagePercent != null
               ? snapshot.fuel.lowFuel
               : "—",
-            note: "Below 15%",
+            note: "below 15%",
             href: "/app/fuel-monitoring",
           },
         ]}
       />
     ),
     connectivity: (
-      <div className="st-grid st-grid-3">
+      <div className={`st-grid st-grid-3 ${styles.charts}`}>
         <Donut
           label="Device connectivity"
+          ready={snapshot !== null}
           accent="teal"
           values={[
             { label: "Online", value: fresh, color: "#0ea5a4" },
@@ -513,6 +628,7 @@ function FleetDashboard() {
         />
         <Donut
           label="Fleet motion"
+          ready={snapshot !== null}
           accent="green"
           values={[
             { label: "Moving", value: counts.moving, color: "#159957" },
@@ -521,21 +637,25 @@ function FleetDashboard() {
             { label: "Inactive", value: counts.inactive, color: "#8b5cf6" },
           ]}
         />
-        <article className="st-card" data-accent="violet">
+        <article className={`st-card ${styles.chartCard}`} data-accent="violet">
           <div className="st-card-head">
             <h2>Driver directory</h2>
             <Link href="/app/drivers" className="st-link">
               Drivers
             </Link>
           </div>
-          <div className="st-card-body">
-            <strong className="st-large-figure">
-              {snapshot?.drivers.total ?? "—"}
-            </strong>
-            <p className="st-muted">Registered drivers</p>
-            <p className="st-muted">
-              Vehicle assignments are managed in the driver directory.
-            </p>
+          <div className={styles.directory}>
+            <div>
+              <strong className="st-large-figure">
+                {snapshot?.drivers.total ?? "—"}
+              </strong>
+              <p>Registered drivers</p>
+            </div>
+            <dl>
+              <div><dt>With a driving score</dt><dd>{snapshot?.drivers.scored ?? "—"}</dd></div>
+              <div><dt>Not scored yet</dt><dd>{snapshot ? Math.max(0, snapshot.drivers.total - snapshot.drivers.scored) : "—"}</dd></div>
+            </dl>
+            <p>Vehicle assignments are managed in the driver directory.</p>
           </div>
         </article>
       </div>
@@ -550,7 +670,7 @@ function FleetDashboard() {
             href: "/app/drivers",
           },
           {
-            label: "Driver performance", accent: "violet",
+            label: "Driver performance", accent: "violet", icon: "chart",
             value: "View scores",
             action: true,
             href: "/app/drivers/performance",
@@ -574,7 +694,7 @@ function FleetDashboard() {
     telemetry: (
       <Band
         items={[
-          { label: "Reporting vehicles", value: seenCount, accent: "blue", icon: "truck" },
+          { label: "Reporting vehicles", value: snapshot?.fleet.reporting ?? "—", accent: "blue", icon: "truck" },
           {
             label: "Average speed", accent: "green", icon: "gauge",
             value: snapshot?.fleet.averageSpeedKph != null
@@ -604,19 +724,19 @@ function FleetDashboard() {
             href: "/app/video/cameras",
           },
           {
-            label: "Streaming", accent: "teal",
+            label: "Streaming", accent: "teal", icon: "video",
             value: "View streams",
             href: "/app/cctv",
             action: true,
           },
           {
-            label: "Video events", accent: "red",
+            label: "Video events", accent: "red", icon: "clipboard",
             value: "Review evidence",
             action: true,
             href: "/app/video/events",
           },
           {
-            label: "Driver scores", accent: "violet",
+            label: "Driver scores", accent: "violet", icon: "chart",
             value: "View scores",
             action: true,
             href: "/app/drivers/performance",
@@ -625,93 +745,7 @@ function FleetDashboard() {
       />
     ),
     activity: (
-      <div className={`st-grid st-activity-grid${canReadFleetInsights(account) ? " st-grid-2" : ""}`}>
-        {canReadFleetInsights(account) && <article className="st-card" data-accent="blue">
-          <div className="st-card-head">
-            <h2>Fleet insights</h2>
-            <Link href="/app/analytics" className="st-link">
-              View all
-            </Link>
-          </div>
-          <div className="st-card-body">
-            {rowsFrom(fleet.insights?.topInsights)
-              .slice(0, 4)
-              .map((row) => (
-                <div key={String(row.id)} className="st-activity-item">
-                  <strong>{textOf(row.title)}</strong>
-                  <p className="st-muted">{textOf(row.summary)}</p>
-                  <button
-                    className="st-button st-small"
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("fleet-ai:ask", {
-                          detail: {
-                            question: `Explain this fleet insight: ${textOf(row.title)}`,
-                          },
-                        }),
-                      )
-                    }
-                  >
-                    Ask AI Assistant
-                  </button>
-                </div>
-              ))}
-            {!rowsFrom(fleet.insights?.topInsights).length && (
-              <p className="st-muted">{fleet.insightsUnavailable ? "Fleet insights are temporarily unavailable." : fleet.loading ? "Loading fleet insights…" : "No active fleet insights."}</p>
-            )}
-          </div>
-        </article>}
-        <article className="st-card" data-accent="red">
-          <div className="st-card-head">
-            <h2>Recent activity</h2>
-            <Link href="/app/alerts" className="st-link">
-              View alerts
-            </Link>
-          </div>
-          <div className="st-card-body">
-            {alerts
-              .slice((activityIndex - 1) * 6, activityIndex * 6)
-              .map((row) => (
-                <div className="st-activity-row" key={String(row.id)}>
-                  <span>
-                    {textOf(read(row, "message", "type", "alertType"))}
-                  </span>
-                  <time>
-                    {new Date(
-                      textOf(
-                        read(row, "alertTime", "eventTime", "createdAt"),
-                        "",
-                      ),
-                    ).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
-                </div>
-              ))}
-            {!alerts.length && <p className="st-muted">No recent alerts.</p>}
-          </div>
-          <div className="st-table-footer">
-            <span>{alerts.length} alerts</span>
-            <div className="st-pagination">
-              <button
-                aria-label="Previous activity"
-                disabled={activityIndex <= 1}
-                onClick={() => setActivityPage((value) => value - 1)}
-              >
-                ‹
-              </button>
-              <button
-                aria-label="Next activity"
-                disabled={activityIndex * 6 >= alerts.length}
-                onClick={() => setActivityPage((value) => value + 1)}
-              >
-                ›
-              </button>
-            </div>
-          </div>
-        </article>
-      </div>
+      <Activity fleet={fleet} revision={revision} insightsAllowed={canReadFleetInsights(account)} />
     ),
     mileage: <Mileage revision={revision} />,
   };

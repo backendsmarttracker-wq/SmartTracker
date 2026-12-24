@@ -137,7 +137,10 @@ public class LiveTrackingController {
                                 : assignedDashcams.get(d.getId()),
                         d.getDeviceType(),
                         d.getOrganisation()==null?null:d.getOrganisation().getId(),
-                        d.getOrganisation()==null?null:d.getOrganisation().getName()
+                        d.getOrganisation()==null?null:d.getOrganisation().getName(),
+                        d.getModel(),
+                        d.getSimNumber()!=null&&!d.getSimNumber().isBlank()?d.getSimNumber():d.getSimCard(),
+                        d.getMobileCarrier()
                 ))
                 .toList();
     }
@@ -276,7 +279,10 @@ public class LiveTrackingController {
             DashcamSummaryDto dashcam,
             String deviceType,
             UUID organisationId,
-            String organisationName
+            String organisationName,
+            String model,
+            String simNumber,
+            String mobileCarrier
     ) {}
 
     public record DashcamSummaryDto(UUID id, String name, String deviceId, String status) {}

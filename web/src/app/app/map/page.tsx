@@ -225,6 +225,11 @@ function gpsTime(telem: DeviceRow | null) {
   return Number.isFinite(at)?at:null;
 }
 
+function isFixCurrent(telem: DeviceRow | null) {
+  const at = gpsTime(telem);
+  return at != null && Date.now() - at < 15 * 60 * 1000;
+}
+
 function isRecentlyReporting(telem: DeviceRow | null) {
   const time = latestTime(telem);
   if (!time) return false;
@@ -310,40 +315,45 @@ function numberFrom(...values: unknown[]) {
 
 
 
-function batteryVoltage(telem: DeviceRow | null, device?: DeviceRow | null) {
-  const voltageMv = numberFrom(
-    telem?.voltageMv,
-    telem?.batteryVoltageMv,
-    telem?.vehicleVoltageMv,
-    telem?.externalVoltageMv,
-    device?.voltageMv,
-    device?.batteryVoltageMv,
-  );
-  if (voltageMv && voltageMv > 0) return `${(voltageMv / 1000).toFixed(2)} V`;
+/** What the tracker itself reported, ready to show; null means it does not report that value. */
+type VehicleFacts = {
+  ignition: "On" | "Off" | null;
+  speed: string | null;
+  voltage: string | null;
+  trackerBattery: "OK" | "Low" | null;
+  power: "Connected" | "Cut" | null;
+  odometer: string | null;
+  satellites: string | null;
+};
 
-  const voltage = numberFrom(
-    telem?.voltage,
-    telem?.batteryVoltage,
-    telem?.vehicleVoltage,
-    telem?.externalVoltage,
-    device?.voltage,
-    device?.batteryVoltage,
-  );
-  if (voltage && voltage > 0)
-    return `${voltage > 100 ? (voltage / 1000).toFixed(2) : voltage.toFixed(2)} V`;
-
-  const batteryPercent = numberFrom(
-    telem?.batteryPercent,
-    telem?.batteryPct,
-    telem?.battery,
-    device?.batteryPercent,
-    device?.batteryPct,
-  );
-  if (batteryPercent != null) return `${Math.round(batteryPercent)}%`;
-
-  return "Not reported";
+/** The single reading of a telemetry row used by the fleet card, the map card and the details drawer. */
+function vehicleFacts(telem: DeviceRow | null | undefined): VehicleFacts {
+  const t = telem ?? null;
+  const voltageMv = Number(t?.voltageMv ?? 0);
+  const odometerM = numberFrom(t?.odometerM);
+  return {
+    ignition: t?.ignition || isMoving(t) ? "On" : t?.ignition == null ? null : "Off",
+    speed: t?.speedKph != null ? `${Math.round(Number(t.speedKph))} km/h` : null,
+    voltage: voltageMv >= MIN_VEHICLE_MV ? `${(voltageMv / 1000).toFixed(2)} V` : null,
+    trackerBattery: t?.lowInternalBattery == null ? null : t.lowInternalBattery ? "Low" : "OK",
+    power: t?.powerCut == null ? null : t.powerCut ? "Cut" : "Connected",
+    odometer: odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null,
+    satellites: t?.satellites != null ? String(t.satellites) : null,
+  };
 }
 
+/** Below this a voltage is a sensor glitch or the tracker's own cell, not a vehicle battery (same limit as the server). */
+const MIN_VEHICLE_MV = 6000;
+
+type PowerReading = { label: string; value: string; title: string; tone?: "good" | "bad" };
+/** The best power fact a tracker gives: a power cut, else vehicle voltage, else its own battery or supply state. */
+function powerReading(facts: VehicleFacts): PowerReading | null {
+  if (facts.power === "Cut") return { label: "Power", value: "Cut", title: "The tracker reports that vehicle power is disconnected", tone: "bad" };
+  if (facts.voltage) return { label: "Battery", value: facts.voltage, title: "Vehicle battery voltage" };
+  if (facts.trackerBattery) return { label: "Tracker battery", value: facts.trackerBattery, title: "The tracker's own battery. This tracker does not report vehicle voltage", tone: facts.trackerBattery === "Low" ? "bad" : undefined };
+  if (facts.power) return { label: "Power", value: "On", title: "The tracker is connected to vehicle power" };
+  return null;
+}
 
 function motionText(telem: DeviceRow | null) {
   if (!isRecentlyReporting(telem)) return "DISCONNECTED";
@@ -400,15 +410,11 @@ const CARD_TONE: Record<string, string> = { moving: "#16a34a", idle: "#d97706", 
 const CARD_MOTION: Record<string, string> = { moving: "Moving", idle: "Idle", stopped: "Stopped", offline: "Inactive" };
 
 /** Focused-vehicle card: header, state, device, warnings, value tiles and location. Every value is escaped. */
-function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: string, coordinateText: string, voltage: string) {
+function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: string, coordinateText: string) {
   const online = isRecentlyReporting(t);
   const seen = t.receivedAt ?? t.eventTime;
-  const engineOn = isIgnitionOn(t);
-  const speed = key === "moving" ? `${Math.round(Number(t.speedKph ?? 0))} km/h` : "0 km/h";
-  const odometerM = numberFrom(t.odometerM, t.odometerMeters, t.odometer_m);
-  const todayKm = numberFrom(t.todayKm, t.todayDistanceKm);
-  const todayM = numberFrom(t.todayDistanceM);
-  const today = todayKm != null ? `${todayKm.toFixed(1)} km` : todayM != null ? `${(todayM / 1000).toFixed(1)} km` : null;
+  const facts = vehicleFacts(t);
+  const power = powerReading(facts);
   const updated = seen ? new Date(seen).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
   const tile = (label: string, value: string | null, hue: string) =>
     `<div class="st-vcard-tile" style="--hue:${hue}"><span>${escapeHtml(label)}</span><strong${value ? "" : ' class="is-none"'}>${escapeHtml(value ?? "—")}</strong></div>`;
@@ -421,15 +427,14 @@ function vehicleCardHtml(d: DeviceRow, t: DeviceRow, key: string, location: stri
       <div class="st-vcard-state">
         <span style="color:${CARD_TONE[key]}"><i style="background:${CARD_TONE[key]}"></i>${online ? "Online" : "Offline"} · ${CARD_MOTION[key]}</span>
         <span class="st-vcard-muted">${escapeHtml(timeAgo(seen))}</span>
-        ${key !== "offline" && t.ignition != null ? `<span class="st-vcard-engine${engineOn ? " is-on" : ""}">Engine ${engineOn ? "on" : "off"}</span>` : ""}
       </div>
       ${device ? `<div class="st-vcard-device">Device · ${escapeHtml(device)}</div>` : ""}
       ${online ? "" : `<div class="st-vcard-warning">No signal · last report ${escapeHtml(timeAgo(seen))}</div>`}
       <div class="st-vcard-tiles">
-        ${tile("Speed", speed, "#4f46e5")}
-        ${tile("Today", today, "#0891b2")}
-        ${tile("Odometer", odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null, "#0284c7")}
-        ${tile("Battery", voltage && !/^(—|-|none)$/i.test(voltage) ? voltage : null, "#059669")}
+        ${tile(online ? "Speed" : "Last speed", facts.speed, "#4f46e5")}
+        ${tile(online ? "Ignition" : "Last ignition", facts.ignition, "#d97706")}
+        ${tile("Odometer", facts.odometer, "#0284c7")}
+        ${tile(power?.label ?? "Battery", power?.value ?? null, "#059669")}
       </div>
       <div class="st-vcard-location">
         <div class="st-vcard-muted">Updated ${escapeHtml(updated)}</div>
@@ -488,29 +493,28 @@ function mergeTelemetry(
   const nextTime = latestTime(next) ?? 0;
   if (previousTime > 0 && nextTime > 0 && nextTime < previousTime)
     return previous;
+  const positionTime = next.latitude != null && next.longitude != null ? next.positionTime ?? next.eventTime : previous.positionTime ?? previous.eventTime;
+  const ignition = next.ignition ?? previous.ignition;
+  // A report without speed keeps the last one only while the fix behind it is current; the server applies the same rule.
+  const fixCurrent = Math.abs(Date.parse(String(next.eventTime)) - Date.parse(String(positionTime))) < 2 * 60 * 1000;
   return {
     ...previous,
     ...next,
-    positionTime: next.latitude!=null&&next.longitude!=null ? next.positionTime ?? next.eventTime : previous.positionTime ?? previous.eventTime,
+    positionTime,
+    ignition,
     latitude: next.latitude ?? previous.latitude,
     longitude: next.longitude ?? previous.longitude,
     altitudeM: next.altitudeM ?? previous.altitudeM,
-    speedKph: next.speedKph ?? previous.speedKph,
+    speedKph: next.speedKph ?? (fixCurrent ? previous.speedKph : ignition === false ? 0 : null),
     headingDeg: next.headingDeg ?? previous.headingDeg,
     accuracyM: next.accuracyM ?? previous.accuracyM,
     satellites: next.satellites ?? previous.satellites,
-    voltageMv: next.voltageMv ?? previous.voltageMv,
-    batteryVoltageMv: next.batteryVoltageMv ?? previous.batteryVoltageMv,
-    vehicleVoltageMv: next.vehicleVoltageMv ?? previous.vehicleVoltageMv,
-    externalVoltageMv: next.externalVoltageMv ?? previous.externalVoltageMv,
-    voltage: next.voltage ?? previous.voltage,
-    batteryVoltage: next.batteryVoltage ?? previous.batteryVoltage,
-    vehicleVoltage: next.vehicleVoltage ?? previous.vehicleVoltage,
-    externalVoltage: next.externalVoltage ?? previous.externalVoltage,
-    batteryPercent: next.batteryPercent ?? previous.batteryPercent,
-    batteryPct: next.batteryPct ?? previous.batteryPct,
-    battery: next.battery ?? previous.battery,
+    // Trackers send 0 while the supply settles; that is not a reading.
+    voltageMv: Number(next.voltageMv ?? 0) >= MIN_VEHICLE_MV ? next.voltageMv : previous.voltageMv,
     gsmSignal: next.gsmSignal ?? previous.gsmSignal,
+    odometerM: next.odometerM ?? previous.odometerM,
+    powerCut: next.powerCut ?? previous.powerCut,
+    lowInternalBattery: next.lowInternalBattery ?? previous.lowInternalBattery,
   };
 }
 
@@ -535,17 +539,18 @@ function Toast({ msg, onDone }: { msg: string; onDone: () => void }) {
 function VehicleDetailsModal({
   device,
   telem,
+  fuel,
   address,
   onClose,
   onControl,
 }: {
   device: DeviceRow;
   telem: DeviceRow | null;
+  fuel?: DeviceRow;
   address: string;
   onClose: () => void;
   onControl?: (device: DeviceRow, action: "immobilise" | "mobilise") => void;
 }) {
-  const [fuel, setFuel] = useState<DeviceRow | null>(null);
   const [alerts, setAlerts] = useState<DeviceRow[]>([]);
   const [driver, setDriver] = useState<DeviceRow | null>(null);
   const [loading, setLoading] = useState(true);
@@ -559,12 +564,8 @@ function VehicleDetailsModal({
     const loadDetails = async () => {
       setLoading(true);
       setAlerts([]);
-      const [fuelResponse, alertsResponse, driversResponse] = await Promise.all(
+      const [alertsResponse, driversResponse] = await Promise.all(
         [
-          fetch(
-            `/api/telemetry?type=fuel-latest&deviceId=${encodeURIComponent(detailsId)}`,
-            { cache: "no-store" },
-          ).catch(() => null),
           fetch(
             `/api/telemetry?type=alerts&deviceId=${encodeURIComponent(detailsId)}&unacknowledgedOnly=false`,
             { cache: "no-store" },
@@ -573,8 +574,6 @@ function VehicleDetailsModal({
         ],
       );
       if (cancelled) return;
-      if (fuelResponse?.ok)
-        setFuel(await fuelResponse.json().catch(() => null));
       if (alertsResponse?.ok) {
         const data = await alertsResponse.json().catch(() => []);
         setAlerts(Array.isArray(data) ? data : (data?.content ?? []));
@@ -613,16 +612,6 @@ function VehicleDetailsModal({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
 
-  const fuelPercent = numberFrom(
-    fuel?.fuelLevelPct,
-    fuel?.fuelPercent,
-    fuel?.levelPercent,
-  );
-  const fuelLitres = numberFrom(
-    fuel?.fuelLiters,
-    fuel?.fuelLitres,
-    fuel?.volumeLiters,
-  );
   const driverScore = numberFrom(
     driver?.scoreTotal,
     driver?.score,
@@ -643,21 +632,18 @@ function VehicleDetailsModal({
   const seen = telem?.receivedAt ?? telem?.eventTime;
   const lat = Number(telem?.latitude), lng = Number(telem?.longitude);
   const hasFix = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
-  const odometerM = numberFrom(telem?.odometerM, telem?.odometerMeters, telem?.odometer_m);
   const satellites = numberFrom(telem?.satellites);
-  const voltageText = batteryVoltage(telem, device);
-  const voltage = voltageText && !/^(—|-|none|not reported)$/i.test(voltageText) ? voltageText : null;
-  const ignition = isIgnitionOn(telem);
+  const fixAt = hasFix ? gpsTime(telem) : null;
+  const fixCurrent = online && hasFix && isFixCurrent(telem);
+  const facts = vehicleFacts(telem);
+  const power = powerReading(facts);
   const sim = cleanSim(device.simNumber ?? device.simCard);
-  const fuelText = fuelPercent != null || fuelLitres != null
-    ? [fuelPercent != null ? `${Math.round(fuelPercent)}%` : null, fuelLitres != null ? `${fuelLitres.toFixed(0)} L` : null].filter(Boolean).join(" · ")
-    : null;
-  const odometerText = odometerM ? `${Math.round(odometerM / 1000).toLocaleString()} km` : null;
+  const fuelText = vehicleFuelText(fuel);
   const tiles: { label: string; value: string; hue: string; icon: React.ReactNode; tone?: "good" | "muted" }[] = [
-    { label: "Speed", value: `${key === "moving" ? Math.round(Number(telem?.speedKph ?? 0)) : 0} km/h`, hue: "indigo", icon: <FiActivity /> },
-    { label: "Odometer", value: odometerText ?? "—", hue: "sky", icon: <FiNavigation />, tone: odometerText ? undefined : "muted" },
-    { label: "Engine", value: telem?.ignition == null ? "Unknown" : ignition ? "On" : "Off", hue: "amber", icon: <FiPower />, tone: ignition ? "good" : "muted" },
-    { label: "Vehicle battery", value: voltage ?? "—", hue: "emerald", icon: <FiBattery />, tone: voltage ? undefined : "muted" },
+    { label: "Speed", value: facts.speed ?? "—", hue: "indigo", icon: <FiActivity />, tone: facts.speed ? undefined : "muted" },
+    { label: "Odometer", value: facts.odometer ?? "—", hue: "sky", icon: <FiNavigation />, tone: facts.odometer ? undefined : "muted" },
+    { label: "Ignition", value: facts.ignition ?? "—", hue: "amber", icon: <FiPower />, tone: online && facts.ignition === "On" ? "good" : "muted" },
+    { label: power?.label ?? "Vehicle battery", value: power?.value ?? "—", hue: "emerald", icon: <FiBattery />, tone: power ? undefined : "muted" },
     ...(fuelText ? [{ label: "Fuel", value: fuelText, hue: "teal", icon: <FiDroplet /> }] : []),
   ];
   const tabLabel = (id: string) =>
@@ -698,6 +684,7 @@ function VehicleDetailsModal({
         <div className="st-vdetails-body" role="tabpanel">
           {tab === "overview" && (
             <>
+              {!online && seen && <p className="st-vdetails-note">Not reporting. These are the last known values, {timeAgo(seen)}.</p>}
               <div className="st-vdetails-tiles">
                 {tiles.map((item) => (
                   <div key={item.label} className="st-vdetails-tile" data-hue={item.hue}>
@@ -755,31 +742,34 @@ function VehicleDetailsModal({
           {tab === "sensors" && (
             <>
               <div className="st-vdetails-pair">
-                <div className={`st-vdetails-status ${hasFix && satellites !== 0 ? "is-good" : "is-warn"}`}>
+                <div className={`st-vdetails-status ${fixCurrent && satellites !== 0 ? "is-good" : "is-warn"}`}>
                   <FiCrosshair aria-hidden="true" />
-                  <span><small>GPS</small><b><i />{hasFix ? (satellites != null ? `${satellites} satellites` : "Fix") : "No fix"}</b></span>
+                  <span><small>GPS</small><b><i />{!hasFix ? "No fix" : !fixCurrent ? `Last fix ${timeAgo(fixAt != null ? new Date(fixAt).toISOString() : null)}` : satellites != null ? `${satellites} satellites` : "Fix"}</b></span>
                 </div>
                 <div className={`st-vdetails-status ${online ? "is-good" : "is-bad"}`}>
                   <FiWifi aria-hidden="true" />
                   <span><small>Network</small><b><i />{online ? "Online" : "Offline"}</b></span>
                 </div>
               </div>
+              {!online && seen && <p className="st-vdetails-note">Not reporting. These are the last known values, {timeAgo(seen)}.</p>}
               <div className="st-vdetails-box">
                 {kv([
-                  ["Ignition", telem ? (ignition ? "On" : "Off") : "Unknown"],
-                  ["Vehicle battery", voltage ?? "—"],
+                  ["Ignition", facts.ignition ?? "Not reported"],
+                  ["Vehicle battery", facts.voltage ?? "Not reported"],
+                  ["Tracker battery", facts.trackerBattery ?? "Not reported"],
+                  ["Vehicle power", facts.power ?? "Not reported"],
                   ["GSM signal", telem?.gsmSignal != null ? String(telem.gsmSignal) : "Not reported"],
                   ["GPS accuracy", telem?.accuracyM != null ? `${Math.round(Number(telem.accuracyM))} m` : "Not reported"],
                   ["Heading", telem?.headingDeg != null ? `${Math.round(Number(telem.headingDeg))}°` : "Not reported"],
                   ["Altitude", telem?.altitudeM != null ? `${Math.round(Number(telem.altitudeM))} m` : "Not reported"],
-                  ["Odometer", odometerText ?? "—"],
+                  ["Odometer", facts.odometer ?? "Not reported"],
                   ...(fuelText ? [["Fuel", fuelText] as [string, string]] : []),
                 ])}
               </div>
               <div className="st-vdetails-box" data-hue="indigo">
                 <div className="st-vdetails-boxhead"><FiClock aria-hidden="true" />Report timestamps</div>
                 <div className="st-vdetails-cols is-2">
-                  <span><small>GPS fix</small><b>{telem?.eventTime ? new Date(telem.eventTime).toLocaleString() : "—"}</b></span>
+                  <span><small>GPS fix</small><b>{fixAt != null ? new Date(fixAt).toLocaleString() : "—"}</b></span>
                   <span><small>Server received</small><b>{telem?.receivedAt ? new Date(telem.receivedAt).toLocaleString() : "—"}</b></span>
                 </div>
               </div>
@@ -1193,11 +1183,6 @@ function vehicleFuelShort(fuel?: DeviceRow): string {
   if (fuel.fuelLiters != null) return `${Number(fuel.fuelLiters).toFixed(0)} L`;
   return "—";
 }
-/** Ignition is only stated while the vehicle is reporting and its device sends it (or it is clearly driving). */
-function ignitionText(telem: DeviceRow | null): string {
-  if (!isRecentlyReporting(telem) || (telem?.ignition == null && !isMoving(telem))) return "—";
-  return isIgnitionOn(telem) ? "On" : "Off";
-}
 /** Camera line: only vehicles whose licence includes video and that have a camera assigned. */
 function vehicleCameraText(camera?: DeviceRow): string | null {
   if (!camera) return null;
@@ -1210,9 +1195,16 @@ type FleetRowProps = {
   status: string;
   timeText: string;
   location: string;
-  ignition: string;
-  speedText: string;
-  batteryText: string;
+  /** The vehicle is not reporting, so every tile is its last known value. */
+  lastKnown: boolean;
+  ignition: string | null;
+  speedText: string | null;
+  powerLabel: string | null;
+  powerText: string | null;
+  powerTitle: string | null;
+  powerTone: string | null;
+  odometerText: string | null;
+  satellitesText: string | null;
   fuelText: string | null;
   fuelShort: string;
   cameraText: string | null;
@@ -1228,17 +1220,21 @@ type FleetRowProps = {
   onVideo: (id: string) => void;
 };
 /** Only primitives plus stable callbacks, so a card re-renders only when what it shows changes. */
-const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, ignition, speedText, batteryText, fuelText, fuelShort, cameraText, trackerCount, selected, pinned, canTrips, onSelect, onTogglePin, onShare, onTrips, onDetails, onVideo }: FleetRowProps) {
+const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, lastKnown, ignition, speedText, powerLabel, powerText, powerTitle, powerTone, odometerText, satellitesText, fuelText, fuelShort, cameraText, trackerCount, selected, pinned, canTrips, onSelect, onTogglePin, onShare, onTrips, onDetails, onVideo }: FleetRowProps) {
   const act = (run: (id: string) => void) => (event: React.MouseEvent) => {
     event.stopPropagation();
     run(id);
   };
-  const chip = (label: string, value: string, title?: string, tone?: string) => (
-    <span className="st-fleet-chip" title={title} data-tone={tone}>
-      <b>{value}</b>
-      <small>{label}</small>
-    </span>
-  );
+  // Ignition and speed always show; the rest only when this vehicle has them. Four fit the card, most useful first.
+  const chips: { label: string; value: string; title?: string; tone?: string }[] = [
+    { label: "Ignition", value: ignition ?? "—", tone: ignition === "On" && !lastKnown ? "good" : undefined },
+    { label: "Speed", value: speedText ?? "—" },
+  ];
+  if (powerLabel && powerText) chips.push({ label: powerLabel, value: powerText, title: powerTitle ?? undefined, tone: powerTone ?? undefined });
+  if (fuelText) chips.push({ label: "Fuel", value: fuelShort, title: fuelText });
+  if (cameraText) chips.push({ label: "Camera", value: cameraText.replace(/^Camera( · )?/, "") || "Fitted", title: cameraText });
+  if (odometerText) chips.push({ label: "Odometer", value: odometerText });
+  if (satellitesText) chips.push({ label: "Satellites", value: satellitesText });
   return (
     <article
       className={`st-fleet-card${selected ? " is-selected" : ""}`}
@@ -1278,12 +1274,13 @@ const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, 
         <FiMapPin aria-hidden="true" />
         <span>{location}</span>
       </div>
-      <div className="st-fleet-card-stats">
-        {chip("Ignition", ignition, undefined, ignition === "On" ? "good" : undefined)}
-        {chip("Speed", speedText)}
-        {chip("Battery", batteryText)}
-        {fuelText && chip("Fuel", fuelShort, fuelText)}
-        {cameraText && chip("Camera", cameraText.replace(/^Camera( · )?/, "") || "Fitted", cameraText)}
+      <div className="st-fleet-card-stats" data-last-known={lastKnown || undefined}>
+        {chips.slice(0, 4).map((chip) => (
+          <span key={chip.label} className="st-fleet-chip" title={lastKnown ? `Last known. ${chip.title ?? chip.label}` : chip.title} data-tone={chip.tone}>
+            <b>{chip.value}</b>
+            <small>{chip.label}</small>
+          </span>
+        ))}
       </div>
     </article>
   );
@@ -1942,11 +1939,11 @@ function FleetPage() {
             label: markerLabel(d),
             status: key === "offline" ? "inactive" : key,
             hoverLabel: address ? `${hoverLabel(d)} · ${address}` : hoverLabel(d),
-            stale: gpsTime(t ?? null)==null||Date.now()-(gpsTime(t ?? null)??0)>15*60000,
+            stale: !isFixCurrent(t ?? null),
             fixTime: gpsTime(t ?? null) ?? undefined,
             // Built only when this vehicle's card is shown, not for every vehicle on every update.
             popupHtml: () =>
-              vehicleCardHtml(d, t, key, locationLine(d, t ?? null, address), coords(t ?? null), batteryVoltage(t ?? null, d)),
+              vehicleCardHtml(d, t, key, locationLine(d, t ?? null, address), coords(t ?? null)),
           };
         }),
     [addresses, visibleDevices, telemetry],
@@ -2055,6 +2052,7 @@ function FleetPage() {
         <VehicleDetailsModal
           device={detailsDevice}
           telem={telemetry[detailsDevice.id] ?? null}
+          fuel={fuelByVehicle[detailsDevice.id]}
           address={locationLine(
             detailsDevice,
             telemetry[detailsDevice.id] ?? null,
@@ -2224,7 +2222,10 @@ function FleetPage() {
                 {fleetRows.getVirtualItems().map((item) => {
                   const device = visibleDevices[item.index],
                     point = telemetry[device.id] ?? null,
-                    key = statKey(point);
+                    key = statKey(point),
+                    facts = vehicleFacts(point),
+                    power = powerReading(facts),
+                    seen = point?.receivedAt ?? point?.eventTime;
                   return (
                     <div
                       key={device.id}
@@ -2236,14 +2237,20 @@ function FleetPage() {
                         fuelText={vehicleFuelText(fuelByVehicle[device.id])}
                         fuelShort={vehicleFuelShort(fuelByVehicle[device.id])}
                         cameraText={vehicleCameraText(dashcamByVehicle[device.id])}
-                        ignition={ignitionText(point)}
-                        batteryText={batteryVoltage(point, device).replace("Not reported", "—")}
+                        lastKnown={key === "offline" && Boolean(seen)}
+                        ignition={facts.ignition}
+                        speedText={facts.speed}
+                        powerLabel={power?.label ?? null}
+                        powerText={power?.value ?? null}
+                        powerTitle={power?.title ?? null}
+                        powerTone={power?.tone ?? null}
+                        odometerText={facts.odometer}
+                        satellitesText={facts.satellites}
                         id={device.id}
                         name={shortName(device)}
                         status={key === "offline" ? "inactive" : key}
-                        timeText={point?.receivedAt ?? point?.eventTime ? `Last data ${timeAgo(point?.receivedAt ?? point?.eventTime)}` : "No data yet"}
+                        timeText={seen ? `${key === "offline" ? "Last known values," : "Last data"} ${timeAgo(seen)}` : "No data yet"}
                         location={locationLine(device, point, addresses[addressKey(point) ?? ""])}
-                        speedText={isRecentlyReporting(point) && point?.speedKph != null ? Math.round(Number(point.speedKph)) + " km/h" : "—"}
                         trackerCount={device.vehiclePlate ? plateCounts.get(String(device.vehiclePlate)) ?? 1 : 1}
                         selected={selected === device.id}
                         pinned={pins.includes(String(device.id))}

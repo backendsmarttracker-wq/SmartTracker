@@ -196,11 +196,15 @@
 .st-fleet-card-place > svg { flex: none; color: var(--st-muted); }
 .st-fleet-card-place > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-fleet-card-stats { display: flex; gap: 5px; height: 37px; margin-top: 5px; }
-.st-fleet-chip { display: grid; flex: 1 1 0; align-content: center; min-width: 0; padding: 0 7px; border: 1px solid var(--st-line); border-radius: 8px; }
+.st-fleet-chip { display: grid; flex: 1 1 auto; align-content: center; min-width: 0; padding: 0 7px; border: 1px solid var(--st-line); border-radius: 8px; }
 .st-fleet-chip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-fleet-chip > b { font-size: 12.5px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .st-fleet-chip > small { color: var(--st-muted); font-size: 11.5px; line-height: 15px; }
 .st-fleet-chip[data-tone="good"] > b { color: var(--st-green); }
+.st-fleet-chip[data-tone="bad"] > b { color: var(--st-red); }
+/* Not reporting: the tiles are the last known values, so they read as past rather than live. */
+.st-fleet-card-stats[data-last-known] > .st-fleet-chip { border-style: dashed; }
+.st-fleet-card-stats[data-last-known] > .st-fleet-chip:not([data-tone="bad"]) > b { color: var(--st-muted); }
 
 .st-live-reopen {
   position: absolute;
@@ -668,6 +672,7 @@
 .st-vdetails-tabs button[aria-selected="true"] { color: var(--st-ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--st-blue); }
 .st-vdetails-tabs button:focus-visible { outline: 2px solid var(--st-focus); outline-offset: -2px; }
 .st-vdetails-body { display: grid; align-content: start; gap: 8px; flex: 0 1 auto; min-height: 0; padding: 10px 12px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.st-vdetails-note { margin: 0; color: var(--st-muted); font-size: 12px; line-height: 16px; }
 .st-vdetails-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .st-vdetails-tile, .st-vdetails-box { --hue: var(--st-blue); border: 1px solid var(--st-line); border-radius: 10px; }
 .st-vdetails-tile {
