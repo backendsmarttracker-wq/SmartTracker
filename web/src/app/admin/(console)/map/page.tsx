@@ -127,36 +127,36 @@ export default function AdminSystemMapPage() {
         ["All objects", counts.all, "var(--st-muted)"], ["Moving", counts.moving, "var(--st-green)"],
         ["Idling", counts.idling, "var(--st-amber)"], ["Stopped", counts.stopped, "var(--st-red)"],
         ["Offline", counts.offline, "var(--st-muted)"],
-      ].map(([label, value, color]) => <button key={String(label)} type="button" onClick={() => setStatus(label === "All objects" ? "ALL" : label === "Offline" ? "OFFLINE_ALL" : String(label).toUpperCase())} className="rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] p-3 text-left">
-        <p className="text-xs font-semibold text-[var(--st-muted)]">{label}</p><p className="mt-1 text-xl font-extrabold" style={{ color: String(color) }}>{value}</p>
+      ].map(([label, value, color]) => <button key={String(label)} type="button" onClick={() => setStatus(label === "All objects" ? "ALL" : label === "Offline" ? "OFFLINE_ALL" : String(label).toUpperCase())} className="rounded-[10px] border border-transparent bg-[var(--st-surface)] p-3 text-left shadow-[var(--st-shadow)] hover:border-[var(--st-border)]">
+        <p className="text-xs font-semibold text-[var(--st-muted)]">{label}</p><p className="mt-1 text-xl font-semibold" style={{ color: String(color) }}>{value}</p>
       </button>)}
     </section>
 
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] sm:flex-row">
-      <aside className="flex h-[46%] w-full shrink-0 flex-col border-b border-[var(--st-line)] sm:h-auto sm:w-[340px] sm:border-b-0 sm:border-r lg:w-[380px]">
-        <div className="space-y-3 border-b border-[var(--st-line)] p-3">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[var(--st-line)] bg-[var(--st-bg)] sm:flex-row">
+      <aside className="flex h-[46%] w-full shrink-0 flex-col border-b border-[var(--st-line)] sm:h-auto sm:w-[332px] sm:border-b-0 sm:border-r lg:w-[372px]">
+        <div className="space-y-2 p-3 pb-2">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--st-muted)]" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search name, IMEI, plate or owner" className="h-10 w-full rounded-md border border-[var(--st-line)] bg-[var(--st-soft)] pl-9 pr-3 text-sm text-[var(--st-ink)] outline-none placeholder:text-[var(--st-muted)] focus:border-[var(--st-amber)]" /></div>
-            <button type="button" onClick={() => void load()} title="Refresh objects" className="grid h-10 w-10 place-items-center rounded-md border border-[var(--st-line)] bg-[var(--st-soft)] text-[var(--st-muted)]"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
+            <div className="relative flex-1"><FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--st-muted)]" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search name, IMEI, plate or owner" className="h-9 w-full rounded-lg border border-[var(--st-line)] bg-[var(--st-surface)] pl-9 pr-3 text-sm text-[var(--st-ink)] outline-none placeholder:text-[var(--st-muted)] focus:border-[var(--st-focus)]" /></div>
+            <button type="button" onClick={() => void load()} title="Refresh objects" aria-label="Refresh objects" className="st-icon-button"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <select value={status} onChange={event => setStatus(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All status</option><option value="OFFLINE_ALL">Offline / No data</option>{["MOVING", "IDLING", "STOPPED", "DELAYED", "OFFLINE", "NO_DATA"].map(value => <option key={value}>{value}</option>)}</select>
-            <select value={organisation} onChange={event => setOrganisation(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All organisations</option>{organisations.map(value => <option key={value}>{value}</option>)}</select>
-            <select value={type} onChange={event => setType(event.target.value)} className="h-9 min-w-0 rounded-md border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All types</option>{types.map(value => <option key={value}>{value}</option>)}</select>
+            <select value={status} onChange={event => setStatus(event.target.value)} className="h-8 min-w-0 rounded-lg border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All status</option><option value="OFFLINE_ALL">Offline / No data</option>{["MOVING", "IDLING", "STOPPED", "DELAYED", "OFFLINE", "NO_DATA"].map(value => <option key={value}>{value}</option>)}</select>
+            <select value={organisation} onChange={event => setOrganisation(event.target.value)} className="h-8 min-w-0 rounded-lg border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All organisations</option>{organisations.map(value => <option key={value}>{value}</option>)}</select>
+            <select value={type} onChange={event => setType(event.target.value)} className="h-8 min-w-0 rounded-lg border border-[var(--st-line)] bg-[var(--st-surface)] px-2 text-xs text-[var(--st-ink)]"><option value="ALL">All types</option>{types.map(value => <option key={value}>{value}</option>)}</select>
           </div>
           <p className="text-xs text-[var(--st-muted)]">Showing {filtered.length} objects · {markers.length} with map positions</p>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          {error && <div className="m-2 flex gap-2 rounded-md border border-red-400/20 bg-red-400/10 p-3 text-xs text-red-200"><FiAlertCircle className="shrink-0" />{error}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-0.5">
+          {error && <div className="st-error mb-2 flex gap-2 text-xs"><FiAlertCircle className="shrink-0" />{error}</div>}
           {!loading && filtered.length === 0 && <div className="p-8 text-center text-sm text-[var(--st-muted)]">No objects match these filters.</div>}
           <div className="space-y-2">{filtered.map(item => {
             const hasPosition = item.latitude != null && item.longitude != null;
-            return <button key={item.id} type="button" onClick={() => hasPosition && setSelectedId(item.id)} className={`w-full rounded-md border p-3 text-left transition ${selectedId === item.id ? "border-[var(--st-amber)] bg-[var(--st-amber)]/10" : "border-[var(--st-line)] bg-white/[0.035] hover:bg-white/[0.06]"}`}>
-              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-[var(--st-ink)]">{item.name}</p><p className="mt-0.5 truncate text-[11px] text-[var(--st-muted)]">{item.vehiclePlate || item.imei}</p></div><span className="rounded px-2 py-1 text-[10px] font-bold" style={{ color: STATUS_COLOR[item.liveStatus], background: `${STATUS_COLOR[item.liveStatus]}18` }}>{item.liveStatus.replace("_", " ")}</span></div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><p className="text-[var(--st-muted)]">Speed</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{Math.round(item.speedKph ?? 0)} km/h</p></div><div><p className="text-[var(--st-muted)]">Ignition</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{item.ignition ? "ON" : "OFF"}</p></div><div><p className="text-[var(--st-muted)]">Last report</p><p className="mt-0.5 font-bold text-[var(--st-ink)]">{relativeTime(item.lastReportedAt)}</p></div></div>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-[var(--st-muted)]">{hasPosition ? <FiMapPin /> : <FiAlertCircle />}<span className="truncate">{hasPosition ? `${item.latitude!.toFixed(5)}, ${item.longitude!.toFixed(5)}` : "No location reported"}</span>{hasPosition && <FiCrosshair className="ml-auto shrink-0 text-[var(--st-amber)]" />}</div>
-              <div className="mt-2 flex items-center gap-2 text-[11px] text-[var(--st-muted)]"><FiTruck /><span className="truncate">{item.organisationName || "No organisation"} · {item.ownerName || "Unassigned"}</span></div>
+            return <button key={item.id} type="button" onClick={() => hasPosition && setSelectedId(item.id)} className={`w-full rounded-[10px] border bg-[var(--st-surface)] px-3 py-2.5 text-left shadow-[var(--st-shadow)] transition ${selectedId === item.id ? "border-[var(--st-blue)]" : "border-transparent hover:border-[var(--st-border)]"}`}>
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--st-ink)]">{item.name}</p><p className="mt-0.5 truncate text-xs text-[var(--st-muted)]">{item.vehiclePlate || item.imei}</p></div><span className="shrink-0 text-xs font-semibold" style={{ color: STATUS_COLOR[item.liveStatus] }}>{item.liveStatus.replace("_", " ")}</span></div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-xs"><div><p className="text-[var(--st-muted)]">Speed</p><p className="mt-0.5 font-semibold text-[var(--st-ink)]">{Math.round(item.speedKph ?? 0)} km/h</p></div><div><p className="text-[var(--st-muted)]">Ignition</p><p className="mt-0.5 font-semibold text-[var(--st-ink)]">{item.ignition ? "ON" : "OFF"}</p></div><div><p className="text-[var(--st-muted)]">Last report</p><p className="mt-0.5 font-semibold text-[var(--st-ink)]">{relativeTime(item.lastReportedAt)}</p></div></div>
+              <div className="mt-2 flex items-center gap-2 text-xs text-[var(--st-muted)]">{hasPosition ? <FiMapPin /> : <FiAlertCircle />}<span className="truncate">{hasPosition ? `${item.latitude!.toFixed(5)}, ${item.longitude!.toFixed(5)}` : "No location reported"}</span>{hasPosition && <FiCrosshair className="ml-auto shrink-0 text-[var(--st-blue)]" />}</div>
+              <div className="mt-1 flex items-center gap-2 text-xs text-[var(--st-muted)]"><FiTruck /><span className="truncate">{item.organisationName || "No organisation"} · {item.ownerName || "Unassigned"}</span></div>
             </button>;
           })}</div>
         </div>

@@ -1,0 +1,581 @@
+/* Tables, cards, buttons, forms, dialogs and dashboard surfaces.
+   Loaded after signature.css; selectors match or exceed its specificity. Colours are theme tokens only. */
+.st-workspace {
+  /* What a table's header corners and gaps show: the page, or the card/dialog that holds the table. */
+  --st-table-bg: var(--st-bg);
+  --st-row-line: color-mix(in srgb, var(--st-line) 65%, var(--st-surface));
+  --st-row-hover: color-mix(in srgb, var(--st-blue) 4%, var(--st-surface));
+}
+.st-workspace :is(.st-card:not(.st-register-card), .st-dialog, .st-live-drawer) {
+  --st-table-bg: var(--st-surface);
+}
+
+/* ---------- Buttons ---------- */
+.st-button {
+  padding: 0 14px;
+  border-color: var(--st-line);
+  border-radius: 28px;
+}
+.st-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--st-blue) 45%, var(--st-line));
+}
+.st-button.st-primary {
+  padding: 0 16px;
+  border-color: var(--st-button);
+  font-weight: 600;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--st-button) 24%, transparent);
+}
+.st-workspace[data-theme="dark"] .st-button.st-primary,
+.st-button.st-primary:disabled {
+  box-shadow: none;
+}
+.st-button.st-danger {
+  border-color: color-mix(in srgb, var(--st-red) 45%, var(--st-line));
+  color: var(--st-red);
+}
+.st-button.st-danger:hover:not(:disabled) {
+  border-color: var(--st-red);
+  background: color-mix(in srgb, var(--st-red) 8%, var(--st-surface));
+}
+.st-button.st-small {
+  height: 30px;
+  padding: 0 12px;
+}
+@media (max-width: 1199px) {
+  .st-button.st-ai-trigger { padding: 0; }
+}
+
+/* ---------- Inputs ---------- */
+.st-input {
+  height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+textarea.st-input {
+  height: 120px;
+}
+.st-search {
+  border-radius: 8px;
+  background: var(--st-surface);
+}
+
+/* ---------- Tabs and segments ----------
+   Pills inside a page; the page row's own tabs belong to frame.css. */
+:not(.st-page-header) > .st-tabs {
+  gap: 6px;
+  padding: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:not(.st-page-header) > .st-tabs > :is(a, button) {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--st-line);
+  border-radius: 28px;
+  background: var(--st-surface);
+}
+:not(.st-page-header) > .st-tabs > .is-active:is(a, button) {
+  border-color: transparent;
+  background: var(--st-head);
+  color: var(--st-ink);
+  box-shadow: none;
+}
+:not(.st-page-header) > .st-tabs > :focus-visible {
+  outline-offset: 0;
+}
+
+/* ---------- Cards and section titles ---------- */
+.st-card {
+  border-radius: 10px;
+}
+.st-card:has(> .st-card-head) {
+  background: var(--st-surface);
+}
+.st-card > .st-card-head > h2:first-child::before,
+.st-card > .st-card-head > h3:first-child::before {
+  display: none;
+}
+.st-card-head {
+  padding: 14px 16px 0;
+}
+.st-card-head h2,
+.st-card-head h3 {
+  font-size: 14px;
+}
+.st-grid {
+  gap: 12px;
+}
+.st-section-title {
+  margin: 18px 0 8px;
+  color: var(--st-ink);
+  font-size: 14px;
+}
+.st-widget:first-child > .st-section-title {
+  margin-top: 0;
+}
+.st-section-title svg,
+.st-widget[data-accent] > .st-section-title svg {
+  box-sizing: border-box;
+  padding: 0;
+  background: transparent;
+  color: var(--st-muted);
+}
+.st-savebar {
+  border-radius: 10px;
+}
+
+/* ---------- Tables ---------- */
+.st-card.st-register-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.st-table-tools,
+.st-register-card > .st-table-tools {
+  padding: 0 0 10px;
+  border-bottom: 0;
+  border-radius: 0;
+}
+.st-card:not(.st-register-card) > .st-table-tools {
+  padding: 12px 16px;
+}
+@media (min-width: 861px) {
+  .st-table-tools > .st-search {
+    flex: 1 1 200px;
+    min-width: 180px;
+  }
+}
+.st-table-tools .st-input {
+  width: auto;
+  max-width: 100%;
+}
+.st-register-card > .st-table-tools.st-bulk {
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.st-dual-scroll {
+  height: 16px;
+}
+.st-table-scroll {
+  max-height: max(420px, calc(100dvh - 250px));
+  border-radius: 10px;
+  scrollbar-gutter: auto;
+}
+.st-workspace .st-table,
+.st-admin-mode .st-legacy .st-table {
+  background: transparent;
+  font-size: 13px;
+}
+/* Header: an opaque cell in the page colour with the rounded band painted over it, so rows never show through the
+   band's corners or the gap beneath it while the header is stuck. */
+.st-workspace .st-table thead th {
+  height: 50px;
+  padding: 0 14px 8px;
+  border: 0;
+  background: var(--st-table-bg);
+  color: var(--st-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.st-workspace .st-table thead th::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 8px;
+  z-index: -1;
+  background: var(--st-head);
+}
+.st-workspace .st-table thead th:first-child::before {
+  border-radius: 10px 0 0 10px;
+}
+.st-workspace .st-table thead th:last-child::before {
+  border-radius: 0 10px 10px 0;
+}
+.st-workspace .st-table thead th:only-child::before {
+  border-radius: 10px;
+}
+.st-workspace .st-table thead th.st-number {
+  text-align: right;
+}
+.st-workspace .st-table thead th.st-row-actions-heading {
+  padding: 0 8px 8px;
+  text-align: center;
+}
+.st-table th button:hover,
+.st-table th[aria-sort="ascending"] button,
+.st-table th[aria-sort="descending"] button {
+  color: var(--st-ink);
+}
+.st-workspace .st-table tbody tr > td {
+  height: 46px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--st-row-line);
+  background: var(--st-surface);
+  color: var(--st-secondary);
+}
+.st-workspace .st-table tbody tr > td.st-identity,
+.st-table td strong {
+  color: var(--st-ink);
+}
+.st-workspace .st-table tbody tr:last-child > td {
+  border-bottom: 0;
+}
+.st-workspace .st-table tbody tr:first-child > td:first-child { border-top-left-radius: 10px; }
+.st-workspace .st-table tbody tr:first-child > td:last-child { border-top-right-radius: 10px; }
+.st-workspace .st-table tbody tr:last-child > td:first-child { border-bottom-left-radius: 10px; }
+.st-workspace .st-table tbody tr:last-child > td:last-child { border-bottom-right-radius: 10px; }
+.st-workspace .st-table tbody tr > td.st-row-actions-cell {
+  padding: 4px 8px;
+  border-left: 1px solid var(--st-row-line);
+}
+/* Hover and selection paint every cell, sticky ones included. */
+.st-workspace .st-table tbody tr:hover > td,
+.st-workspace .st-table tbody tr:focus-visible > td {
+  background: var(--st-row-hover);
+}
+.st-workspace .st-table tbody tr[data-selected="true"] > td,
+.st-workspace .st-table tbody tr[data-selected="true"]:hover > td {
+  background: var(--st-blue-soft);
+}
+.st-table tbody tr:focus-visible {
+  outline-offset: -2px;
+}
+/* The sticky checkbox header needs the specificity of its column rule. */
+.st-workspace .st-register thead th:first-child:not([colspan]) {
+  padding: 0 14px 8px;
+  background: var(--st-table-bg);
+}
+.st-table-footer {
+  padding: 10px 2px;
+  font-size: 12.5px;
+}
+.st-card:not(.st-register-card) > .st-table-footer {
+  padding: 10px 16px;
+}
+.st-pagination button {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+.st-pagination .st-button {
+  padding: 0 12px;
+}
+.st-pagination button svg {
+  display: block;
+  margin: auto;
+}
+.st-pagination button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--st-blue) 45%, var(--st-line));
+  color: var(--st-blue);
+}
+.st-pagination select {
+  height: 28px;
+  border-color: var(--st-line);
+  border-radius: 8px;
+}
+.st-pagination > span {
+  padding: 0 6px;
+  color: var(--st-secondary);
+  font-weight: 600;
+}
+.st-mileage-scroll .st-table thead th {
+  height: 44px;
+}
+.st-status {
+  font-size: 11.5px;
+}
+
+/* ---------- KPI tiles ----------
+   One shape everywhere: white card, tinted icon chip on the left, label over value. */
+.st-kpi-strip {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.st-kpi-card,
+.st-kpi {
+  min-height: 64px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  box-shadow: var(--st-shadow);
+}
+.st-kpi-card-icon {
+  width: 34px;
+  height: 34px;
+  background: color-mix(in srgb, var(--st-hue) 13%, transparent);
+  color: var(--st-hue);
+}
+.st-kpi-card-text small {
+  color: var(--st-secondary);
+  font-size: 12.5px;
+}
+.st-kpi-card-text strong {
+  color: var(--st-ink);
+}
+.st-kpi-card-text > em {
+  color: var(--st-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.st-kpi-card:is(button, [role="button"]) {
+  transition: border-color .15s ease, background .15s ease;
+}
+.st-kpi-card:is(button, [role="button"]):hover,
+.st-kpi:hover {
+  border-color: color-mix(in srgb, var(--st-hue) 50%, var(--st-line));
+  filter: none;
+}
+.st-kpi-card[aria-pressed="true"] {
+  border-color: var(--st-hue);
+  background: color-mix(in srgb, var(--st-hue) 8%, var(--st-surface));
+  box-shadow: inset 0 0 0 1px var(--st-hue);
+}
+/* A tile without an icon keeps its meaning through a dot beside the label. */
+.st-kpi-card:not(:has(> .st-kpi-card-icon)) .st-kpi-card-text small::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--st-hue);
+}
+.st-kpi-card.is-loading {
+  animation-name: st-tile-pulse;
+}
+@keyframes st-tile-pulse {
+  50% { opacity: .6; }
+}
+/* Motion tiles on the dashboard. */
+.st-kpi {
+  --st-hue: var(--st-blue);
+  position: relative;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 14px 10px 60px;
+}
+.st-kpi-moving { --st-hue: var(--st-green); }
+.st-kpi-idle { --st-hue: var(--st-amber); }
+.st-kpi-stopped { --st-hue: var(--st-red); }
+.st-kpi-inactive { --st-hue: var(--st-violet); }
+.st-kpi > span {
+  color: var(--st-secondary);
+}
+.st-kpi > strong {
+  color: var(--st-hue);
+  font-size: 20px;
+}
+.st-kpi > span > svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  background: color-mix(in srgb, var(--st-hue) 13%, transparent);
+  color: var(--st-hue);
+  transform: translateY(-50%);
+}
+/* Bands: separate tiles instead of one divided strip. */
+.st-band {
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+.st-workspace .st-band > :is(div, a, button),
+.st-workspace .st-band > [data-accent] {
+  position: relative;
+  align-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  box-shadow: var(--st-shadow);
+}
+.st-workspace .st-band > a[data-accent]:hover {
+  border-color: color-mix(in srgb, var(--st-hue) 50%, var(--st-line));
+  background: var(--st-surface);
+}
+.st-band > [data-accent]::after {
+  display: none;
+}
+.st-workspace .st-band > [data-accent]:has(> .st-accent-chip) {
+  padding-left: 60px;
+}
+.st-workspace .st-band > [data-accent] > .st-accent-chip {
+  top: 50%;
+  right: auto;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  background: color-mix(in srgb, var(--st-hue) 13%, transparent);
+  color: var(--st-hue);
+  transform: translateY(-50%);
+}
+.st-workspace .st-band > .st-band-action[data-accent] {
+  padding-right: 40px;
+}
+.st-workspace .st-band > [data-accent] > span {
+  color: var(--st-secondary);
+}
+.st-workspace .st-band > [data-accent] > small {
+  color: var(--st-muted);
+}
+.st-workspace .st-band > [data-accent] > strong {
+  color: var(--st-ink);
+}
+.st-band strong {
+  font-size: 20px;
+}
+.st-report-summary {
+  margin-bottom: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.st-state-kpi {
+  gap: 4px;
+  padding: 12px 16px;
+}
+.st-state-kpi > strong {
+  font-size: 20px;
+}
+
+/* ---------- Dashboard ---------- */
+.st-donut {
+  min-height: 176px;
+  padding: 16px;
+}
+.st-donut-chart small {
+  font-size: 12px;
+}
+.st-large-figure,
+.st-card[data-accent] .st-large-figure {
+  color: var(--st-ink);
+  font-size: 28px;
+  line-height: 1.25;
+}
+.st-activity-row {
+  padding: 10px 0;
+}
+
+/* ---------- Dialogs and popovers ---------- */
+.st-popover {
+  border-radius: 14px;
+}
+.st-dialog {
+  border-radius: 16px;
+}
+.st-dialog > header,
+.st-dialog > form > header,
+.st-native-dialog form > header {
+  padding: 14px 20px;
+}
+.st-dialog > footer,
+.st-ops-dialog > form > footer,
+.st-native-dialog form > footer {
+  padding: 12px 20px;
+  background: var(--st-surface);
+}
+.st-dialog > header h2,
+.st-dialog > form > header h2 {
+  line-height: 1.4;
+}
+.st-legacy-device-modal > div > div:first-child,
+.st-legacy-device-modal > form > div:first-child {
+  padding: 14px 20px;
+}
+.st-legacy-device-modal h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.st-legacy-device-modal :is(input:not([type="checkbox"]), select, textarea) {
+  border-radius: 8px;
+  background: var(--st-surface) !important;
+  font-size: 13px;
+}
+.st-legacy-device-modal :is(input:not([type="checkbox"]), select) {
+  height: 36px;
+}
+/* The whole dialog scrolls here, so its action row sticks to the bottom edge. Cancels the body's 20px padding. */
+.st-legacy-device-modal .st-modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 16px -20px -20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface);
+}
+/* The dialog already names and frames the intake panel. */
+.st-intake-dialog .st-dialog-body > .st-card {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.st-intake-dialog .st-dialog-body > .st-card > h3 {
+  display: none;
+}
+.st-intake-dialog .st-card > .st-table-tools {
+  padding: 8px 0;
+}
+
+@media (max-width: 860px) {
+  .st-dialog > header,
+  .st-dialog > form > header { padding: 12px 16px; }
+  .st-dialog-body { padding: 16px; }
+  .st-dialog > footer,
+  .st-dialog > form > footer,
+  .st-native-dialog form > footer { padding: 10px 16px; }
+  .st-grid,
+  .st-band,
+  .st-kpi-strip { gap: 10px; }
+  .st-pagination button,
+  .st-pagination select {
+    height: 34px;
+    min-width: 34px;
+  }
+  .st-report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .st-kpi-card { gap: 10px; padding: 10px 12px; }
+  .st-kpi,
+  .st-workspace .st-band > [data-accent]:has(> .st-accent-chip) { padding-right: 10px; padding-left: 50px; }
+  .st-kpi-card-icon,
+  .st-kpi > span > svg,
+  .st-workspace .st-band > [data-accent] > .st-accent-chip { width: 30px; height: 30px; }
+  .st-kpi > span > svg { padding: 7px; }
+  .st-kpi > span > svg,
+  .st-workspace .st-band > [data-accent] > .st-accent-chip { left: 10px; }
+  .st-kpi-card-text strong,
+  .st-kpi > strong,
+  .st-band strong { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-kpi-card.is-loading { animation: none; }
+}
+
+/* Touch: controls that are compact beside a mouse get a finger-sized target. */
+@media (max-width: 860px), (pointer: coarse) {
+  .st-table th button { min-height: 36px; }
+  .st-table input[type="checkbox"] { width: 20px; height: 20px; }
+  .st-table td .st-link,
+  .st-table td .st-pin { display: inline-flex; align-items: center; min-height: 32px; min-width: 28px; }
+}

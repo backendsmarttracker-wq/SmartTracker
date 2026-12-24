@@ -631,6 +631,9 @@ export default function OperationsPage({ id }: { id: string }) {
         <Modal title="Delete record" size="sm" busy={saving} onClose={() => setPendingDelete(null)}>
             <header>
               <h2>Delete record</h2>
+              <button className="st-icon-button" type="button" disabled={saving} aria-label="Close deletion confirmation" onClick={() => setPendingDelete(null)}>
+                <FiX />
+              </button>
             </header>
             <div className="st-dialog-body">
               <p>

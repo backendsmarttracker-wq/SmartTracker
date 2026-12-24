@@ -1,5 +1,5 @@
 // Semantic accent hues for summary tiles. Values map to `[data-accent]` rules in
-// signature.css: theme-aware accents on content and deep fills with white copy on primary metrics.
+// signature.css and surfaces.css: a theme-aware hue for the icon chip, dot and active state.
 export type Accent = "blue" | "green" | "amber" | "red" | "teal" | "violet" | "slate";
 
 export const accentIcon: Record<Accent, string> = {

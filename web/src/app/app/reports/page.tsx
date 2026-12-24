@@ -14,7 +14,7 @@ import styles from "./reports.module.css";
 
 export default function ReportsPage() {
   const { account } = useWorkspace(); const params = useSearchParams(), router = useRouter();
-  const [search, setSearch] = useState(""); const selected = reportLibrary.find((report) => report.kind === params.get("type"));
+  const [search, setSearch] = useState(""), [chosen, setChosen] = useState(""); const selected = reportLibrary.find((report) => report.kind === params.get("type"));
   const [scheduled, setScheduled] = useState<Record<string, string>>({});
   const canSchedule = account.roles.includes("SUPER_ADMIN") || account.moduleAccess?.reports === "WRITE";
   useEffect(() => {
@@ -34,17 +34,18 @@ export default function ReportsPage() {
   if (selected && canReadModule(account, selected.module)) return <div className={styles.page}><div><Link className="st-button" href="/app/reports">Back to report library</Link></div><ReportWorkspace key={selected.kind} id="report-library" initialKind={selected.kind} /></div>;
   const query = search.trim().toLowerCase();
   const sections = reportCategories.map((category) => ({ ...category, reports: reportLibrary.filter((report) => report.category === category.id && (!query || `${report.title} ${report.description}`.toLowerCase().includes(query))) })).filter((category) => category.reports.length);
+  const matching = sections.reduce((sum, category) => sum + category.reports.length, 0);
+  // A search that empties the chosen category falls back to every match instead of a blank page.
+  const active = sections.some((category) => category.id === chosen) ? chosen : "";
   const run = (kind: string) => router.push(`/app/reports?type=${encodeURIComponent(kind)}`);
   return <div className={styles.page}><PageHeader page={pageById("report-library")!} actions={<Link className="st-button" href="/app/reports/schedules">Scheduled reports</Link>} />
-    <div className={styles.top}><p>{reportLibrary.length} reports. Open one to pick dates, or schedule delivery.</p><label className={styles.search}><FiSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reports" aria-label="Search reports" /></label></div>
-    <div className={styles.layout}><div className={styles.main}>
+    <div className={styles.top}><div className={styles.chips} role="group" aria-label="Report categories"><button type="button" aria-pressed={!active} onClick={() => setChosen("")}>All : {matching}</button>{sections.map((category) => <button key={category.id} type="button" aria-pressed={active === category.id} onClick={() => setChosen(category.id)}>{category.title} : {category.reports.length}</button>)}</div><label className={styles.search}><FiSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reports" aria-label="Search reports" /></label></div>
       {!sections.length && <p className={styles.empty}>No reports match “{search.trim()}”.</p>}
-      {sections.map((category) => <section key={category.id} id={`report-category-${category.id}`} className={styles.section} aria-labelledby={`report-heading-${category.id}`}><header><h2 id={`report-heading-${category.id}`}>{category.title}</h2><p>{category.reports.length} reports · {category.description}</p></header><div className={styles.grid}>
+      {sections.filter((category) => !active || category.id === active).map((category) => <section key={category.id} id={`report-category-${category.id}`} className={styles.section} aria-labelledby={`report-heading-${category.id}`}><header><h2 id={`report-heading-${category.id}`}>{category.title}</h2><p>{category.description}</p></header><div className={styles.grid}>
         {category.reports.map((report) => { const allowed = canReadModule(account, report.module); return <article key={report.kind} className={styles.card} data-locked={!allowed}>
           <button className={styles.body} disabled={!allowed} onClick={() => run(report.kind)}><span className={styles.icon}><Icon name={report.icon} size={17} /></span><span className={styles.text}><strong>{report.title}</strong><span>{allowed ? report.description : `Needs the ${report.module} module. Ask an administrator to enable it.`}</span></span></button>
           <footer>{allowed ? <>{scheduled[report.kind] ? <span className={styles.scheduled}><FiCheck size={14} />Scheduled, {scheduled[report.kind]}</span> : canSchedule ? <Link className={styles.quiet} href={`/app/reports/schedules?report=${encodeURIComponent(report.kind)}`}><FiClock size={15} />Schedule</Link> : <span />}<button className={styles.run} onClick={() => run(report.kind)}>Run report<FiArrowRight size={15} /></button></> : <><span className={styles.badge}><FiLock size={12} />{report.module}</span><span>Not available</span></>}</footer>
         </article>; })}
       </div></section>)}
-    </div><nav className={styles.rail} aria-label="On this page"><strong>On this page</strong>{sections.map((category) => <a key={category.id} href={`#report-category-${category.id}`}>{category.title}<small>{category.reports.length}</small></a>)}</nav></div>
   </div>;
 }

@@ -33,14 +33,11 @@ export default function DriverPerformancePage() {
   const sorted = [...drivers].sort((a, b) => (b.scoreTotal ?? 0) - (a.scoreTotal ?? 0));
 
   return (
-    <div className="p-6 grid gap-6">
-      <div className="rounded-3xl border border-divider bg-surface p-8">
-        <div className="text-xs font-bold tracking-widest uppercase" style={{ color: 'var(--st-blue, #1d4ed8)' }}>Drivers</div>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight" style={{ color: 'var(--st-ink, #0f172a)' }}>Driver Performance</h1>
-        <p className="mt-4 text-sm leading-6 text-muted">Monitor driving behaviour, safety scores, and performance trends across your fleet.</p>
-      </div>
-      <div className="rounded-3xl border border-divider bg-surface p-6">
-        <div className="text-sm font-extrabold" style={{ color: 'var(--st-ink, #0f172a)' }}>Leaderboard</div>
+    <div className="grid gap-3">
+      <h1 className="sr-only">Driver Performance</h1>
+      <p className="m-0 text-[13px] text-[var(--st-muted)]">Monitor driving behaviour, safety scores, and performance trends across your fleet.</p>
+      <div className="st-card st-card-body">
+        <div className="text-sm font-semibold" style={{ color: 'var(--st-ink, #0f172a)' }}>Leaderboard</div>
         {loading ? (
           <div className="mt-6 text-center text-sm" style={{ color: 'var(--st-muted, #596b83)' }}>Loading…</div>
         ) : error ? (
@@ -52,19 +49,19 @@ export default function DriverPerformancePage() {
             <div className="text-xs max-w-xs" style={{ color: 'var(--st-muted, #596b83)' }}>Scores appear once drivers with the DRIVER role complete scored trips.</div>
           </div>
         ) : (
-          <div className="mt-4 grid gap-3">
+          <div className="mt-3 grid gap-2">
             {sorted.map((d, i) => (
-              <div key={d.id} className="flex items-center gap-4 rounded-2xl border p-4" aria-current={d.id === highlight || undefined} style={{ borderColor: d.id === highlight ? 'var(--st-blue, #1d4ed8)' : 'var(--st-line, #e3e8f0)', background: d.id === highlight ? 'var(--st-blue-soft, #e8effd)' : 'var(--st-surface, #fff)' }}>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0" style={{ background: i === 0 ? '#FEF9C3' : 'var(--st-blue-soft, #e8effd)', color: i === 0 ? '#854D0E' : 'var(--st-ink, #0f172a)' }}>#{i + 1}</div>
+              <div key={d.id} className="flex items-center gap-3 rounded-[10px] border px-3 py-2" aria-current={d.id === highlight || undefined} style={{ borderColor: d.id === highlight ? 'var(--st-blue, #1d4ed8)' : 'var(--st-line, #e3e8f0)', background: d.id === highlight ? 'var(--st-blue-soft, #e8effd)' : 'var(--st-surface, #fff)' }}>
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0" style={{ background: i === 0 ? 'color-mix(in srgb, var(--st-amber) 16%, transparent)' : 'var(--st-blue-soft, #e8effd)', color: i === 0 ? 'var(--st-amber)' : 'var(--st-ink, #0f172a)' }}>#{i + 1}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold truncate" style={{ color: 'var(--st-ink, #0f172a)' }}>{d.displayName}</div>
+                  <div className="text-sm font-semibold truncate" style={{ color: 'var(--st-ink, #0f172a)' }}>{d.displayName}</div>
                   <div className="mt-0.5 text-xs" style={{ color: 'var(--st-blue, #1d4ed8)' }}>{d.totalTripsScored ?? 0} trips scored</div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {d.scoreBand && (
-                    <div className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)'} 14%, transparent)`, color: BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)' }}>{d.scoreBand}</div>
+                    <div className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)'} 14%, transparent)`, color: BAND_COLORS[d.scoreBand] ?? 'var(--st-muted, #596b83)' }}>{d.scoreBand}</div>
                   )}
-                  <div className="text-lg font-extrabold" style={{ color: 'var(--st-ink, #0f172a)' }}>{Number(d.scoreTotal ?? 0).toFixed(0)}</div>
+                  <div className="text-lg font-semibold" style={{ color: 'var(--st-ink, #0f172a)' }}>{Number(d.scoreTotal ?? 0).toFixed(0)}</div>
                 </div>
               </div>
             ))}

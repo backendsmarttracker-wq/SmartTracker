@@ -44,7 +44,7 @@ export const pages: PageDefinition[] = [
     title: "Overview",
     href: "/app/control",
     hub: "control",
-    icon: "shield",
+    icon: "radar",
   },
   {
     id: "vehicles",
@@ -528,7 +528,7 @@ export const hubs: HubDefinition[] = [
   {
     id: "control",
     title: "Control Center",
-    icon: "shield",
+    icon: "radar",
     items: [
       { title: "Vehicles", page: "vehicles", icon: "truck" },
       { title: "Devices", page: "devices", icon: "cpu" },
@@ -610,7 +610,7 @@ export const hubs: HubDefinition[] = [
   },
 ];
 
-// Existing workspaces remain available through global search without lengthening hub panels.
+// Existing workspaces remain available through global search without lengthening the navigation sections.
 export const additionalPages: PageDefinition[] = [
   { id: "tenant-licences", title: "Inventory", group: "Licences", href: "/app/settings/licences", icon: "key" },
   { id: "tenant-licence-consumption", title: "Device consumption", group: "Licences", href: "/app/settings/licences/consumption", icon: "building" },
@@ -714,4 +714,21 @@ export function groupPages(page: PageDefinition) {
   return page.group
     ? pages.filter((item) => item.hub === page.hub && item.group === page.group)
     : [];
+}
+/** Titles for screens that are reachable but not listed in the sidebar. */
+const unlistedHeadings: [path: string, title: string, context: string][] = [
+  ["/admin/map", "Live map", "Admin"],
+  ["/app/eco-driving", "Eco-driving", ""],
+  ["/app/devices/", "Vehicle", ""],
+];
+/** The page title shown in the top bar, with the section it belongs to above it. */
+export function pageHeading(page?: PageDefinition, path = "") {
+  if (!page) {
+    const match = unlistedHeadings.find(([start]) => path.startsWith(start));
+    return { title: match?.[1] ?? "Workspace", context: match?.[2] ?? "" };
+  }
+  const hub = hubs.find((item) => item.id === page.hub);
+  const title = page.group ?? page.title;
+  const context = hub && hub.title !== title ? hub.title : "";
+  return { title, context };
 }

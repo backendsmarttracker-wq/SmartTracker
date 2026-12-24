@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  FiChevronLeft,
-  FiChevronRight,
   FiHelpCircle,
   FiLogOut,
   FiMenu,
@@ -29,16 +27,16 @@ import {
   pages,
   additionalPages,
   pageAtPath,
-  pageById,
-  type HubDefinition,
 } from "./navigation";
 import { rowsFrom, textOf, vehicleName, type DataRow } from "./data";
 import Icon from "./Icon";
-import PageHeader from "./PageHeader";
+import NavRail, { type RailItem } from "./NavRail";
+import PageHeader, { TopbarTitle } from "./PageHeader";
 import { primaryRoleLabel } from "@/lib/roleLabels";
 import "./signature.css";
+import "./surfaces.css";
 import "./map-panels.css";
-import BrandMark from "@/components/BrandMark";
+import "./frame.css";
 import { canOpenPage, canReadModule } from "./access";
 import { clearScopedReads } from "@/lib/scopedReadCache";
 import {
@@ -65,7 +63,6 @@ export default function WorkspaceShell({
     pathname = usePathname(),
     router = useRouter();
   const page = pageAtPath(pathname),
-    hub = hubs.find((item) => item.id === page?.hub),
     map =
       pathname === "/app/map" ||
       pathname === "/app/history" ||
@@ -84,9 +81,7 @@ export default function WorkspaceShell({
     [theme, setTheme] = useState<"light" | "dark">("light"),
     [frameReady, setFrameReady] = useState(false),
     [sidebarColour, setSidebarColour] = useState<"blue" | "white">("white"),
-    [collapsed, setCollapsed] = useState(false),
     [mobile, setMobile] = useState(false),
-    [closedHub, setClosedHub] = useState<string | null>(null),
     [tenants, setTenants] = useState<Tenant[]>([]),
     [extraTenants, setExtraTenants] = useState<Tenant[]>([]),
     [scope, setScope] = useState<string[] | null>(null),
@@ -207,7 +202,6 @@ export default function WorkspaceShell({
         );
         setTheme(saved.theme === "dark" ? "dark" : "light");
         setSidebarColour(saved.sidebarColour === "blue" ? "blue" : "white");
-        setCollapsed(saved.collapsed === true);
       } catch {
         /* Keep the default frame when browser storage is unavailable. */
       } finally {
@@ -331,15 +325,20 @@ export default function WorkspaceShell({
   const matchingPages = !palette || !account ? [] : [...pages, ...additionalPages]
     .filter((item) => (!item.admin || rootSearch) && canOpenPage(account, item) && item.title.toLowerCase().includes(pageTerm))
     .slice(0, query.trim().length >= 2 ? 6 : 10);
-  function rememberFrame(nextTheme = theme, nextCollapsed = collapsed, nextSidebar = sidebarColour) {
+  function rememberFrame(nextTheme = theme, nextSidebar = sidebarColour) {
     try {
       localStorage.setItem(
         "st-signature-frame",
-        JSON.stringify({ theme: nextTheme, collapsed: nextCollapsed, sidebarColour: nextSidebar }),
+        JSON.stringify({ theme: nextTheme, sidebarColour: nextSidebar }),
       );
     } catch {
       /* The workspace still works without persisted display preferences. */
     }
+  }
+  function switchTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    rememberFrame(next);
   }
   function closeLayers() {
     document
@@ -368,52 +367,20 @@ export default function WorkspaceShell({
     // A full navigation drops every in-memory workspace state at once.
     window.location.replace("/login");
   }
-  const showHub = Boolean(hub && closedHub !== hub.id),
-    rail = collapsed,
-    root = admin || account?.roles.includes("SUPER_ADMIN");
-  function hubLink(item: HubDefinition) {
-    return pageById(item.items[0].page)!.href;
-  }
-  const mainItems = [
-    {
-      id: "dashboard",
-      title: "Dashboard",
-      icon: "dashboard",
-      href: "/app/dashboard",
-    },
+  const root = admin || account?.roles.includes("SUPER_ADMIN");
+  const section = (id: string): RailItem => {
+    const hub = hubs.find((item) => item.id === id)!;
+    return { id: hub.id, title: hub.title, icon: hub.icon, hub };
+  };
+  const mainItems: RailItem[] = [
+    { id: "dashboard", title: "Dashboard", icon: "dashboard", href: "/app/dashboard" },
     { id: "live", title: "Live map", icon: "map", href: "/app/map" },
-    {
-      id: "control",
-      title: "Control Center",
-      icon: "shield",
-      href: hubLink(hubs[0]),
-    },
+    section("control"),
     { id: "history", title: "History", icon: "history", href: "/app/history" },
-    ...hubs
-      .filter((item) => !["control", "admin"].includes(item.id))
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        icon: item.icon,
-        href: hubLink(item),
-      })),
-    {
-      id: "settings",
-      title: "Settings",
-      icon: "settings",
-      href: "/app/settings",
-    },
+    ...hubs.filter((item) => !["control", "admin"].includes(item.id)).map((item) => section(item.id)),
+    { id: "settings", title: "Settings", icon: "settings", href: "/app/settings" },
     { id: "support", title: "Support", icon: "help", href: "/app/support" },
-    ...(root
-      ? [
-          {
-            id: "admin",
-            title: "Admin",
-            icon: "shield",
-            href: "/admin/overview",
-          },
-        ]
-      : []),
+    ...(root ? [section("admin")] : []),
   ].filter(
     (item) =>
       ["dashboard", "support"].includes(item.id) ||
@@ -431,16 +398,16 @@ export default function WorkspaceShell({
       sidebarColour,
       setSidebarColour: (value: "blue" | "white") => {
         setSidebarColour(value);
-        rememberFrame(theme, collapsed, value);
+        rememberFrame(theme, value);
       },
       setTheme: (value: "light" | "dark") => {
         setTheme(value);
         rememberFrame(value);
       },
     }),
-    // rememberFrame only reads theme/collapsed/sidebarColour, all listed here.
+    // rememberFrame only reads theme/sidebarColour, all listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, admin, contextTenants, scope, theme, sidebarColour, collapsed],
+    [account, admin, contextTenants, scope, theme, sidebarColour],
   );
   const legacy =
     !["/app/dashboard", "/app/support", "/app/control"].includes(pathname) &&
@@ -452,7 +419,7 @@ export default function WorkspaceShell({
   return (
     <div
       data-frame-ready={frameReady ? "true" : undefined}
-      className={`st-workspace${admin ? " st-admin-mode" : ""}${rail ? " st-rail" : ""}${showHub ? " st-has-hub" : ""}${map ? " st-map-page" : ""}${mobile ? " st-drawer-open" : ""}`}
+      className={`st-workspace${admin ? " st-admin-mode" : ""}${map ? " st-map-page" : ""}${mobile ? " st-drawer-open" : ""}`}
       data-theme={theme}
       data-sidebar-colour={sidebarColour}
     >
@@ -465,23 +432,7 @@ export default function WorkspaceShell({
           >
             <FiMenu />
           </button>
-          <Link
-            href={admin ? "/admin/overview" : "/app/dashboard"}
-            className="st-brand st-mobile-brand"
-            aria-label="Smart Tracker home"
-            onClick={closeLayers}
-          >
-            <BrandMark size={32} />
-          </Link>
-          <div className="st-context">
-            {hub && (
-              <>
-                <span>{hub.title}</span>
-                <FiChevronRight aria-hidden="true" size={13} />
-              </>
-            )}
-            <strong>{page?.title ?? "Workspace"}</strong>
-          </div>
+          <TopbarTitle page={page} path={pathname} />
           <button
             className="st-command-button"
             onClick={() => setPalette(true)}
@@ -500,11 +451,7 @@ export default function WorkspaceShell({
               aria-checked={theme === "dark"}
               disabled={!frameReady}
               title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              onClick={() => {
-                const next = theme === "dark" ? "light" : "dark";
-                setTheme(next);
-                rememberFrame(next);
-              }}
+              onClick={switchTheme}
             >
               <span className="st-theme-thumb" aria-hidden="true">{theme === "dark" ? <FiMoon /> : <FiSun />}</span>
             </button>
@@ -539,6 +486,7 @@ export default function WorkspaceShell({
             >
               <FiHelpCircle />
             </Link>
+            <span className="st-top-divider" aria-hidden="true" />
             <details
               className="st-profile"
               onKeyDown={(event) => {
@@ -552,12 +500,6 @@ export default function WorkspaceShell({
               }}
             >
               <summary aria-label="Account menu">
-                <span className="st-profile-meta">
-                  <strong>{account?.displayName ?? "Account"}</strong>
-                  <small>
-                    {account?.demo ? "Demo" : primaryRoleLabel(account?.roles)}
-                  </small>
-                </span>
                 <span className="st-avatar">
                   {account?.displayName
                     .split(/\s+/)
@@ -568,6 +510,12 @@ export default function WorkspaceShell({
                 </span>
               </summary>
               <div className="st-popover">
+                <div className="st-profile-card">
+                  <strong>{account?.displayName ?? "Account"}</strong>
+                  <small>
+                    {account?.demo ? "Demo" : primaryRoleLabel(account?.roles)}
+                  </small>
+                </div>
                 <Link href="/app/profile" onClick={closeLayers}>
                   <FiUser />
                   Profile
@@ -595,6 +543,10 @@ export default function WorkspaceShell({
                     </Link>
                   </>
                 )}
+                <button type="button" className="st-profile-theme" disabled={!frameReady} onClick={switchTheme}>
+                  {theme === "dark" ? <FiSun /> : <FiMoon />}
+                  {theme === "dark" ? "Light mode" : "Dark mode"}
+                </button>
                 <button onClick={() => void logout()}>
                   <FiLogOut />
                   Sign out
@@ -610,149 +562,17 @@ export default function WorkspaceShell({
             onClick={() => setMobile(false)}
           />
         )}
-        <aside className="st-sidebar">
-          <div className="st-sidebar-brand">
-            <Link
-              href={admin ? "/admin/overview" : "/app/dashboard"}
-              className="st-brand"
-              aria-label="Smart Tracker home"
-              onClick={closeLayers}
-            >
-              <BrandMark size={32} />
-            </Link>
-          </div>
-          <div className="st-drawer-title">
-            <Link
-              href={admin ? "/admin/overview" : "/app/dashboard"}
-              className="st-brand"
-              aria-label="Smart Tracker home"
-              onClick={closeLayers}
-            >
-              <BrandMark size={32} />
-            </Link>
-            <button
-              className="st-icon-button"
-              aria-label="Close navigation"
-              onClick={() => setMobile(false)}
-            >
-              <FiX />
-            </button>
-          </div>
-          <button
-            className="st-sidebar-toggle"
-            aria-label={rail ? "Expand navigation" : "Collapse navigation"}
-            aria-expanded={!rail}
-            title={rail ? "Expand navigation" : "Collapse navigation"}
-            onClick={() => {
-              setCollapsed(!collapsed);
-              rememberFrame(theme, !collapsed);
-            }}
-          >
-            {rail ? <FiChevronRight /> : <FiChevronLeft />}
-          </button>
-          <nav aria-label="Main navigation">
-            {mainItems.map((item) => (
-              <div key={item.id}>
-                {item.id === "settings" && <div className="st-nav-divider" />}
-                <Link
-                  href={item.href}
-                  className={`st-nav-item${activeId === item.id ? " is-active" : ""}`}
-                  aria-label={item.title}
-                  title={rail ? item.title : undefined}
-                  aria-current={activeId === item.id ? "page" : undefined}
-                  onClick={() => {
-                    closeLayers();
-                    setClosedHub(null);
-                  }}
-                >
-                  <Icon name={item.icon} />
-                  <span>{item.title}</span>
-                </Link>
-                {mobile && activeId === item.id && hub && (
-                  <div className="st-mobile-hub">
-                    {hub.items.map((child) => (
-                      <Link
-                        key={child.page}
-                        href={pageById(child.page)!.href}
-                        onClick={closeLayers}
-                      >
-                        {child.title}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </nav>
-          <button
-            className="st-nav-item st-signout"
-            onClick={() => void logout()}
-            title="Sign out"
-          >
-            <FiLogOut />
-            <span>Sign out</span>
-          </button>
-        </aside>
-        {showHub && hub && (
-          <nav className="st-hub" aria-label={hub.title}>
-            <div className="st-hub-title">
-              <strong>{hub.title}</strong>
-              <button
-                className="st-icon-button"
-                aria-label="Close section navigation"
-                onClick={() => setClosedHub(hub.id)}
-              >
-                <FiX />
-              </button>
-            </div>
-            {hub.items.map((item) => {
-              const target = pageById(item.page)!,
-                active =
-                  target.id === page?.id ||
-                  Boolean(target.group && target.group === page?.group);
-              return (
-                <Link
-                  key={item.page}
-                  href={target.href}
-                  className={active ? "is-active" : ""}
-                  aria-current={active ? "page" : undefined}
-                  onClick={(event) => {
-                    closeLayers();
-                    if (
-                      !target.group ||
-                      event.ctrlKey ||
-                      event.metaKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    try {
-                      const saved = pageById(
-                        localStorage.getItem(
-                          `st-tab:${account?.id}:${target.hub ?? "workspace"}:${target.group}`,
-                        ) ?? "",
-                      );
-                      if (
-                        saved &&
-                        saved.group === target.group &&
-                        saved.hub === target.hub &&
-                        saved.id !== target.id
-                      ) {
-                        event.preventDefault();
-                        router.push(saved.href);
-                      }
-                    } catch {
-                      /* Open the group's first tab if storage is unavailable. */
-                    }
-                  }}
-                >
-                  <Icon name={item.icon} size={17} />
-                  <span>{item.title}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        )}
+        <NavRail
+          items={mainItems}
+          activeId={activeId}
+          page={page}
+          account={account}
+          home={admin ? "/admin/overview" : "/app/dashboard"}
+          mobile={mobile}
+          onCloseMobile={() => setMobile(false)}
+          onNavigate={closeLayers}
+          onSignOut={() => void logout()}
+        />
         <main className="st-main" id="workspace-main">
           {admin && impersonating && (
             <div className="st-impersonation">

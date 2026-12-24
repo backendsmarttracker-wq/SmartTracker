@@ -154,7 +154,7 @@ function ObjectIconPicker({ value, onChange }: { value: string; onChange: (value
             key={option.key}
             type="button"
             onClick={() => onChange(option.key)}
-            className="flex min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-xl border text-[10px] font-bold transition"
+            className="flex min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition"
             style={{
               borderColor: active ? "var(--st-blue)" : "var(--st-border)",
               background: active ? "var(--st-blue-soft)" : "var(--st-surface)",
@@ -333,20 +333,18 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-base font-bold text-[var(--st-ink)]">Bulk import devices</h2>
+            <h2 className="text-base font-semibold text-[var(--st-ink)]">Bulk import devices</h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--st-muted)" }}>Register many trackers at once; use Add device for a single tracker</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}>
-            <FiX size={15} />
-          </button>
+          <button type="button" onClick={onClose} disabled={loading} className="st-icon-button" aria-label="Close"><FiX /></button>
         </div>
 
         {success ? (
           <div className="p-8 flex flex-col items-center gap-4 text-center">
             <FiCheckCircle size={40} style={{ color: "var(--st-green)" }} />
-            <div className="text-[var(--st-ink)] font-bold text-base">Device(s) added successfully!</div>
+            <div className="text-[var(--st-ink)] font-semibold text-base">Device(s) added successfully!</div>
             <p className="text-xs" style={{ color: "var(--st-muted)" }}>They appear as <strong style={{ color: "var(--st-amber)" }}>Unassigned</strong> in the table until linked to a vehicle.</p>
-            <button onClick={onClose} className="h-9 px-6 rounded-xl text-sm font-bold text-[var(--st-ink)]" style={{ background: "var(--st-amber)" }}>Done</button>
+            <button onClick={onClose} className="st-button st-primary">Done</button>
           </div>
         ) : (
           <>
@@ -369,7 +367,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
 
             {/* ── SINGLE FORM ── */}
             {mode === "single" && (
-              <form onSubmit={handleSingleSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleSingleSubmit} className="p-5 space-y-3">
                 {!(gatewayDeviceId && ["Fuel Sensor", "Dashcam"].includes(type)) && <LicencePackPicker accountId={assignMode === "org" ? assignOrg : ""} value={licencePackId} onChange={setLicencePackId} disabled={loading}/>}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
@@ -407,7 +405,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                     <Field label="Measurement Range"><Select value={fuelMeasurementRange} onChange={e => setFuelMeasurementRange(e.target.value)}><option value="4095">1-4095 (recommended)</option><option value="1023">1-1023 (sensor under 500 mm)</option></Select></Field>
                     <Field label="Tank Capacity (litres) *"><Input required type="number" min="1" step="0.1" placeholder="e.g. 300" value={tankCapacityLiters} onChange={e => setTankCapacityLiters(e.target.value)} /></Field>
                     <Field label="Low Sensor Battery (mV)"><Input type="number" min="2500" max="4000" value={sensorBatteryLowMv} onChange={e => setSensorBatteryLowMv(e.target.value)} /></Field>
-                    <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} placeholder={"1, 0\n850, 75\n1900, 150\n4095, 300"} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "vertical" }} /><p className="mt-1 text-[10px] text-[var(--st-muted)]">Enter the Escort Configurator table in ascending order. When blank, Smart Tracker uses linear conversion.</p></Field></div>
+                    <div className="col-span-2"><Field label="Tank Calibration Points (raw level, litres)"><textarea rows={4} placeholder={"1, 0\n850, 75\n1900, 150\n4095, 300"} value={fuelCalibration} onChange={e => setFuelCalibration(e.target.value)} className="w-full rounded-xl px-3 py-2 font-mono text-xs text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "vertical" }} /><p className="mt-1 text-xs text-[var(--st-muted)]">Enter the Escort Configurator table in ascending order. When blank, Smart Tracker uses linear conversion.</p></Field></div>
                   </>}
                   <Field label="Firmware Version">
                     <Select value={firmware} onChange={e => setFirmware(e.target.value)}>
@@ -461,8 +459,8 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
 
                 <div style={{ borderTop: "1px solid var(--st-line)", paddingTop: "1rem" }}>
                   <div className="flex items-center justify-between mb-3">
-                    <div className="text-xs font-bold" style={{ color: "var(--st-muted)" }}>ASSIGNMENT *</div>
-                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid var(--st-line)" }}>
+                    <div className="text-xs font-semibold" style={{ color: "var(--st-muted)" }}>ASSIGNMENT *</div>
+                    <div className="flex rounded-lg overflow-hidden text-xs font-semibold" style={{ border: "1px solid var(--st-line)" }}>
                       {(["org", "user"] as const).map(m => (
                         <button key={m} type="button"
                           onClick={() => setAssignMode(m)}
@@ -500,13 +498,11 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                   />
                 </Field>
 
-                <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>
+                <div className="st-modal-actions">
+                  <button type="button" onClick={onClose} className="st-button">
                     Cancel
                   </button>
-                  <button type="submit" disabled={loading}
-                    className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50"
-                    style={{ background: "var(--st-amber)" }}>
+                  <button type="submit" disabled={loading} className="st-button st-primary">
                     {loading ? "Adding…" : "Add Device"}
                   </button>
                 </div>
@@ -515,7 +511,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
 
             {/* ── BULK FORM ── */}
             {mode === "bulk" && (
-              <form onSubmit={handleBulkSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleBulkSubmit} className="p-5 space-y-3">
                 <LicencePackPicker accountId={bulkAssignMode === "org" ? bulkOrg : ""} value={licencePackId} onChange={setLicencePackId} disabled={loading}/>
                 <Field label="IMEI Numbers — one per line *">
                   <textarea
@@ -527,7 +523,7 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                     className="w-full px-3 py-2 rounded-xl text-sm text-[var(--st-ink)] outline-none font-mono"
                     style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "vertical" }}
                   />
-                  <div className="mt-1 text-[10px]" style={{ color: "var(--st-muted)" }}>
+                  <div className="mt-1 text-xs" style={{ color: "var(--st-muted)" }}>
                     {bulkImeis.split("\n").filter(l => l.trim()).length} IMEI(s) entered
                   </div>
                 </Field>
@@ -564,8 +560,8 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <div className="text-xs font-bold" style={{ color: "var(--st-muted)" }}>ASSIGN ALL TO (optional)</div>
-                    <div className="flex rounded-lg overflow-hidden text-[10px] font-bold" style={{ border: "1px solid var(--st-line)" }}>
+                    <div className="text-xs font-semibold" style={{ color: "var(--st-muted)" }}>ASSIGN ALL TO (optional)</div>
+                    <div className="flex rounded-lg overflow-hidden text-xs font-semibold" style={{ border: "1px solid var(--st-line)" }}>
                       {(["org", "user"] as const).map(m => (
                         <button key={m} type="button"
                           onClick={() => setBulkAssignMode(m)}
@@ -587,13 +583,11 @@ function AddDeviceModal({ onClose, onSuccess }: AddDeviceModalProps) {
                   All devices will be added as <strong>Unassigned</strong> unless an org or user is selected. Vehicle assignment must be done individually after import.
                 </div>
 
-                <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>
+                <div className="st-modal-actions">
+                  <button type="button" onClick={onClose} className="st-button">
                     Cancel
                   </button>
-                  <button type="submit" disabled={loading}
-                    className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50"
-                    style={{ background: "var(--st-amber)" }}>
+                  <button type="submit" disabled={loading} className="st-button st-primary">
                     {loading ? "Importing…" : `Import ${bulkImeis.split("\n").filter(l => l.trim()).length || 0} Device(s)`}
                   </button>
                 </div>
@@ -675,12 +669,12 @@ function EditDeviceModal({ device, onClose, onSuccess }: EditDeviceModalProps) {
       <form onSubmit={submit} className="w-full max-w-lg rounded-3xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)", maxHeight: "90vh", overflowY: "auto" }}>
         <div className="flex items-center justify-between px-6 pt-6 pb-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-base font-bold text-[var(--st-ink)]">Edit Device</h2>
+            <h2 className="text-base font-semibold text-[var(--st-ink)]">Edit Device</h2>
             <p className="text-xs mt-0.5 font-mono" style={{ color: "var(--st-muted)" }}>{device.imei}</p>
           </div>
-          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--st-soft)]" style={{ color: "var(--st-muted)" }}><FiX size={15} /></button>
+          <button type="button" onClick={onClose} disabled={loading} className="st-icon-button" aria-label="Close"><FiX /></button>
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-5 space-y-3">
           {error && <div className="rounded-xl px-4 py-3 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--st-red) 10%, transparent)", color: "var(--st-red)", border: "1px solid color-mix(in srgb, var(--st-red) 20%, transparent)" }}>{error}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><Field label="Device Name *"><Input required value={name} onChange={e => setName(e.target.value)} /></Field></div>
@@ -720,9 +714,9 @@ function EditDeviceModal({ device, onClose, onSuccess }: EditDeviceModalProps) {
             <Field label="Vehicle Plate / Name"><Input value={vehiclePlate} onChange={e => setVehiclePlate(e.target.value)} /></Field>
           </div>
           <Field label="Notes"><textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} className="w-full px-3 py-2 rounded-xl text-sm text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)", resize: "none" }} /></Field>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>Cancel</button>
-            <button type="submit" disabled={loading} className="flex-1 h-10 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50" style={{ background: "var(--st-amber)" }}>{loading ? "Saving…" : "Save Changes"}</button>
+          <div className="st-modal-actions">
+            <button type="button" onClick={onClose} className="st-button">Cancel</button>
+            <button type="submit" disabled={loading} className="st-button st-primary">{loading ? "Saving…" : "Save Changes"}</button>
           </div>
         </div>
       </form>
@@ -829,34 +823,34 @@ function UserAssignmentModal({ device, saving, onClose, onSave }: {
       <div className="w-full max-w-md rounded-2xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
         <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-sm font-bold text-[var(--st-ink)]">Assign users</h2>
+            <h2 className="text-sm font-semibold text-[var(--st-ink)]">Assign users</h2>
             <p className="mt-1 text-xs" style={{ color: "var(--st-muted)" }}>{device.name || device.imei} · {selected.length} selected</p>
           </div>
-          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--st-soft)]" aria-label="Close"><FiX size={15} /></button>
+          <button type="button" onClick={onClose} className="st-icon-button" aria-label="Close"><FiX /></button>
         </div>
         <div className="p-5">
           <div className="relative mb-3">
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "var(--st-muted)" }} />
             <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search users" className="h-10 w-full rounded-xl pl-9 pr-3 text-sm text-[var(--st-ink)] outline-none" style={{ background: "var(--st-soft)", border: "1px solid var(--st-line)" }} />
           </div>
-          <div className="max-h-72 space-y-1 overflow-y-auto">
+          <div className="space-y-1">
             {visibleUsers.map(user => {
               const checked = selected.includes(user.id);
               return (
                 <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-[var(--st-soft)]">
-                  <input type="checkbox" checked={checked} onChange={() => toggle(user.id)} className="h-4 w-4 accent-orange-500" />
+                  <input type="checkbox" checked={checked} onChange={() => toggle(user.id)} className="h-4 w-4 accent-[var(--st-button)]" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-[var(--st-ink)]">{user.displayName}</span>
-                    <span className="block truncate text-[10px]" style={{ color: "var(--st-muted)" }}>{user.email}</span>
+                    <span className="block truncate text-xs" style={{ color: "var(--st-muted)" }}>{user.email}</span>
                   </span>
                 </label>
               );
             })}
             {visibleUsers.length === 0 && <p role="status" className="py-8 text-center text-xs" style={{ color: "var(--st-muted)" }}>{searchingUsers ? "Searching users…" : "No users found."}</p>}
           </div>
-          <div className="mt-5 flex gap-3">
-            <button type="button" onClick={onClose} className="h-10 flex-1 rounded-xl text-sm font-semibold" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>Cancel</button>
-            <button type="button" disabled={saving} onClick={() => onSave(selected)} className="h-10 flex-1 rounded-xl text-sm font-bold text-[var(--st-ink)] disabled:opacity-50" style={{ background: "var(--st-amber)" }}>{saving ? "Saving…" : "Save access"}</button>
+          <div className="st-modal-actions">
+            <button type="button" onClick={onClose} className="st-button">Cancel</button>
+            <button type="button" disabled={saving} onClick={() => onSave(selected)} className="st-button st-primary">{saving ? "Saving…" : "Save access"}</button>
           </div>
         </div>
       </div>
@@ -869,7 +863,7 @@ const EMPTY_FILTERS = { status: "", organisationId: "" };
 
 function ActivationBadge({ status }: { status: string }) {
   const ac = ACTIVATION_COLORS[status] ?? ACTIVATION_COLORS.UNACTIVATED;
-  return <span className={`inline-flex items-center h-5 px-2 rounded text-[10px] font-bold gap-1${ac.pulse ? " animate-pulse" : ""}`} style={{ background: ac.bg, color: ac.color }}>{ac.label}</span>;
+  return <span className={`inline-flex items-center h-5 px-2 rounded text-xs font-semibold gap-1${ac.pulse ? " animate-pulse" : ""}`} style={{ background: ac.bg, color: ac.color }}>{ac.label}</span>;
 }
 
 /** Activation and SIM details plus account assignment (searchable, so every account is reachable). */
@@ -877,8 +871,8 @@ function DeviceDetailsModal({ device, busy, onAssign, onClose }: { device: Devic
   const items: [string, React.ReactNode][] = [
     ["SIM Number", <span key="sim" className="font-mono">{device.simNumber || "—"}</span>],
     ["Manufacturer", device.manufacturer || "—"],
-    ["Server Configured", <span key="server" style={{ color: device.serverConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{device.serverConfigured ? "Yes" : "No"}</span>],
-    ["APN Configured", <span key="apn" style={{ color: device.apnConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-bold">{device.apnConfigured ? "Yes" : "No"}</span>],
+    ["Server Configured", <span key="server" style={{ color: device.serverConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-semibold">{device.serverConfigured ? "Yes" : "No"}</span>],
+    ["APN Configured", <span key="apn" style={{ color: device.apnConfigured ? "var(--st-green)" : "var(--st-red)" }} className="font-semibold">{device.apnConfigured ? "Yes" : "No"}</span>],
     ["Last Checked", device.activationAttemptedAt ? new Date(device.activationAttemptedAt).toLocaleString() : "Never"],
     ["Confirmed Live", device.activationConfirmedAt ? new Date(device.activationConfirmedAt).toLocaleString() : "—"],
     ["Retry Attempts", device.activationAttempts],
@@ -888,12 +882,12 @@ function DeviceDetailsModal({ device, busy, onAssign, onClose }: { device: Devic
       <div className="w-full max-w-lg rounded-2xl" style={{ background: "var(--st-surface)", border: "1px solid var(--st-line)" }}>
         <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid var(--st-line)" }}>
           <div>
-            <h2 className="text-sm font-bold text-[var(--st-ink)]">{device.name || device.imei}</h2>
+            <h2 className="text-sm font-semibold text-[var(--st-ink)]">{device.name || device.imei}</h2>
             <p className="mt-1 text-xs" style={{ color: "var(--st-muted)" }}>{device.imei} · {device.orgName}</p>
           </div>
-          <button type="button" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--st-soft)]" aria-label="Close"><FiX size={15} /></button>
+          <button type="button" onClick={onClose} className="st-icon-button" aria-label="Close"><FiX /></button>
         </div>
-        <div className="p-5 grid grid-cols-2 gap-4 text-[11px]">
+        <div className="p-5 grid grid-cols-2 gap-4 text-xs">
           <div className="st-field col-span-2"><span>Assign account</span>
             <AccountPicker endpoint="/api/admin/accounts" label="Account" emptyLabel="Choose an account" disabled={busy} value={device.orgId ?? ""} onChange={(orgId) => { if (orgId) onAssign(orgId); }} />
           </div>
@@ -906,7 +900,7 @@ function DeviceDetailsModal({ device, busy, onAssign, onClose }: { device: Devic
           {device.lastSmsReply && (
             <div className="col-span-2">
               <div style={{ color: "var(--st-muted)" }} className="mb-0.5 font-semibold">Last SMS Reply</div>
-              <div className="font-mono text-[10px] px-2 py-1.5 rounded-lg break-all" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>{device.lastSmsReply}</div>
+              <div className="font-mono text-xs px-2 py-1.5 rounded-lg break-all" style={{ background: "var(--st-soft)", color: "var(--st-muted)" }}>{device.lastSmsReply}</div>
             </div>
           )}
         </div>
@@ -1032,7 +1026,7 @@ export default function DeviceManagerPage() {
     { key: "organisationName", label: "Account", sortable: false, render: (row: DataRow) => fromApiDto(row).orgName },
     { key: "assignedUserNames", label: "Users", sortable: false, render: (row: DataRow) => { const names = fromApiDto(row).assignedUserNames; return <span title={names.join(", ")}>{names.length ? `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}` : "—"}</span>; } },
     { key: "activationStatus", label: "Activation", render: (row: DataRow) => <ActivationBadge status={fromApiDto(row).activationStatus} /> },
-    { key: "status", label: "Status", render: (row: DataRow) => { const status = fromApiDto(row).status; const sc = STATUS_COLORS[status] ?? STATUS_COLORS.Offline; return <span className="inline-flex items-center h-5 px-2 rounded text-[10px] font-bold" style={{ background: sc.bg, color: sc.color }}>{status}</span>; } },
+    { key: "status", label: "Status", render: (row: DataRow) => { const status = fromApiDto(row).status; const sc = STATUS_COLORS[status] ?? STATUS_COLORS.Offline; return <span className="inline-flex items-center h-5 px-2 rounded text-xs font-semibold" style={{ background: sc.bg, color: sc.color }}>{status}</span>; } },
   ], []);
 
   return (

@@ -85,7 +85,7 @@
   padding: 8px 10px;
   border: 1px solid var(--st-line);
   border-radius: 10px;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--hue) 12%, transparent), transparent 72%), var(--st-surface);
+  background: var(--st-surface);
 }
 .tile[data-hue="indigo"] { --hue: #4f46e5; }
 .tile[data-hue="amber"] { --hue: #d97706; }
@@ -102,7 +102,7 @@
 .tile small,
 .facts dt {
   color: var(--st-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .tile b {
   overflow: hidden;

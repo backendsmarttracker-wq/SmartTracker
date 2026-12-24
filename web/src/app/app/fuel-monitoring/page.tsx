@@ -130,7 +130,7 @@ function FuelMonitoringWorkspace() {
 
   return (
     <main className="min-h-full">
-      <div className="mx-auto max-w-[1500px] space-y-4">
+      <div className="space-y-3">
         <PageHeader
           page={pageById("fuel-overview")!}
           onRefresh={() => {
@@ -142,14 +142,11 @@ function FuelMonitoringWorkspace() {
 
         <FuelOverview />
 
-        <h2 className="m-0 pt-2 text-[15px] font-semibold text-[var(--st-ink)]">Fuel sensors</h2>
+        <h2 className="m-0 pt-1 text-sm font-semibold text-[var(--st-ink)]">Fuel sensors</h2>
 
         <div className="st-table-tools"><label className="st-search"><input aria-label="Search fuel sensors" placeholder="Search sensors or IMEI" maxLength={200} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label><span className="st-muted">{loading ? "" : `${total} sensor${total === 1 ? "" : "s"} · ${summary.reporting} reporting now · ${summary.lowFuel} low fuel · ${summary.lowBattery} low battery on this page`}</span></div>
-        <section className="grid min-h-[520px] border border-[var(--st-line)] bg-[var(--st-surface)] lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="overflow-x-auto border-b border-[var(--st-line)] lg:border-b-0 lg:border-r">
-            <div className="border-b border-[var(--st-line)] px-4 py-3 text-xs font-extrabold text-[var(--st-ink)]">
-              Connected sensors
-            </div>
+        <section className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 overflow-x-auto" role="region" aria-label="Connected sensors">
             {loading ? (
               <div className="p-8 text-center text-sm text-[var(--st-muted)]">
                 Loading sensors...
@@ -158,14 +155,14 @@ function FuelMonitoringWorkspace() {
               <EmptyState />
             ) : (
               <table className="st-table min-w-[760px]">
-                <thead className="bg-[var(--st-soft)] text-[12.5px] uppercase text-[var(--st-secondary)]">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3">Sensor / vehicle</th>
-                    <th className="px-4 py-3">Level</th>
-                    <th className="px-4 py-3">Litres</th>
-                    <th className="px-4 py-3">Temperature</th>
-                    <th className="px-4 py-3">Battery</th>
-                    <th className="px-4 py-3">Last report</th>
+                    <th>Sensor / vehicle</th>
+                    <th>Level</th>
+                    <th>Litres</th>
+                    <th>Temperature</th>
+                    <th>Battery</th>
+                    <th>Last report</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -173,26 +170,26 @@ function FuelMonitoringWorkspace() {
                     <tr
                       key={row.id}
                       onClick={() => setSelectedId(row.id)}
-                      className={`cursor-pointer border-t border-[var(--st-line)] transition-colors ${selectedId === row.id ? "bg-[var(--st-blue-soft)]" : "hover:bg-[var(--st-soft)]"}`}
+                      data-selected={activeId === row.id}
                     >
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-[var(--st-ink)]">
+                      <td>
+                        <div className="font-semibold text-[var(--st-ink)]">
                           {row.name}
                         </div>
                         <div className="mt-0.5 text-[12.5px] text-[var(--st-muted)]">
                           {row.vehiclePlate || row.imei}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         {row.readingState === "Unlicensed" ? <span className="st-muted">Unlicensed</span> : <Level value={row.reading?.fuelLevelPct} />}
                       </td>
-                      <td className="px-4 py-3 font-bold text-[var(--st-ink)]">
+                      <td className="px-4 py-3 font-semibold text-[var(--st-ink)]">
                         {number(row.reading?.fuelLiters, "L")}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         {number(row.reading?.temperatureC, "°C")}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         {row.reading?.sensorBatteryMv
                           ? `${(row.reading.sensorBatteryMv / 1000).toFixed(2)} V`
                           : "Not reported"}
@@ -207,7 +204,7 @@ function FuelMonitoringWorkspace() {
             )}
           </div>
 
-          <aside className="p-4">
+          <aside className="st-card st-card-body">
             {selected ? (
               <SensorDetails sensor={selected} history={history} />
             ) : (
@@ -226,7 +223,7 @@ function FuelMonitoringWorkspace() {
 function Level({ value }: { value?: number | null }) {
   if (value == null)
     return <span className="text-[var(--st-muted)]">Not reported</span>;
-  const color = value < 15 ? "#ef5268" : value < 30 ? "#e3a313" : "#22a878";
+  const color = value < 15 ? "var(--st-red)" : value < 30 ? "var(--st-amber)" : "var(--st-green)";
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--st-sunken)]">
@@ -255,9 +252,9 @@ function SensorDetails({
     <div className="space-y-5">
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-extrabold text-[var(--st-ink)]">{sensor.name}</h2>
+          <h2 className="font-semibold text-[var(--st-ink)]">{sensor.name}</h2>
           <span
-            className={`rounded-full px-2 py-1 text-[12.5px] font-bold uppercase ${isFresh(reading?.receivedAt) ? "bg-[var(--st-blue-soft)] text-[var(--st-green)]" : "bg-[var(--st-soft)] text-[var(--st-muted)]"}`}
+            className={`rounded-full px-2 py-1 text-[12.5px] font-semibold ${isFresh(reading?.receivedAt) ? "bg-[var(--st-blue-soft)] text-[var(--st-green)]" : "bg-[var(--st-soft)] text-[var(--st-muted)]"}`}
           >
             {sensor.readingState ?? (!reading ? "Not reported" : isFresh(reading.receivedAt) ? "Reporting" : "Stale")}
           </span>
@@ -266,7 +263,7 @@ function SensorDetails({
           {sensor.vehiclePlate || "No vehicle label"}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-px overflow-hidden border border-[var(--st-line)] bg-[var(--st-line)]">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-[var(--st-line)] bg-[var(--st-line)]">
         <Detail
           label="Fuel level"
           value={
@@ -318,7 +315,7 @@ function SensorDetails({
         <Info label="Last report" value={relativeTime(reading?.receivedAt)} />
       </div>
       <div className="border-t border-[var(--st-line,#e3e8f0)] pt-4">
-        <div className="mb-3 text-[12.5px] font-bold uppercase text-[var(--st-secondary)]">
+        <div className="mb-3 text-[12.5px] font-semibold text-[var(--st-secondary)]">
           Latest 24 readings
         </div>
         {history.length ? (
@@ -330,7 +327,7 @@ function SensorDetails({
               .map((item, index) => (
                 <div
                   key={`${item.receivedAt}-${index}`}
-                  className="min-w-1 flex-1 rounded-t bg-[#20a89f]"
+                  className="min-w-1 flex-1 rounded-t bg-[var(--st-teal)]"
                   style={{ height: `${Math.max(3, item.fuelLevelPct ?? 0)}%` }}
                   title={`${item.fuelLevelPct?.toFixed(1) ?? "-"}%`}
                 />
@@ -357,11 +354,11 @@ function Detail({
 }) {
   return (
     <div className="bg-[var(--st-surface)] p-3">
-      <div className="flex items-center gap-1 text-[12.5px] font-bold uppercase text-[var(--st-muted)]">
+      <div className="flex items-center gap-1 text-[12.5px] font-semibold text-[var(--st-muted)]">
         {icon}
         {label}
       </div>
-      <div className="mt-1 text-sm font-extrabold text-[var(--st-ink)]">{value}</div>
+      <div className="mt-1 text-sm font-semibold text-[var(--st-ink)]">{value}</div>
     </div>
   );
 }
@@ -382,7 +379,7 @@ function EmptyState() {
         <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[var(--st-blue-soft)] text-[var(--st-blue,#1d4ed8)]">
           <FiDroplet size={22} />
         </span>
-        <h2 className="mt-3 text-sm font-extrabold text-[var(--st-ink)]">
+        <h2 className="mt-3 text-sm font-semibold text-[var(--st-ink)]">
           No fuel sensors assigned
         </h2>
         <p className="mt-1 max-w-xs text-xs leading-5 text-[var(--st-muted)]">

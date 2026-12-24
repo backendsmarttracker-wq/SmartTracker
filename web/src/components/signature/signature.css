@@ -1,13 +1,13 @@
 .st-workspace {
-  --st-bg: #f2f5fa;
+  --st-bg: #f4f8fa;
   --st-surface: #fff;
-  --st-soft: #f7f9fc;
-  --st-sunken: #eef2f8;
-  --st-ink: #0f172a;
-  --st-secondary: #475569;
-  --st-muted: #596b83;
-  --st-line: #e3e8f0;
-  --st-border: #cfd8e6;
+  --st-soft: #f5f9fb;
+  --st-sunken: #e9f0f5;
+  --st-ink: #061238;
+  --st-secondary: #4a5e7d;
+  --st-muted: #546988;
+  --st-line: #dae6ef;
+  --st-border: #b9cbda;
   --st-blue: #1d4ed8;
   --st-blue-soft: #e8effd;
   --st-button: #1d4ed8;
@@ -16,13 +16,15 @@
   --st-amber: #9a5405;
   --st-red: #c22a31;
   --st-violet: #6d28d9;
-  --st-shadow: 0 1px 2px #0f172a08, 0 2px 8px #0f172a06;
+  --st-shadow: 0 2px 16px #5469881a;
   --st-float: 0 12px 32px #0f172a24;
-  --st-nav: 224px;
+  --st-nav: 72px;
+  --st-topbar: 64px;
+  --st-head: #dae6ef;
   --st-hub: 0px;
   display: grid;
   grid-template-columns: var(--st-nav) var(--st-hub) minmax(0, 1fr);
-  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-rows: var(--st-topbar) minmax(0, 1fr);
   grid-template-areas: "nav top top" "nav hub main";
   height: 100dvh;
   min-height: 0;
@@ -55,6 +57,7 @@
   --st-amber: #f7c46a;
   --st-red: #f8959a;
   --st-violet: #c4b1fd;
+  --st-head: #16223f;
   --st-shadow: none;
   --st-float: 0 12px 32px #0008;
 }
@@ -825,8 +828,10 @@
   place-items: center;
   border-radius: 999px;
   background: var(--st-red);
-  color: white;
-  font-size: 9px;
+  color: var(--st-surface);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
   border: 2px solid var(--st-surface);
 }
 .st-notification-feed {

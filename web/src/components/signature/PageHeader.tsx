@@ -1,12 +1,38 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useWorkspace } from "./WorkspaceContext";
 import { FiMoreHorizontal, FiRefreshCw } from "react-icons/fi";
 import Icon from "./Icon";
 import TenantPicker from "./TenantPicker";
-import { groupPages, hubs, type PageDefinition } from "./navigation";
+import { groupPages, pageHeading, type PageDefinition } from "./navigation";
 import { canOpenPage } from "./access";
+
+type Heading = ReturnType<typeof pageHeading>;
+/** Heading of the mounted page. It can be more specific than its route, e.g. the name of one report. */
+let mountedHeading: Heading | null = null;
+const headingListeners = new Set<() => void>();
+function publishHeading(next: Heading | null) {
+  mountedHeading = next;
+  headingListeners.forEach((listener) => listener());
+}
+function subscribeHeading(listener: () => void) {
+  headingListeners.add(listener);
+  return () => void headingListeners.delete(listener);
+}
+
+/** Section and page title for the top bar, the only place they are visible. */
+export function TopbarTitle({ page, path }: { page?: PageDefinition; path?: string }) {
+  const mounted = useSyncExternalStore(subscribeHeading, () => mountedHeading, () => null);
+  const { title, context } = mounted ?? pageHeading(page, path);
+  return (
+    <div className="st-top-title">
+      {context && <span>{context}</span>}
+      <strong title={title}>{title}</strong>
+    </div>
+  );
+}
+
 export default function PageHeader({
   page,
   actions,
@@ -19,10 +45,18 @@ export default function PageHeader({
   tenant?: boolean;
 }) {
   const { account } = useWorkspace();
-  const tabs = groupPages(page).filter((tab) => canOpenPage(account, tab)),
-    hub = hubs.find((item) => item.id === page.hub);
-  const title = page.group ?? (page.title === "Overview" && hub ? hub.title : page.title);
-  const context = title === hub?.title ? "Overview" : hub?.title ?? "Workspace";
+  const tabs = groupPages(page).filter((tab) => canOpenPage(account, tab));
+  const { title, context } = pageHeading(page);
+  const picker = tenant && !page.admin;
+  const hasActions = Boolean(picker || onRefresh || actions);
+  useLayoutEffect(() => {
+    const heading = { title, context };
+    publishHeading(heading);
+    return () => {
+      // The next page may already have published its own heading.
+      if (mountedHeading === heading) publishHeading(null);
+    };
+  }, [title, context]);
   useEffect(() => {
     if (!page.group) return;
     try {
@@ -37,43 +71,8 @@ export default function PageHeader({
   const [more, setMore] = useState(false);
   const overflow = useRef<HTMLDetailsElement>(null);
   return (
-    <header className="st-page-header" data-page={page.id} data-page-kind={page.title === "Overview" ? "overview" : page.id.includes("settings") ? "settings" : "workspace"}>
-      <div className="st-page-identity">
-        <span className="st-page-icon">
-          <Icon name={page.icon} size={24} />
-        </span>
-        <div>
-          <div className="st-eyebrow">{context}</div>
-          <h1>{title}</h1>
-        </div>
-      </div>
-      <div className="st-page-actions">
-        {tenant && !page.admin && <TenantPicker />}
-        {onRefresh && (
-          <button
-            className="st-icon-button"
-            aria-label={`Refresh ${page.title}`}
-            onClick={onRefresh}
-          >
-            <FiRefreshCw />
-          </button>
-        )}
-        {actions && <div className="st-header-actions">{actions}</div>}
-        {actions && (
-          <details
-            ref={overflow}
-            className="st-header-overflow"
-            open={more}
-            onToggle={(event) => setMore(event.currentTarget.open)}
-          >
-            <summary className="st-button">
-              <FiMoreHorizontal />
-              More
-            </summary>
-            <div className="st-popover" onClick={(event)=>{if((event.target as Element).closest("button,a"))setMore(false);}}>{more && actions}</div>
-          </details>
-        )}
-      </div>
+    <header className={`st-page-header${tabs.length ? " has-tabs" : ""}${tabs.length || hasActions ? "" : " is-empty"}`} data-page={page.id} data-page-kind={page.title === "Overview" ? "overview" : page.id.includes("settings") ? "settings" : "workspace"}>
+      <h1>{title}</h1>
       {tabs.length > 0 && (
         <nav
           className="st-tabs"
@@ -114,6 +113,35 @@ export default function PageHeader({
             </Link>
           ))}
         </nav>
+      )}
+      {hasActions && (
+        <div className="st-page-actions">
+          {picker && <TenantPicker />}
+          {onRefresh && (
+            <button
+              className="st-icon-button"
+              aria-label={`Refresh ${page.title}`}
+              onClick={onRefresh}
+            >
+              <FiRefreshCw />
+            </button>
+          )}
+          {actions && <div className="st-header-actions">{actions}</div>}
+          {actions && (
+            <details
+              ref={overflow}
+              className="st-header-overflow"
+              open={more}
+              onToggle={(event) => setMore(event.currentTarget.open)}
+            >
+              <summary className="st-button">
+                <FiMoreHorizontal />
+                More
+              </summary>
+              <div className="st-popover" onClick={(event)=>{if((event.target as Element).closest("button,a"))setMore(false);}}>{more && actions}</div>
+            </details>
+          )}
+        </div>
       )}
     </header>
   );

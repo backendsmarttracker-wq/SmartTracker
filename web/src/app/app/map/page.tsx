@@ -20,7 +20,10 @@ import {
   FiCopy,
   FiDroplet,
   FiInfo,
-  FiLayers,
+  FiBookmark,
+  FiChevronLeft,
+  FiChevronsLeft,
+  FiChevronsRight,
   FiLock,
   FiMapPin,
   FiHexagon,
@@ -50,7 +53,7 @@ import { redirectIfUnauthorized } from "@/lib/clientSession";
 import { realtimeSession, subscribeFrames } from "@/lib/realtimeTicket";
 import { objectIconImage } from "@/lib/objectIcons";
 import { geocodeKey, reverseGeocode } from "@/lib/reverseGeocode";
-import { useLiveMapTools } from "@/components/signature/LiveMapTools";
+import { MapOptions, useLiveMapTools } from "@/components/signature/LiveMapTools";
 import ShareLocationDialog from "@/components/signature/ShareLocationDialog";
 import { traceGeometry, validTracePoint, type TracePoint } from "@/lib/gpsTrace";
 import { scopedJsonRead } from "@/lib/scopedJsonRead";
@@ -391,7 +394,7 @@ function hoverLabel(d: DeviceRow) {
 }
 
 /** Panels over the map that the vehicle card must stay clear of. */
-const CARD_AVOID = ["#st-vehicle-panel", ".st-map-dock", ".st-map-tools", ".st-map-tools details[open] > div", ".st-exit-focus", ".st-live-drawer", ".st-vdetails", ".st-live-filter[open] > .st-popover"];
+const CARD_AVOID = ["#st-vehicle-panel", ".st-map-dock", ".st-map-tools", ".st-exit-focus", ".st-live-drawer", ".st-map-options", ".st-vdetails", ".st-live-filter[open] > .st-popover"];
 
 const CARD_TONE: Record<string, string> = { moving: "#16a34a", idle: "#d97706", stopped: "#e5484d", offline: "#64748b" };
 const CARD_MOTION: Record<string, string> = { moving: "Moving", idle: "Idle", stopped: "Stopped", offline: "Inactive" };
@@ -847,34 +850,22 @@ function VehicleStatusSummary({
 }) {
   const items = mode === "motion" ? STATUS_FILTERS.filter((item) => item.key !== "all") : CONNECTIVITY_FILTERS;
   return (
-    <div className="st-live-states">
-    <div className="st-live-status" style={{ "--status-columns": items.length } as React.CSSProperties}>
+    <div className="st-fleet-filters" role="group" aria-label="Filter by status">
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           aria-pressed={active === item.key}
           data-empty={counts[item.key] === 0 ? "true" : undefined}
-          data-dim={active !== "all" && active !== item.key ? "true" : undefined}
           aria-label={`${item.label}: ${counts[item.key]}`}
           onClick={() => onChange(active === item.key ? "all" : item.key)}
           style={{ "--status-color": item.color } as React.CSSProperties}
         >
-          <span>
-            <i />
-            {item.label}
-          </span>
+          <i />
+          {item.label}
           <strong>{counts[item.key]}</strong>
         </button>
       ))}
-    </div>
-      {/* Each status's share of the fleet; with a filter, only the chosen status fills the bar. */}
-      <div className="st-live-sharebar" aria-hidden="true">
-        {items.map((item) => {
-          const grow = active === "all" ? counts[item.key] : active === item.key ? 1 : 0;
-          return <span key={item.key} style={{ flexGrow: grow, background: item.color, minWidth: grow ? 3 : 0 }} />;
-        })}
-      </div>
     </div>
   );
 }
@@ -1195,6 +1186,18 @@ function vehicleFuelText(fuel?: DeviceRow): string | null {
   if (fuel.fuelLevelPct != null) parts.push(`${Number(fuel.fuelLevelPct).toFixed(0)}%`);
   return (parts.join(" · ") || "Fuel unavailable") + (fuel.stale ? " · stale" : "");
 }
+/** The same reading shortened for the card's fuel chip; the full text is its tooltip. */
+function vehicleFuelShort(fuel?: DeviceRow): string {
+  if (!fuel || fuel.complete === false) return "—";
+  if (fuel.fuelLevelPct != null) return `${Number(fuel.fuelLevelPct).toFixed(0)}%`;
+  if (fuel.fuelLiters != null) return `${Number(fuel.fuelLiters).toFixed(0)} L`;
+  return "—";
+}
+/** Ignition is only stated while the vehicle is reporting and its device sends it (or it is clearly driving). */
+function ignitionText(telem: DeviceRow | null): string {
+  if (!isRecentlyReporting(telem) || (telem?.ignition == null && !isMoving(telem))) return "—";
+  return isIgnitionOn(telem) ? "On" : "Off";
+}
 /** Camera line: only vehicles whose licence includes video and that have a camera assigned. */
 function vehicleCameraText(camera?: DeviceRow): string | null {
   if (!camera) return null;
@@ -1202,25 +1205,43 @@ function vehicleCameraText(camera?: DeviceRow): string | null {
   return `Camera${status ? ` · ${status[0].toUpperCase()}${status.slice(1).toLowerCase()}` : ""}`;
 }
 type FleetRowProps = {
-  fuelText: string | null;
-  cameraText: string | null;
   id: string;
   name: string;
   status: string;
   timeText: string;
   location: string;
+  ignition: string;
   speedText: string;
+  batteryText: string;
+  fuelText: string | null;
+  fuelShort: string;
+  cameraText: string | null;
   trackerCount: number;
   selected: boolean;
   pinned: boolean;
+  canTrips: boolean;
   onSelect: (id: string) => void;
   onTogglePin: (id: string) => void;
+  onShare: (id: string) => void;
+  onTrips: (id: string) => void;
+  onDetails: (id: string) => void;
+  onVideo: (id: string) => void;
 };
-/** Only primitives plus two stable callbacks, so a row re-renders only when what it shows changes. */
-const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, speedText, fuelText, cameraText, trackerCount, selected, pinned, onSelect, onTogglePin }: FleetRowProps) {
+/** Only primitives plus stable callbacks, so a card re-renders only when what it shows changes. */
+const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, ignition, speedText, batteryText, fuelText, fuelShort, cameraText, trackerCount, selected, pinned, canTrips, onSelect, onTogglePin, onShare, onTrips, onDetails, onVideo }: FleetRowProps) {
+  const act = (run: (id: string) => void) => (event: React.MouseEvent) => {
+    event.stopPropagation();
+    run(id);
+  };
+  const chip = (label: string, value: string, title?: string, tone?: string) => (
+    <span className="st-fleet-chip" title={title} data-tone={tone}>
+      <b>{value}</b>
+      <small>{label}</small>
+    </span>
+  );
   return (
     <article
-      className={`st-vehicle-row${selected ? " is-selected" : ""}`}
+      className={`st-fleet-card${selected ? " is-selected" : ""}`}
       tabIndex={0}
       role="button"
       aria-label={`Select ${name}`}
@@ -1232,34 +1253,38 @@ const FleetRow = memo(function FleetRow({ id, name, status, timeText, location, 
         }
       }}
     >
-      <div className="st-vehicle-row-top">
-        <span className="st-vehicle-plate">
-          <strong title={name}>{name}</strong>
-          {trackerCount > 1 && (
-            <span className="st-tracker-count" title={`${trackerCount} trackers`}>
-              {trackerCount}
-            </span>
-          )}
-          <button
-            className={`st-pin${pinned ? " is-pinned" : ""}`}
-            aria-label={`${pinned ? "Unpin" : "Pin"} ${name}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onTogglePin(id);
-            }}
-          >
-            <FiMapPin size={12} />
-          </button>
+      <div className="st-fleet-card-top">
+        <strong title={name}>{name}</strong>
+        {trackerCount > 1 && (
+          <span className="st-tracker-count" title={`${trackerCount} trackers`}>
+            {trackerCount}
+          </span>
+        )}
+        <button type="button" className={`st-pin${pinned ? " is-pinned" : ""}`} aria-label={`${pinned ? "Unpin" : "Pin"} ${name}`} title={pinned ? "Unpin" : "Pin to top"} onClick={act(onTogglePin)}>
+          <FiBookmark size={13} />
+        </button>
+        <span className="st-fleet-card-actions">
+          <button type="button" aria-label={`Share ${name}`} title="Share location" onClick={act(onShare)}><FiShare2 /></button>
+          <button type="button" aria-label={`Trips of ${name}`} title={canTrips ? "Recorded trips" : "History is not enabled for your role or account"} disabled={!canTrips} onClick={act(onTrips)}><FiActivity /></button>
+          {cameraText && <button type="button" aria-label={`Live video of ${name}`} title="Live video" onClick={act(onVideo)}><FiCamera /></button>}
+          <button type="button" aria-label={`Details of ${name}`} title="Vehicle details" onClick={act(onDetails)}><FiInfo /></button>
         </span>
-        <span className={`st-status st-status-${status}`}>{status[0].toUpperCase() + status.slice(1)}</span>
-        <span className="st-vehicle-age">{timeText}</span>
       </div>
-      <div className="st-vehicle-row-bottom">
-        <span title={location}>{location}</span>
-        <strong>{speedText}</strong>
+      <div className="st-fleet-card-state" data-status={status}>
+        <b>{status[0].toUpperCase() + status.slice(1)}</b>
+        <span>{timeText}</span>
       </div>
-      {fuelText && <div className="st-vehicle-row-fuel"><FiDroplet aria-hidden="true" /><span>{fuelText}</span></div>}
-      {cameraText && <div className="st-vehicle-row-fuel"><FiCamera aria-hidden="true" /><span>{cameraText}</span></div>}
+      <div className="st-fleet-card-place" title={location}>
+        <FiMapPin aria-hidden="true" />
+        <span>{location}</span>
+      </div>
+      <div className="st-fleet-card-stats">
+        {chip("Ignition", ignition, undefined, ignition === "On" ? "good" : undefined)}
+        {chip("Speed", speedText)}
+        {chip("Battery", batteryText)}
+        {fuelText && chip("Fuel", fuelShort, fuelText)}
+        {cameraText && chip("Camera", cameraText.replace(/^Camera( · )?/, "") || "Fitted", cameraText)}
+      </div>
     </article>
   );
 });
@@ -1351,19 +1376,27 @@ function FleetPage() {
     return () => clearTimeout(timer);
   }, [params]);
   const [activePanelTab, setActivePanelTab] = useState("Objects");
-  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); } });
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsButton = useRef<HTMLButtonElement | null>(null);
+  const closeOptions = useCallback(() => {
+    setOptionsOpen(false);
+    // The button is hidden while the options are open, so focus returns once it is back.
+    window.setTimeout(() => optionsButton.current?.focus(), 0);
+  }, []);
+  const tools = useLiveMapTools({ vehicles: devices as { id: string; name?: string; vehiclePlate?: string }[], fixes: telemetry, selected, onSelect: setSelected, requestedZone: params.get("geofence"), requestedPlace: params.get("place") , panel: activePanelTab === "Geofence" ? "zones" : activePanelTab === "Landmark" ? "places" : null, openPanel: (target) => { setActivePanelTab(target === "zones" ? "Geofence" : "Landmark"); setFuelOpen(false); setOptionsOpen(false); } });
   const drawerOpen = activePanelTab !== "Objects" || fuelOpen;
-  // A side panel and the fleet list together crowd the map on laptop screens: fold the list away while a panel
-  // (or a drawing) is open and bring it back when it closes, unless the user reopened it meanwhile.
+  // Drawing zones needs room, so on laptop screens the fleet column folds away while a zone panel is open; other
+  // panels fold it only on small windows. It comes back when the panel closes, unless the user reopened it meanwhile.
+  const foldBelow = activePanelTab === "Geofence" || activePanelTab === "Landmark" ? 1600 : 1240;
   const autoFolded = useRef(false);
   useEffect(() => {
     const timer = setTimeout(() => {
-      const crowded = drawerOpen && window.innerWidth < 1600;
+      const crowded = drawerOpen && window.innerWidth < foldBelow;
       if (crowded && vehiclePanelOpen && !autoFolded.current) { autoFolded.current = true; setVehiclePanelOpen(false); }
       else if (!drawerOpen && autoFolded.current) { autoFolded.current = false; setVehiclePanelOpen(true); }
     }, 0);
     return () => clearTimeout(timer);
-  }, [drawerOpen, vehiclePanelOpen]);
+  }, [drawerOpen, foldBelow, vehiclePanelOpen]);
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
   // One continuous list: batches of 100 are appended as the user scrolls; refresh reloads every batch shown.
@@ -1411,7 +1444,10 @@ function FleetPage() {
         streamDevice
       )
         return;
-      if (fuelOpen || activePanelTab !== "Objects") {
+      if (optionsOpen) {
+        event.preventDefault();
+        closeOptions();
+      } else if (fuelOpen || activePanelTab !== "Objects") {
         event.preventDefault();
         setFuelOpen(false);
         setActivePanelTab("Objects");
@@ -1419,7 +1455,7 @@ function FleetPage() {
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [fuelOpen, activePanelTab, detailsDeviceId, streamDevice]);
+  }, [fuelOpen, activePanelTab, optionsOpen, closeOptions, detailsDeviceId, streamDevice]);
 
   const notify = (msg: string) => setToast(msg);
 
@@ -1831,8 +1867,11 @@ function FleetPage() {
   const fleetRows = useVirtualizer({
     count: visibleDevices.length,
     getScrollElement: () => fleetRowsRef.current,
-    estimateSize: () => 58,
-    overscan: 8,
+    estimateSize: () => 120,
+    gap: 8,
+    paddingStart: 2,
+    paddingEnd: 12,
+    overscan: 4,
     getItemKey: (index) => String(visibleDevices[index].id),
   });
   const geocodeIds = JSON.stringify([...new Set([selected, detailsDeviceId, hoveredVehicleId,
@@ -1959,12 +1998,47 @@ function FleetPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // Vehicle details and the dock drawers share the right-hand slot beside the rail, so only one is open at a time.
-  function openDetails(id: string) {
+  // Vehicle details, the dock drawers and the map options share the right-hand side, so only one is open at a time.
+  const openDetails = useCallback((id: string) => {
     setActivePanelTab("Objects");
     setFuelOpen(false);
+    setOptionsOpen(false);
     setDetailsDeviceId(id);
+  }, []);
+  function toggleTab(tab: string) {
+    setActivePanelTab(activePanelTab === tab ? "Objects" : tab);
+    setFuelOpen(false);
+    setOptionsOpen(false);
   }
+  function toggleOptions() {
+    setOptionsOpen((open) => !open);
+    setActivePanelTab("Objects");
+    setFuelOpen(false);
+    setDetailsDeviceId(null);
+  }
+  const openCamera = useCallback((device: DeviceRow, camera: DeviceRow) => {
+    setStreamDevice({ id: String(camera.id), name: fieldText(camera.name, shortName(device)) });
+  }, []);
+
+  // Card actions stay the same functions between renders (the cards are memoised), so they read the fleet from a ref.
+  const fleetNow = useRef({ devices, cameras: dashcamByVehicle });
+  useEffect(() => { fleetNow.current = { devices, cameras: dashcamByVehicle }; }, [devices, dashcamByVehicle]);
+  const shareFromCard = useCallback((id: string) => {
+    const device = fleetNow.current.devices.find((row) => row.id === id);
+    if (device) setSharing(device);
+  }, []);
+  const tripsFromCard = useCallback((id: string) => {
+    setSelected(id);
+    setActivePanelTab("Trips");
+    setFuelOpen(false);
+    setOptionsOpen(false);
+  }, []);
+  const detailsFromCard = useCallback((id: string) => { setSelected(id); openDetails(id); }, [openDetails]);
+  const videoFromCard = useCallback((id: string) => {
+    const device = fleetNow.current.devices.find((row) => row.id === id), camera = fleetNow.current.cameras[id];
+    if (device && camera) openCamera(device, camera);
+  }, [openCamera]);
+  const canTrips = canReadModule(account, "history");
 
   return (
     <div className="st-live-layout">
@@ -2027,17 +2101,16 @@ function FleetPage() {
           onMarkerHover={setHoveredVehicleId}
         />
         {tools.drawToolbar}
-        {selected&&canReadModule(account,"history")&&<div className="st-live-trail-toggle"><button className="st-button" aria-pressed={trailEnabled} onClick={()=>setTrailEnabled(value=>!value)}><FiActivity />{trailEnabled?"Hide live trail":"Show live trail"}</button><small>{trailResult?.id===selected&&trailResult.error?trailResult.error:"Last 30 minutes · recorded GPS fixes"}</small></div>}
+        {!optionsOpen && tools.activeTool(toggleOptions)}
       </div>
       {sharing && <ShareLocationDialog deviceId={String(sharing.id)} name={shortName(sharing)} onClose={() => setSharing(null)} />}
       {vehiclePanelOpen && (
-        <aside id="st-vehicle-panel" data-sheet={sheet} className={`st-live-list${visibleDevices.length || loading ? "" : " is-empty"}`} aria-label="Fleet" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
+        <aside id="st-vehicle-panel" data-sheet={sheet} className={`st-live-list${visibleDevices.length || loading ? "" : " is-empty"}`} aria-label="Vehicles" onPointerEnter={() => setFrozenOrder(new Map(visibleDevices.map((device, index) => [String(device.id), index])))} onPointerLeave={() => setFrozenOrder(null)}>
           <button type="button" className="st-sheet-handle" aria-label={sheet === "full" ? "Fold fleet list" : "Expand fleet list"} title="Drag or tap to resize" onPointerDown={sheetDown} onPointerMove={sheetMove} onPointerUp={sheetUp} onPointerCancel={sheetUp}><span /></button>
           <div className="st-live-list-head">
             <div className="st-live-list-title">
-              <button className="st-icon-button st-fleet-collapse" aria-label="Collapse fleet panel" title="Collapse fleet panel" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={()=>setVehiclePanelOpen(false)}><FiNavigation /></button>
               <h2 className="st-live-list-name">
-                Fleet <span>{statusCounts.all}</span>
+                All vehicles <span>{statusCounts.all}</span>
               </h2>
               <div>
                 {/* One toggle: motion status or connectivity decides what the cells count and the rows say. */}
@@ -2116,6 +2189,7 @@ function FleetPage() {
                     </button>
                   </div>
                 </details>
+                <button type="button" className="st-icon-button" aria-label="Hide vehicle list" title="Hide vehicle list" aria-expanded="true" aria-controls="st-vehicle-panel" onClick={() => { setFrozenOrder(null); setVehiclePanelOpen(false); }}><FiChevronsLeft size={16} /></button>
               </div>
             </div>
             <label className="st-search">
@@ -2124,7 +2198,7 @@ function FleetPage() {
                 value={vehicleSearch}
                 onChange={(event) => setVehicleSearch(event.target.value)}
                 aria-label="Search live fleet"
-                placeholder="Search fleet"
+                placeholder="Search name, plate, IMEI or driver"
               />
             </label>
             <VehicleStatusSummary
@@ -2137,7 +2211,7 @@ function FleetPage() {
           <div className="st-live-rows" ref={fleetRowsRef}>
             {loading ? (
               <div className="st-live-skeleton" role="status" aria-label="Loading vehicles">
-                {Array.from({ length: 6 }, (_, index) => <div key={index} className="st-live-skeleton-row"><span /><span /></div>)}
+                {Array.from({ length: 4 }, (_, index) => <div key={index} className="st-live-skeleton-row"><span /><span /><span /></div>)}
               </div>
             ) : !visibleDevices.length ? (
               <div className="st-empty">
@@ -2160,11 +2234,14 @@ function FleetPage() {
                     >
                       <FleetRow
                         fuelText={vehicleFuelText(fuelByVehicle[device.id])}
-                cameraText={vehicleCameraText(dashcamByVehicle[device.id])}
+                        fuelShort={vehicleFuelShort(fuelByVehicle[device.id])}
+                        cameraText={vehicleCameraText(dashcamByVehicle[device.id])}
+                        ignition={ignitionText(point)}
+                        batteryText={batteryVoltage(point, device).replace("Not reported", "—")}
                         id={device.id}
                         name={shortName(device)}
                         status={key === "offline" ? "inactive" : key}
-                        timeText={timeAgo(point?.receivedAt ?? point?.eventTime)}
+                        timeText={point?.receivedAt ?? point?.eventTime ? `Last data ${timeAgo(point?.receivedAt ?? point?.eventTime)}` : "No data yet"}
                         location={locationLine(device, point, addresses[addressKey(point) ?? ""])}
                         speedText={isRecentlyReporting(point) && point?.speedKph != null ? Math.round(Number(point.speedKph)) + " km/h" : "—"}
                         trackerCount={device.vehiclePlate ? plateCounts.get(String(device.vehiclePlate)) ?? 1 : 1}
@@ -2172,6 +2249,11 @@ function FleetPage() {
                         pinned={pins.includes(String(device.id))}
                         onSelect={setSelected}
                         onTogglePin={togglePin}
+                        canTrips={canTrips}
+                        onShare={shareFromCard}
+                        onTrips={tripsFromCard}
+                        onDetails={detailsFromCard}
+                        onVideo={videoFromCard}
                       />
                     </div>
                   );
@@ -2188,43 +2270,53 @@ function FleetPage() {
       )}
       {!vehiclePanelOpen&&<button
         className="st-live-reopen"
-        aria-label="Show fleet panel"
-        title="Show fleet panel"
+        aria-label="Show vehicle list"
+        title="Show vehicle list"
         aria-expanded="false"
         aria-controls="st-vehicle-panel"
         onClick={() => setVehiclePanelOpen(open => !open)}
       >
-        <FiNavigation />
+        <FiChevronsRight />
       </button>}
-      <div
-        className={`st-map-tools${!vehiclePanelOpen ? " is-list-closed" : ""}`}
-      >
-        {tools.controls}
+      <div className="st-map-tools">
+        {selectedDevice && (
+          <div className="st-map-tool-group is-vehicle">
+            <button
+              aria-label="Share selected vehicle"
+              title="Share selected vehicle"
+              onClick={(event) => handleShare(event, selectedDevice)}
+            >
+              <FiShare2 />
+            </button>
+            <button
+              aria-label="Driver details"
+              title="Driver details"
+              onClick={() => openDetails(selectedDevice.id)}
+            >
+              <FiUser />
+            </button>
+            <button
+              aria-label="Copy vehicle coordinates"
+              title="Copy vehicle coordinates"
+              onClick={(event) =>
+                copyCoordinates(event, telemetry[selectedDevice.id] ?? null)
+              }
+            >
+              <FiCopy />
+            </button>
+          </div>
+        )}
         <div className="st-map-tool-group">
           <button
             aria-label="Recenter map"
+            title="Recentre map"
             onClick={() => window.dispatchEvent(new CustomEvent("st-map:fit"))}
           >
-            <FiNavigation />
+            <FiCrosshair />
           </button>
-          <details>
-            <summary aria-label="Map style">
-              <FiLayers />
-            </summary>
-            <div className="st-popover st-map-style-menu">
-              {MAP_STYLES.map((item) => (
-                <button
-                  key={item.id}
-                  className={mapStyle === item.id ? "is-active" : ""}
-                  onClick={() => setMapStyle(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </details>
           <button
             aria-label="Full screen map"
+            title="Full screen"
             onClick={() => {
               const node = document.querySelector(".st-live-layout");
               if (document.fullscreenElement) void document.exitFullscreen();
@@ -2237,31 +2329,31 @@ function FleetPage() {
             <FiMaximize />
           </button>
         </div>
-        {selectedDevice && (
-          <div className="st-map-tool-group">
-            <button
-              aria-label="Share selected vehicle"
-              onClick={(event) => handleShare(event, selectedDevice)}
-            >
-              <FiShare2 />
-            </button>
-            <button
-              aria-label="Driver details"
-              onClick={() => openDetails(selectedDevice.id)}
-            >
-              <FiUser />
-            </button>
-            <button
-              aria-label="Copy vehicle coordinates"
-              onClick={(event) =>
-                copyCoordinates(event, telemetry[selectedDevice.id] ?? null)
-              }
-            >
-              <FiCopy />
-            </button>
-          </div>
-        )}
+        <button ref={optionsButton} type="button" className="st-map-more" aria-expanded={optionsOpen} aria-controls="st-map-options" aria-label="More options" title="Map style, layers and drawing" onClick={toggleOptions}>
+          <FiChevronLeft aria-hidden="true" />
+          <span>More options</span>
+        </button>
       </div>
+      {optionsOpen && (
+        <MapOptions
+          mapStyles={MAP_STYLES}
+          active={mapStyle}
+          onStyle={setMapStyle}
+          onClose={closeOptions}
+          trail={{
+            on: trailEnabled && canTrips,
+            disabled: !canTrips,
+            onChange: setTrailEnabled,
+            hint: !canTrips
+              ? "History is not enabled for your role or account"
+              : trailEnabled && selected && trailResult?.id === selected && trailResult.error
+                ? trailResult.error
+                : selected ? "Last 30 minutes of recorded GPS fixes" : "Last 30 minutes of the selected vehicle",
+          }}
+        >
+          {tools.options}
+        </MapOptions>
+      )}
       {selectedDevice && (
         <button
           className="st-exit-focus"
@@ -2276,38 +2368,23 @@ function FleetPage() {
         </button>
       )}
       <nav className="st-map-dock" aria-label="Map tools">
-        <button disabled={!canReadModule(account,"history")} title={!canReadModule(account,"history") ? "History is not enabled for your role or account" : "Recorded trips"} onClick={() => { setActivePanelTab(activePanelTab === "Trips" ? "Objects" : "Trips"); setFuelOpen(false); }} aria-pressed={activePanelTab === "Trips"}><FiActivity /><span>Trips</span></button>
+        <button disabled={!canTrips} title={!canTrips ? "History is not enabled for your role or account" : "Recorded trips"} onClick={() => toggleTab("Trips")} aria-pressed={activePanelTab === "Trips"}><FiActivity /><span>Trips</span></button>
         <button
-          onClick={() => {
-            setActivePanelTab(
-              activePanelTab === "Geofence" ? "Objects" : "Geofence",
-            );
-            setFuelOpen(false);
-          }}
+          onClick={() => toggleTab("Geofence")}
           aria-pressed={activePanelTab === "Geofence"}
         >
           <FiHexagon />
           <span>Geofences</span>
         </button>
         <button
-          onClick={() => {
-            setActivePanelTab(
-              activePanelTab === "Landmark" ? "Objects" : "Landmark",
-            );
-            setFuelOpen(false);
-          }}
+          onClick={() => toggleTab("Landmark")}
           aria-pressed={activePanelTab === "Landmark"}
         >
           <FiMapPin />
           <span>POIs</span>
         </button>
         <button
-          onClick={() => {
-            setActivePanelTab(
-              activePanelTab === "Notifications" ? "Objects" : "Notifications",
-            );
-            setFuelOpen(false);
-          }}
+          onClick={() => toggleTab("Notifications")}
           aria-pressed={activePanelTab === "Notifications"}
         >
           <FiAlertTriangle />
@@ -2329,12 +2406,7 @@ function FleetPage() {
           title={
             !selectedDevice ? "Select a vehicle first" : "History and replay"
           }
-          onClick={() => {
-            setActivePanelTab(
-              activePanelTab === "History" ? "Objects" : "History",
-            );
-            setFuelOpen(false);
-          }}
+          onClick={() => toggleTab("History")}
           aria-pressed={activePanelTab === "History"}
         >
           <FiPlay />
@@ -2356,6 +2428,7 @@ function FleetPage() {
           onClick={() => {
             setFuelOpen((value) => !value);
             setActivePanelTab("Objects");
+            setOptionsOpen(false);
           }}
           aria-pressed={fuelOpen}
         >
@@ -2374,11 +2447,7 @@ function FleetPage() {
           onClick={() => {
             const camera =
               selectedDevice && dashcamByVehicle[selectedDevice.id];
-            if (camera)
-              setStreamDevice({
-                id: String(camera.id),
-                name: fieldText(camera.name, shortName(selectedDevice!)),
-              });
+            if (selectedDevice && camera) openCamera(selectedDevice, camera);
           }}
         >
           <FiCamera />

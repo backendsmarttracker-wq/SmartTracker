@@ -85,8 +85,8 @@ export default function RoutesPage() {
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-4 lg:overflow-hidden">
       {confirmDialog}
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div><div className="text-[10px] font-bold uppercase tracking-widest text-[var(--st-blue,#1d4ed8)]">Trips</div><h1 className="mt-1 text-xl font-extrabold text-[var(--st-ink,#0f172a)]">Route creation</h1><p className="mt-1 text-xs text-[var(--st-muted,#596b83)]">Draw reusable routes and assign them to vehicles.</p></div>
-        <button type="button" onClick={drawing ? () => setDrawing(false) : beginRoute} className="flex h-9 items-center gap-2 rounded-md bg-[var(--st-button,#1d4ed8)] px-4 text-xs font-bold text-white">{drawing ? <FiX /> : <FiPlus />}{drawing ? "Cancel drawing" : "Create route"}</button>
+        <div><h1 className="sr-only">Route creation</h1><p className="m-0 text-[13px] text-[var(--st-muted,#596b83)]">Draw reusable routes and assign them to vehicles.</p></div>
+        <button type="button" onClick={drawing ? () => setDrawing(false) : beginRoute} className="st-button st-primary">{drawing ? <FiX /> : <FiPlus />}{drawing ? "Cancel drawing" : "Create route"}</button>
       </header>
 
       {error && <div className="rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] px-3 py-2 text-xs font-semibold text-[var(--st-red,#c22a31)]">{error}</div>}
@@ -100,8 +100,8 @@ export default function RoutesPage() {
               <Field label="Route name" value={name} onChange={setName} required />
               <Field label="Start location" value={startName} onChange={setStartName} />
               <Field label="End location" value={endName} onChange={setEndName} />
-              <label className="block text-[10px] font-bold uppercase text-[var(--st-muted,#596b83)]">Assign vehicle<select value={deviceId} onChange={(event) => setDeviceId(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] px-3 text-xs text-[var(--st-ink,#0f172a)]"><option value="">Any vehicle</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.name || device.vehiclePlate || device.imei}</option>)}</select></label>
-              <label className="block text-[10px] font-bold uppercase text-[var(--st-muted,#596b83)]">Notes<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} className="mt-1 w-full resize-none rounded-md border border-[var(--st-border,#cfd8e6)] px-3 py-2 text-xs text-[var(--st-ink,#0f172a)]" /></label>
+              <label className="block text-xs font-semibold text-[var(--st-muted,#596b83)]">Assign vehicle<select value={deviceId} onChange={(event) => setDeviceId(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] px-3 text-xs text-[var(--st-ink,#0f172a)]"><option value="">Any vehicle</option>{devices.map((device) => <option key={device.id} value={device.id}>{device.name || device.vehiclePlate || device.imei}</option>)}</select></label>
+              <label className="block text-xs font-semibold text-[var(--st-muted,#596b83)]">Notes<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} className="mt-1 w-full resize-none rounded-md border border-[var(--st-border,#cfd8e6)] px-3 py-2 text-xs text-[var(--st-ink,#0f172a)]" /></label>
               <div className="flex items-center justify-between rounded-md bg-[var(--st-blue-soft,#e8effd)] px-3 py-2 text-xs font-bold text-[var(--st-ink,#0f172a)]"><span>{points.length} points</span><span>{estimateDistance(points)}</span></div>
               <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setPoints((current) => current.slice(0, -1))} disabled={!points.length} className="flex h-9 items-center justify-center gap-2 rounded-md border border-[var(--st-border,#cfd8e6)] text-xs font-bold text-[var(--st-ink,#0f172a)] disabled:opacity-40"><FiRotateCcw /> Undo</button><button type="button" onClick={saveRoute} disabled={saving || points.length < 2} className="flex h-9 items-center justify-center gap-2 rounded-md bg-[var(--st-button,#1d4ed8)] text-xs font-bold text-white disabled:opacity-40"><FiSave /> {saving ? "Saving" : "Save"}</button></div>
             </div>
@@ -122,7 +122,7 @@ export default function RoutesPage() {
   );
 }
 
-function Field({ label, value, onChange, required = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean }) { return <label className="block text-[10px] font-bold uppercase text-[var(--st-muted,#596b83)]">{label}{required ? " *" : ""}<input value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[var(--st-border,#cfd8e6)] px-3 text-xs normal-case text-[var(--st-ink,#0f172a)]" /></label>; }
+function Field({ label, value, onChange, required = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean }) { return <label className="block text-xs font-semibold text-[var(--st-muted,#596b83)]">{label}{required ? " *" : ""}<input value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[var(--st-border,#cfd8e6)] px-3 text-xs normal-case text-[var(--st-ink,#0f172a)]" /></label>; }
 function listFrom<T>(data: unknown): T[] { if (Array.isArray(data)) return data as T[]; if (data && typeof data === "object" && Array.isArray((data as { content?: unknown[] }).content)) return (data as { content: T[] }).content; return []; }
 function parsePath(value: string): Coordinate[] { try { const parsed = JSON.parse(value); return Array.isArray(parsed?.coordinates) ? parsed.coordinates : []; } catch { return []; } }
 function formatDistance(meters?: number) { return `${((meters ?? 0) / 1000).toFixed((meters ?? 0) >= 10000 ? 1 : 2)} km`; }

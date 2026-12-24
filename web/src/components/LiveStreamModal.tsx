@@ -39,14 +39,16 @@ export default function LiveStreamModal({ deviceId, name, onClose }: { deviceId:
     void load();
     return () => controller.abort();
   }, [deviceId, refresh]);
-  return <dialog ref={dialog} aria-labelledby="live-stream-title" onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }} className="m-auto max-h-[90dvh] w-[calc(100%_-_1.5rem)] max-w-4xl overflow-y-auto rounded-xl border-0 bg-[var(--st-surface,#fff)] p-0 text-[var(--st-ink,#0f172a)] shadow-2xl backdrop:bg-black/65">
-    <section className="p-4 sm:p-5">
-      <header className="mb-4 flex items-start justify-between gap-3"><div className="min-w-0"><h2 id="live-stream-title" className="text-lg font-extrabold">Live stream</h2><p className="mt-1 break-words text-sm text-[var(--st-muted,#596b83)]">{name}</p></div><button type="button" autoFocus onClick={onClose} aria-label="Close live stream" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--st-sunken,#eef2f8)] text-xl hover:bg-[var(--st-sunken,#eef2f8)]"><FiX /></button></header>
+  return <dialog ref={dialog} aria-labelledby="live-stream-title" onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }} className="st-dialog st-native-dialog st-modal-xl">
+      <header><div><h2 id="live-stream-title">Live stream</h2><p className="m-0 break-words text-xs text-[var(--st-muted,#596b83)]">{name}</p></div><button type="button" autoFocus onClick={onClose} aria-label="Close live stream" className="st-icon-button"><FiX /></button></header>
+      <div className="st-dialog-body">
       {loading && <div role="status" className="grid aspect-video place-items-center rounded-lg bg-[#111718] text-sm text-white">Connecting to camera…</div>}
       {error && <div role="alert" className="rounded-lg border border-[color-mix(in_srgb,var(--st-amber,#9a5405)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-amber,#9a5405)_10%,transparent)] p-5 text-sm text-[var(--st-amber,#9a5405)]">{error}</div>}
       {camera && <DashcamLiveStream key={`${camera.id}-${refresh}`} camera={camera} autoStart />}
-      <Link href={`/app/cctv/tools?deviceId=${encodeURIComponent(deviceId)}`} className="mt-3 mr-3 inline-flex min-h-10 items-center rounded-md bg-[var(--st-button,#1d4ed8)] px-3 text-xs font-bold text-white">Camera tools and recordings</Link>
-      {!loading && <button type="button" onClick={() => setRefresh(value => value + 1)} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--st-line,#e3e8f0)] px-3 text-xs font-bold"><FiRefreshCw />Refresh camera status</button>}
-    </section>
+      </div>
+      <footer>
+        {!loading && <button type="button" onClick={() => setRefresh(value => value + 1)} className="st-button"><FiRefreshCw />Refresh camera status</button>}
+        <Link href={`/app/cctv/tools?deviceId=${encodeURIComponent(deviceId)}`} className="st-button st-primary">Camera tools and recordings</Link>
+      </footer>
   </dialog>;
 }

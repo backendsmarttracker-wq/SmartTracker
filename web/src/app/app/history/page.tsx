@@ -9,8 +9,8 @@ import HistorySearch from "@/components/signature/HistorySearch";
 import { traceBreak, traceGeometry } from "@/lib/gpsTrace";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FiChevronLeft,
-  FiChevronRight,
+  FiChevronsLeft,
+  FiChevronsRight,
   FiClock,
   FiMapPin,
   FiPause,
@@ -260,7 +260,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           onClick={() => setPanelOpen(true)}
         >
           <FiClock />
-          <FiChevronRight />
+          <FiChevronsRight />
         </button>
       )}
       <aside
@@ -268,15 +268,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         aria-label="History"
       >
         <header className="st-map-panel-header">
-          <button
-            className="st-panel-collapse"
-            aria-label="Collapse history filters"
-            onClick={() => setPanelOpen(false)}
-          >
-            <FiChevronLeft />
-          </button>
-          <FiClock />
-          <h1>History</h1>
+          <h1>Route search and replay</h1>
           <Link
             className="st-icon-button"
             title="Back to live map"
@@ -289,6 +281,15 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           >
             <FiMapPin />
           </Link>
+          <button
+            type="button"
+            className="st-icon-button"
+            aria-label="Collapse history filters"
+            title="Hide this panel"
+            onClick={() => setPanelOpen(false)}
+          >
+            <FiChevronsLeft />
+          </button>
         </header>
         <HistorySearch
           deviceId={deviceId}
@@ -320,13 +321,13 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
 
         {downloadsOpen && deviceId && from && to && <RouteDownloads deviceId={deviceId} from={from} to={to} scope={scope} onClose={() => setDownloadsOpen(false)} />}
         {playback?.trips && playback.trips.length > 0 && (
-          <section className="st-card st-card-body" aria-label="Trips" style={{ margin: "8px 12px" }}>
+          <section className="st-card st-card-body" aria-label="Trips">
             <strong>{playback.trips.length} trip{playback.trips.length === 1 ? "" : "s"}</strong>
             <small className="st-muted" style={{ display: "block" }}>Moving {formatDuration(playback.movingSeconds ?? 0)} · Idle {formatDuration(playback.idleSeconds ?? 0)} · Parked {formatDuration(playback.stoppedSeconds ?? 0)}</small>
-            <ol style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+            <ol className="st-history-trips">
               {playback.trips.map((trip) => (
                 <li key={trip.number}>
-                  <button type="button" className="st-button" onClick={() => jumpToTrip(trip)} style={{ width: "100%", height: "auto", padding: "6px 10px", display: "flex", justifyContent: "space-between", gap: 8, textAlign: "left" }} aria-label={`Replay trip ${trip.number}`}>
+                  <button type="button" className="st-button" onClick={() => jumpToTrip(trip)} aria-label={`Replay trip ${trip.number}`}>
                     <span><b>Trip {trip.number}</b><small className="st-muted" style={{ display: "block" }}>{new Date(trip.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – {new Date(trip.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {formatDuration(trip.durationSeconds)}</small></span>
                     <span style={{ textAlign: "right" }}>{formatDistance(trip.distanceM)}<small className="st-muted" style={{ display: "block" }}>max {Math.round(trip.maxSpeedKph)} km/h</small></span>
                   </button>
@@ -340,12 +341,12 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         {geometry.breaks.length > 0 && <p className="st-muted" role="status">{geometry.breaks.length} trail breaks: reporting gaps or suspect jumps are not connected.</p>}
         {playback && <div className="st-card st-card-body" aria-label="Distance and stops"><strong>{period === "today" ? "Today’s kilometers" : "Distance for selected period"}: {formatDistance(playback.distanceM)}</strong><p>{stops.length} stops · {formatDuration(stops.reduce((sum, stop) => sum + stop.durationSeconds, 0))} stopped</p><small>Stops are flagged in red on the map. Select a stop to jump to its recorded position.</small></div>}
         {error && (
-          <div className="m-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
+          <div className="mx-3 mb-3 rounded-md border border-[color-mix(in_srgb,var(--st-red,#c22a31)_35%,transparent)] bg-[color-mix(in_srgb,var(--st-red,#c22a31)_10%,transparent)] p-3 text-xs font-semibold text-[var(--st-red,#c22a31)]">
             {error}
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {playback && (
+        {playback && (
+          <div className="st-history-segments">
             <div className="divide-y divide-[var(--st-line)]">
               {shownSegments.map((segment, index) => (
                 <button
@@ -358,7 +359,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                   className={`w-full px-4 py-3 text-left transition hover:bg-[var(--st-soft)] ${cursor >= segment.startIndex && cursor <= segment.endIndex ? "bg-[var(--st-blue-soft)] shadow-sm" : ""}`}
                 >
                   <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3">
-                    <span className="text-xs font-extrabold text-[var(--st-ink)]">
+                    <span className="text-xs font-semibold text-[var(--st-ink)]">
                       {formatSegmentTime(segment.start.eventTime)}
                     </span>
                     <span
@@ -370,7 +371,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                       {formatDuration(segment.durationSeconds)}
                     </span>
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-3 text-[11px]">
+                  <div className="mt-2 flex items-center justify-between gap-3 text-xs">
                     <span className="flex min-w-0 items-center gap-1.5 text-[var(--st-secondary)]">
                       <FiMapPin className="shrink-0 text-[var(--st-green,#147638)]" />
                       {formatCoordinate(segment.start)}
@@ -379,7 +380,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                       {formatDistance(segment.distanceM)}
                     </span>
                   </div>
-                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--st-secondary)]">
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-[var(--st-secondary)]">
                     <FiMapPin className="shrink-0 text-[var(--st-red,#c22a31)]" />
                     {formatCoordinate(segment.end)}
                   </div>
@@ -391,8 +392,8 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
                 </div>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
 
       <main className="st-history-map">
@@ -423,7 +424,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
         )}
         {!!points.length && (
           <section aria-label="Replay controls" className="st-replay-controls absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[600px] overflow-hidden rounded-md border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[0_20px_55px_rgba(15,23,42,0.25)] backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-[var(--st-line)] px-3 py-1.5 text-[10px] font-bold uppercase text-[var(--st-muted)]">
+            <div className="flex items-center justify-between border-b border-[var(--st-line)] px-3 py-1.5 text-xs font-semibold text-[var(--st-muted)]">
               <span className="flex items-center gap-2">
                 <span
                   className={`h-2 w-2 rounded-full ${playing ? "animate-pulse bg-[#22a878]" : "bg-[#94a3b8]"}`}
@@ -543,7 +544,7 @@ function Metric({
 }) {
   return (
     <div className="min-w-0 px-2.5 py-1.5">
-      <span className="text-[10px] font-medium text-[var(--st-muted)]">
+      <span className="text-xs font-medium text-[var(--st-muted)]">
         {label}
       </span>
       <strong className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-semibold text-[var(--st-ink)]">

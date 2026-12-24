@@ -177,21 +177,21 @@ function VisualMetricCard({
   return (
     <Link
       href={href}
-      className="group relative min-h-[124px] overflow-hidden rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-[0_10px_24px_rgba(15,23,42,0.07)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(15,23,42,0.11)]"
+      className="group relative min-h-[104px] overflow-hidden rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-[var(--st-shadow)] transition hover:border-[var(--st-blue)]"
     >
       <div className="absolute inset-y-0 right-0 w-[58%] opacity-90">
         <Image src={image} alt={imageAlt} fill sizes="(max-width: 768px) 50vw, 25vw" className="object-contain object-right-bottom" />
       </div>
       <div className="absolute inset-0 bg-gradient-to-r from-[var(--st-surface,#fff)] via-[color-mix(in_srgb,var(--st-surface,#fff)_95%,transparent)] to-[color-mix(in_srgb,var(--st-surface,#fff)_35%,transparent)]" />
       <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="grid h-7 w-7 place-items-center rounded-md text-white shadow-sm" style={{ background: color }}>
+        <div className="grid h-8 w-8 place-items-center rounded-lg" style={{ background: `color-mix(in srgb, ${color} 13%, transparent)`, color }}>
           {icon}
         </div>
         <FiArrowRight className="mt-1 text-[var(--st-muted,#596b83)] transition group-hover:translate-x-0.5 group-hover:text-[var(--st-ink,#0f172a)]" size={14} />
       </div>
-      <div className="relative z-10 mt-6 text-2xl font-extrabold leading-none text-[var(--st-ink,#0f172a)]">{value}</div>
-      <div className="relative z-10 mt-1 text-xs font-extrabold text-[var(--st-ink,#0f172a)]">{label}</div>
-      <div className="relative z-10 mt-0.5 max-w-[145px] text-[10px] font-semibold leading-snug text-[var(--st-muted,#596b83)]">{helper}</div>
+      <div className="relative z-10 mt-3 text-xl font-semibold leading-none text-[var(--st-ink,#0f172a)]">{value}</div>
+      <div className="relative z-10 mt-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">{label}</div>
+      <div className="relative z-10 mt-0.5 max-w-[145px] text-xs font-semibold leading-snug text-[var(--st-muted,#596b83)]">{helper}</div>
     </Link>
   );
 }
@@ -212,13 +212,13 @@ function CompactMetric({
   children?: React.ReactNode;
 }) {
   return (
-    <Link href={href} className="relative overflow-hidden rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-sm transition hover:border-[var(--st-focus,#3b82f6)]">
-      <div className="flex items-center gap-2 text-[11px] font-extrabold text-[var(--st-ink,#0f172a)]">
+    <Link href={href} className="relative overflow-hidden rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-sm transition hover:border-[var(--st-focus,#3b82f6)]">
+      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--st-ink,#0f172a)]">
         {icon}
         {label}
       </div>
-      <div className="mt-2 text-xl font-extrabold leading-none text-[var(--st-ink,#0f172a)]">{value}</div>
-      <div className="mt-1 text-[10px] font-semibold text-[var(--st-muted,#596b83)]">{helper}</div>
+      <div className="mt-2 text-xl font-semibold leading-none text-[var(--st-ink,#0f172a)]">{value}</div>
+      <div className="mt-1 text-xs font-semibold text-[var(--st-muted,#596b83)]">{helper}</div>
       {children}
     </Link>
   );
@@ -395,19 +395,18 @@ export default function AnalyticsPage() {
   );
 
   return (
-    <div className="min-h-full bg-[var(--st-soft,#f7f9fc)] p-3 text-[var(--st-ink,#0f172a)] md:p-5">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <div className="min-h-full text-[var(--st-ink,#0f172a)]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--st-blue,#1d4ed8)]">Analytics</div>
-          <h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-[var(--st-ink,#0f172a)] md:text-2xl">Fleet performance dashboard</h1>
-          <p className="mt-1 max-w-2xl text-xs font-medium leading-5 text-[var(--st-muted,#596b83)]">
+          <h1 className="sr-only">Fleet performance dashboard</h1>
+          <p className="m-0 max-w-2xl text-xs font-medium leading-5 text-[var(--st-muted,#596b83)]">
             Live operational metrics from your devices, telemetry, alerts, geofences, and route history.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex h-8 items-center gap-2 rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 text-xs font-bold text-[var(--st-ink,#0f172a)] shadow-sm"
+          className="st-button"
         >
           <FiRefreshCw className={loading ? "animate-spin" : ""} size={13} />
           Refresh
@@ -420,26 +419,26 @@ export default function AnalyticsPage() {
         </div>
       )}
 
-      <section className="mb-3 overflow-hidden rounded-lg border border-[var(--st-border,#cfd8e6)] bg-[var(--st-surface,#fff)] shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--st-line,#e3e8f0)] bg-[var(--st-soft,#f7f9fc)] px-3 py-3">
+      <section className="mb-3 overflow-hidden rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[var(--st-shadow)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--st-line,#e3e8f0)] px-3 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-[var(--st-button,#1d4ed8)] text-white"><FiCpu size={17} /></span>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-extrabold text-[var(--st-ink,#0f172a)]">AI Fleet Health</h2>
-                <span className="rounded-full bg-[var(--st-blue-soft,#e8effd)] px-2 py-0.5 text-[9px] font-extrabold text-[var(--st-ink,#0f172a)]">RULE-BASED</span>
+                <h2 className="text-sm font-semibold text-[var(--st-ink,#0f172a)]">AI Fleet Health</h2>
+                <span className="rounded-full bg-[var(--st-blue-soft,#e8effd)] px-2 py-0.5 text-xs font-semibold text-[var(--st-ink,#0f172a)]">RULE-BASED</span>
               </div>
-              <p className="mt-0.5 text-[10px] font-semibold text-[var(--st-muted,#596b83)]" title={insights?.healthFormula}>
+              <p className="mt-0.5 text-xs font-semibold text-[var(--st-muted,#596b83)]" title={insights?.healthFormula}>
                 Verified telemetry findings with traceable evidence and recommended action
               </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="text-right"><div className="text-[9px] font-bold uppercase text-[var(--st-muted,#596b83)]">Health score</div><div className="text-2xl font-extrabold leading-none text-[var(--st-ink,#0f172a)]">{insights ? insights.fleetHealthScore : "--"}<span className="text-xs text-[var(--st-muted,#596b83)]">/100</span></div></div>
+            <div className="text-right"><div className="text-xs font-semibold uppercase text-[var(--st-muted,#596b83)]">Health score</div><div className="text-2xl font-semibold leading-none text-[var(--st-ink,#0f172a)]">{insights ? insights.fleetHealthScore : "--"}<span className="text-xs text-[var(--st-muted,#596b83)]">/100</span></div></div>
             <div className="grid grid-cols-5 gap-1">
               {(["critical", "high", "medium", "low", "info"] as const).map((level) => (
                 <button key={level} type="button" onClick={() => setInsightSeverity(insightSeverity === level.toUpperCase() ? "ALL" : level.toUpperCase())} className={`min-w-10 rounded-md border px-1.5 py-1 text-center ${SEVERITY_STYLES[level.toUpperCase()]}`}>
-                  <div className="text-xs font-extrabold">{insights?.summary[level] ?? 0}</div><div className="text-[8px] font-bold uppercase">{level.slice(0, 4)}</div>
+                  <div className="text-xs font-semibold">{insights?.summary[level] ?? 0}</div><div className="text-xs font-semibold uppercase">{level.slice(0, 4)}</div>
                 </button>
               ))}
             </div>
@@ -448,7 +447,7 @@ export default function AnalyticsPage() {
 
         <div className="flex gap-1 overflow-x-auto border-b border-[var(--st-line,#e3e8f0)] px-3 py-2">
           {["ALL", ...Object.keys(insights?.categories ?? {})].map((category) => (
-            <button key={category} type="button" onClick={() => setInsightCategory(category)} className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[10px] font-bold ${insightCategory === category ? "bg-[var(--st-button,#1d4ed8)] text-white" : "bg-[var(--st-soft,#f7f9fc)] text-[var(--st-muted,#596b83)]"}`}>
+            <button key={category} type="button" onClick={() => setInsightCategory(category)} className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${insightCategory === category ? "bg-[var(--st-button,#1d4ed8)] text-white" : "bg-[var(--st-soft,#f7f9fc)] text-[var(--st-muted,#596b83)]"}`}>
               {category === "ALL" ? "All insights" : category.toLowerCase().replaceAll("_", " ")} {category !== "ALL" && `(${insights?.categories[category] ?? 0})`}
             </button>
           ))}
@@ -462,15 +461,15 @@ export default function AnalyticsPage() {
           ) : visibleInsights.slice(0, 9).map((item) => (
             <article key={item.id} className="rounded-md border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><div className="truncate text-xs font-extrabold text-[var(--st-ink,#0f172a)]">{item.title}</div><div className="mt-0.5 truncate text-[10px] font-bold text-[var(--st-muted,#596b83)]">{item.entityName ?? "Fleet-wide"} · {timeAgo(item.lastObservedAt)}</div></div>
-                <span className={`shrink-0 rounded border px-2 py-1 text-[9px] font-extrabold ${SEVERITY_STYLES[item.severity] ?? SEVERITY_STYLES.INFO}`}>{item.severity}</span>
+                <div className="min-w-0"><div className="truncate text-xs font-semibold text-[var(--st-ink,#0f172a)]">{item.title}</div><div className="mt-0.5 truncate text-xs font-semibold text-[var(--st-muted,#596b83)]">{item.entityName ?? "Fleet-wide"} · {timeAgo(item.lastObservedAt)}</div></div>
+                <span className={`shrink-0 rounded border px-2 py-1 text-xs font-semibold ${SEVERITY_STYLES[item.severity] ?? SEVERITY_STYLES.INFO}`}>{item.severity}</span>
               </div>
-              <p className="mt-2 line-clamp-2 text-[10px] font-medium leading-4 text-[var(--st-muted,#596b83)]">{item.summary}</p>
-              {expandedInsight === item.id && <div className="mt-2 border-t border-[var(--st-line,#e3e8f0)] pt-2 text-[10px] leading-4 text-[var(--st-secondary,#475569)]"><div><strong>Why:</strong> {item.reason || "Based on the latest verified telemetry."}</div><div className="mt-1"><strong>Action:</strong> {item.recommendedAction}</div></div>}
+              <p className="mt-2 line-clamp-2 text-xs font-medium leading-4 text-[var(--st-muted,#596b83)]">{item.summary}</p>
+              {expandedInsight === item.id && <div className="mt-2 border-t border-[var(--st-line,#e3e8f0)] pt-2 text-xs leading-4 text-[var(--st-secondary,#475569)]"><div><strong>Why:</strong> {item.reason || "Based on the latest verified telemetry."}</div><div className="mt-1"><strong>Action:</strong> {item.recommendedAction}</div></div>}
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => setExpandedInsight(expandedInsight === item.id ? null : item.id)} className="rounded border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-[9px] font-bold text-[var(--st-ink,#0f172a)]">{expandedInsight === item.id ? "Hide" : "Details"}</button>
-                <button type="button" onClick={() => askFleetAi(item)} className="rounded bg-[var(--st-blue-soft,#e8effd)] px-2 py-1 text-[9px] font-bold text-[var(--st-ink,#0f172a)]">Ask Fleet AI</button>
-                {item.status === "ACTIVE" ? <button type="button" onClick={() => void acknowledgeInsight(item.id)} className="ml-auto rounded bg-[var(--st-button,#1d4ed8)] px-2 py-1 text-[9px] font-bold text-white">Acknowledge</button> : <span className="ml-auto inline-flex items-center gap-1 text-[9px] font-bold text-[var(--st-blue,#1d4ed8)]"><FiCheck /> Acknowledged</span>}
+                <button type="button" onClick={() => setExpandedInsight(expandedInsight === item.id ? null : item.id)} className="rounded border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">{expandedInsight === item.id ? "Hide" : "Details"}</button>
+                <button type="button" onClick={() => askFleetAi(item)} className="rounded bg-[var(--st-blue-soft,#e8effd)] px-2 py-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">Ask Fleet AI</button>
+                {item.status === "ACTIVE" ? <button type="button" onClick={() => void acknowledgeInsight(item.id)} className="ml-auto rounded bg-[var(--st-button,#1d4ed8)] px-2 py-1 text-xs font-semibold text-white">Acknowledge</button> : <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[var(--st-blue,#1d4ed8)]"><FiCheck /> Acknowledged</span>}
               </div>
             </article>
           ))}
@@ -478,10 +477,10 @@ export default function AnalyticsPage() {
       </section>
 
       <div className="grid gap-2 md:grid-cols-2">
-        <VisualMetricCard href="/app/map" icon={<FiTruck size={15} />} label="Total assets" value={loading ? "..." : String(devices.length)} helper={`${analytics.online} reporting now`} color="#0D4A47" image="/industries/logistics.png" imageAlt="Fleet truck" />
-        <VisualMetricCard href="/app/map" icon={<FiActivity size={15} />} label="Running" value={loading ? "..." : String(analytics.status.moving)} helper={`${analytics.status.idle} idling, ${analytics.status.stopped} stopped`} color="#1A7A75" image="/industries/vehicle-leasing.png" imageAlt="Connected car" />
-        <VisualMetricCard href="/app/alerts" icon={<FiAlertTriangle size={15} />} label="Alerts last 24h" value={loading ? "..." : String(analytics.recentAlerts.length)} helper={`${analytics.criticalAlerts} critical alerts`} color="#EF334A" image="/industries/emergency-services.png" imageAlt="Alert vehicle" />
-        <VisualMetricCard href="/app/geofences" icon={<FiMapPin size={15} />} label="Geofences" value={loading ? "..." : String(geofences.length)} helper="Open zone management" color="#2563EB" image="/industries/telecom.png" imageAlt="Map geofence" />
+        <VisualMetricCard href="/app/map" icon={<FiTruck size={15} />} label="Total assets" value={loading ? "..." : String(devices.length)} helper={`${analytics.online} reporting now`} color="var(--st-blue)" image="/industries/logistics.png" imageAlt="Fleet truck" />
+        <VisualMetricCard href="/app/map" icon={<FiActivity size={15} />} label="Running" value={loading ? "..." : String(analytics.status.moving)} helper={`${analytics.status.idle} idling, ${analytics.status.stopped} stopped`} color="var(--st-green)" image="/industries/vehicle-leasing.png" imageAlt="Connected car" />
+        <VisualMetricCard href="/app/alerts" icon={<FiAlertTriangle size={15} />} label="Alerts last 24h" value={loading ? "..." : String(analytics.recentAlerts.length)} helper={`${analytics.criticalAlerts} critical alerts`} color="var(--st-red)" image="/industries/emergency-services.png" imageAlt="Alert vehicle" />
+        <VisualMetricCard href="/app/geofences" icon={<FiMapPin size={15} />} label="Geofences" value={loading ? "..." : String(geofences.length)} helper="Open zone management" color="var(--st-violet)" image="/industries/telecom.png" imageAlt="Map geofence" />
       </div>
 
       <div className="mt-2 grid gap-2 lg:grid-cols-4">
@@ -500,13 +499,13 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="mt-2 grid gap-3 xl:grid-cols-[1.15fr_0.85fr]">
-        <section className="rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
+        <section className="rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[var(--st-shadow)]">
           <div className="flex items-center justify-between border-b border-[var(--st-line,#e3e8f0)] px-3 py-2.5">
             <div>
-              <h2 className="text-xs font-extrabold text-[var(--st-ink,#0f172a)]">Active assets</h2>
-              <p className="text-[10px] font-medium text-[var(--st-muted,#596b83)]">Latest location and movement status</p>
+              <h2 className="text-xs font-semibold text-[var(--st-ink,#0f172a)]">Active assets</h2>
+              <p className="text-xs font-medium text-[var(--st-muted,#596b83)]">Latest location and movement status</p>
             </div>
-            <Link href="/app/map" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-[10px] font-bold text-[var(--st-ink,#0f172a)]">View map</Link>
+            <Link href="/app/map" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">View map</Link>
           </div>
           <div className="divide-y divide-[var(--st-line,#e3e8f0)]">
             {activeVehicles.length === 0 ? (
@@ -519,13 +518,13 @@ export default function AnalyticsPage() {
                     <div className="min-w-0 flex items-center gap-2">
                       <FiTruck className="shrink-0 text-[var(--st-ink,#0f172a)]" size={15} />
                       <div className="min-w-0">
-                        <div className="truncate text-[11px] font-extrabold text-[var(--st-ink,#0f172a)]">{vehicleName(device)}</div>
-                        <div className="mt-0.5 truncate text-[10px] font-semibold text-[var(--st-muted,#596b83)]">{key.toUpperCase()} · {timeAgo(t?.receivedAt ?? t?.eventTime)}</div>
+                        <div className="truncate text-xs font-semibold text-[var(--st-ink,#0f172a)]">{vehicleName(device)}</div>
+                        <div className="mt-0.5 truncate text-xs font-semibold text-[var(--st-muted,#596b83)]">{key.toUpperCase()} · {timeAgo(t?.receivedAt ?? t?.eventTime)}</div>
                       </div>
                     </div>
-                    <span className="rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{ background: STATUS_COLORS[key] }}>{Math.round(Number(t?.speedKph ?? 0))} km/h</span>
-                    <span className="hidden text-[10px] font-bold text-[var(--st-muted,#596b83)] sm:inline">{batteryVoltage(t) ? `${batteryVoltage(t)?.toFixed(2)} V` : "No voltage"}</span>
-                    <span className="rounded-full bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] px-2 py-1 text-[10px] font-bold text-[var(--st-ink,#0f172a)]">Open ›</span>
+                    <span className="rounded-full px-2 py-1 text-xs font-semibold text-white" style={{ background: STATUS_COLORS[key] }}>{Math.round(Number(t?.speedKph ?? 0))} km/h</span>
+                    <span className="hidden text-xs font-semibold text-[var(--st-muted,#596b83)] sm:inline">{batteryVoltage(t) ? `${batteryVoltage(t)?.toFixed(2)} V` : "No voltage"}</span>
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--st-green,#147638)_14%,transparent)] px-2 py-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">Open ›</span>
                   </Link>
                 );
               })
@@ -533,13 +532,13 @@ export default function AnalyticsPage() {
           </div>
         </section>
 
-        <section className="rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
+        <section className="rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] shadow-[var(--st-shadow)]">
           <div className="flex items-center justify-between border-b border-[var(--st-line,#e3e8f0)] px-3 py-2.5">
             <div>
-              <h2 className="text-xs font-extrabold text-[var(--st-ink,#0f172a)]">Recent alerts</h2>
-              <p className="text-[10px] font-medium text-[var(--st-muted,#596b83)]">Newest fleet events</p>
+              <h2 className="text-xs font-semibold text-[var(--st-ink,#0f172a)]">Recent alerts</h2>
+              <p className="text-xs font-medium text-[var(--st-muted,#596b83)]">Newest fleet events</p>
             </div>
-            <Link href="/app/alerts" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-[10px] font-bold text-[var(--st-ink,#0f172a)]">View all</Link>
+            <Link href="/app/alerts" className="rounded-full border border-[var(--st-line,#e3e8f0)] px-2 py-1 text-xs font-semibold text-[var(--st-ink,#0f172a)]">View all</Link>
           </div>
           <div className="divide-y divide-[var(--st-line,#e3e8f0)]">
             {latestAlerts.length === 0 ? (
@@ -549,10 +548,10 @@ export default function AnalyticsPage() {
                 <Link key={String(alert.id ?? index)} href="/app/alerts" className="block px-3 py-2.5 transition hover:bg-[var(--st-soft,#f7f9fc)]">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="truncate text-[11px] font-extrabold text-[var(--st-ink,#0f172a)]">{compactAlertType(alert.alertType ?? alert.type)}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[10px] font-medium text-[var(--st-muted,#596b83)]">{String(alert.message ?? "Fleet alert triggered")}</div>
+                      <div className="truncate text-xs font-semibold text-[var(--st-ink,#0f172a)]">{compactAlertType(alert.alertType ?? alert.type)}</div>
+                      <div className="mt-0.5 line-clamp-2 text-xs font-medium text-[var(--st-muted,#596b83)]">{String(alert.message ?? "Fleet alert triggered")}</div>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[var(--st-soft,#f7f9fc)] px-2 py-1 text-[9px] font-bold text-[var(--st-muted,#596b83)]">
+                    <span className="shrink-0 rounded-full bg-[var(--st-soft,#f7f9fc)] px-2 py-1 text-xs font-semibold text-[var(--st-muted,#596b83)]">
                       {timeAgo(alertTime(alert))}
                     </span>
                   </div>
@@ -570,18 +569,18 @@ export default function AnalyticsPage() {
           { label: "Stopped", value: analytics.status.stopped, href: "/app/map", color: STATUS_COLORS.stopped },
           { label: "Offline", value: analytics.status.offline, href: "/app/devices/states", color: STATUS_COLORS.offline },
         ].map((item) => (
-          <Link key={item.label} href={item.href} className="flex items-center justify-between rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 py-2.5 shadow-sm transition hover:border-[var(--st-focus,#3b82f6)]">
+          <Link key={item.label} href={item.href} className="flex items-center justify-between rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] px-3 py-2.5 shadow-sm transition hover:border-[var(--st-focus,#3b82f6)]">
             <div className="flex items-center gap-3">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: item.color }} />
-              <span className="text-xs font-bold text-[var(--st-muted,#596b83)]">{item.label}</span>
+              <span className="text-xs font-semibold text-[var(--st-muted,#596b83)]">{item.label}</span>
             </div>
-            <span className="text-base font-extrabold text-[var(--st-ink,#0f172a)]">{loading ? "..." : item.value}</span>
+            <span className="text-base font-semibold text-[var(--st-ink,#0f172a)]">{loading ? "..." : item.value}</span>
           </Link>
         ))}
       </div>
 
-      <div className="mt-3 rounded-lg border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-sm">
-        <div className="flex items-center gap-2 text-xs font-bold text-[var(--st-ink,#0f172a)]">
+      <div className="mt-3 rounded-[10px] border border-[var(--st-line,#e3e8f0)] bg-[var(--st-surface,#fff)] p-3 shadow-sm">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--st-ink,#0f172a)]">
           <FiWifi size={14} />
           Data refreshes every 30 seconds from live backend APIs.
         </div>

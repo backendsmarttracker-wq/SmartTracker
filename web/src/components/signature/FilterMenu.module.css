@@ -1,13 +1,13 @@
 .root { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.applied { border-color: var(--st-blue); color: var(--st-blue); background: var(--st-blue-soft); }
+.root > .applied { border-color: var(--st-blue); color: var(--st-blue); background: var(--st-blue-soft); }
 .count { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; background: var(--st-blue-soft); color: var(--st-blue); font-size: 12px; font-variant-numeric: tabular-nums; }
-.panel { position: fixed; inset: auto; margin: 0; padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--st-line); border-radius: 12px; color: var(--st-ink); background: var(--st-surface); box-shadow: var(--st-float); overflow: hidden; }
+.panel { position: fixed; inset: auto; margin: 0; padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--st-line); border-radius: 14px; color: var(--st-ink); background: var(--st-surface); box-shadow: var(--st-float); overflow: hidden; }
 .panel form { display: flex; flex-direction: column; max-height: inherit; min-height: 0; }
 .panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--st-line); }
 .panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; overflow: auto; min-height: 0; }
 .fields > label, .fields > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--st-secondary); }
-.fields input, .fields select { width: 100%; min-width: 0; height: 36px; padding: 6px 10px; border: 1px solid var(--st-line); border-radius: 8px; background: var(--st-surface); color: var(--st-ink); font-size: 14px; font-weight: 400; }
+.fields input, .fields select { width: 100%; min-width: 0; height: 36px; padding: 6px 10px; border: 1px solid var(--st-line); border-radius: 8px; background: var(--st-surface); color: var(--st-ink); font-size: 13px; font-weight: 400; }
 .fields > [data-wide] { grid-column: 1 / -1; }
 .fields :global(.st-account-picker) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fields :global(.st-account-picker .st-pagination), .fields :global(.st-account-picker > small) { grid-column: 1 / -1; }
