@@ -22,6 +22,8 @@ export type WorkspaceState = {
   setTheme: (theme: "light" | "dark") => void;
   sidebarColour: "blue" | "white";
   setSidebarColour: (colour: "blue" | "white") => void;
+  openSearch: () => void;
+  signOut: () => void;
 };
 export const WorkspaceContext = createContext<WorkspaceState | null>(null);
 export function useWorkspace() {

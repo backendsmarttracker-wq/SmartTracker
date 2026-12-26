@@ -1,7 +1,7 @@
 import type { WorkspaceAccount } from "./WorkspaceContext";
 import type { PageDefinition } from "./navigation";
 export function pageModule(page: PageDefinition) {
-  if (page.admin || ["dashboard", "support", "settings", "profile", "managed-accounts"].includes(page.id)) return null;
+  if (page.admin || ["dashboard", "support", "settings", "profile", "managed-accounts", "more"].includes(page.id)) return null;
   if (page.id.startsWith("tenant-licence")) return null;
   if (page.hub) return page.hub;
   if (page.id === "live") return "control";

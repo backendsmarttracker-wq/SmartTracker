@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  FiChevronLeft,
   FiHelpCircle,
   FiLogOut,
-  FiMenu,
   FiMoon,
   FiSearch,
   FiSun,
@@ -30,6 +30,7 @@ import {
 } from "./navigation";
 import { rowsFrom, textOf, vehicleName, type DataRow } from "./data";
 import Icon from "./Icon";
+import AppTabBar, { isTabPage } from "./AppTabBar";
 import NavRail, { type RailItem } from "./NavRail";
 import PageHeader, { TopbarTitle } from "./PageHeader";
 import { primaryRoleLabel } from "@/lib/roleLabels";
@@ -37,6 +38,7 @@ import "./signature.css";
 import "./surfaces.css";
 import "./map-panels.css";
 import "./frame.css";
+import "./phone.css";
 import { canOpenPage, canReadModule } from "./access";
 import { clearScopedReads } from "@/lib/scopedReadCache";
 import {
@@ -67,6 +69,8 @@ export default function WorkspaceShell({
       pathname === "/app/map" ||
       pathname === "/app/history" ||
       pathname === "/admin/map";
+  /** Pages that fill the frame and scroll inside themselves. */
+  const fullFrame = map || pathname === "/app/fleet";
   const sessionMode = admin ? "admin" : "client";
   // Render straight from the tab's cached profile; the server profile below revalidates it.
   const cachedAccount = useSyncExternalStore(
@@ -81,10 +85,10 @@ export default function WorkspaceShell({
     [theme, setTheme] = useState<"light" | "dark">("light"),
     [frameReady, setFrameReady] = useState(false),
     [sidebarColour, setSidebarColour] = useState<"blue" | "white">("white"),
-    [mobile, setMobile] = useState(false),
     [tenants, setTenants] = useState<Tenant[]>([]),
     [extraTenants, setExtraTenants] = useState<Tenant[]>([]),
     [scope, setScope] = useState<string[] | null>(null),
+    [unread, setUnread] = useState(0),
     [palette, setPalette] = useState(false),
     [assistantOpen, setAssistantOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -220,7 +224,7 @@ export default function WorkspaceShell({
         if (paletteRef.current) {
           event.preventDefault();
           setPalette(false);
-        } else setMobile(false);
+        }
       }
     };
     window.addEventListener("keydown", keydown);
@@ -344,12 +348,20 @@ export default function WorkspaceShell({
     document
       .querySelectorAll<HTMLDetailsElement>(".st-profile[open]")
       .forEach((element) => (element.open = false));
-    setMobile(false);
     setPalette(false);
     setQuery("");
     setSearchRows([]);
   }
-  async function logout() {
+  // Phones: pages without a tab of their own show a way back; opened directly, it leads to the full menu.
+  const visited = useRef({ path: pathname, steps: 0 });
+  useEffect(() => {
+    if (visited.current.path !== pathname) visited.current = { path: pathname, steps: visited.current.steps + 1 };
+  }, [pathname]);
+  function goBack() {
+    if (visited.current.steps > 0) router.back();
+    else router.push("/app/more");
+  }
+  const logout = useCallback(async () => {
     // The logout route always clears the session cookies, even when the server cannot confirm the token
     // revocation in time (503). Only a failed request (no response) leaves the session in place.
     if (admin) await fetch("/api/admin/logout", { method: "POST", signal: AbortSignal.timeout(8000) }).catch(() => null);
@@ -366,7 +378,7 @@ export default function WorkspaceShell({
     clearSessionProfile();
     // A full navigation drops every in-memory workspace state at once.
     window.location.replace("/login");
-  }
+  }, [admin]);
   const root = admin || account?.roles.includes("SUPER_ADMIN");
   const section = (id: string): RailItem => {
     const hub = hubs.find((item) => item.id === id)!;
@@ -404,10 +416,12 @@ export default function WorkspaceShell({
         setTheme(value);
         rememberFrame(value);
       },
+      openSearch: () => setPalette(true),
+      signOut: () => void logout(),
     }),
     // rememberFrame only reads theme/sidebarColour, all listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, admin, contextTenants, scope, theme, sidebarColour],
+    [account, admin, contextTenants, scope, theme, sidebarColour, logout],
   );
   const legacy =
     !["/app/dashboard", "/app/support", "/app/control"].includes(pathname) &&
@@ -419,19 +433,17 @@ export default function WorkspaceShell({
   return (
     <div
       data-frame-ready={frameReady ? "true" : undefined}
-      className={`st-workspace${admin ? " st-admin-mode" : ""}${map ? " st-map-page" : ""}${mobile ? " st-drawer-open" : ""}`}
+      className={`st-workspace${admin ? " st-admin-mode" : ""}${map ? " st-map-page" : ""}`}
       data-theme={theme}
       data-sidebar-colour={sidebarColour}
     >
       <WorkspaceContext.Provider value={workspaceValue}>
         <header className="st-topbar">
-          <button
-            className="st-icon-button st-mobile-menu"
-            aria-label="Open navigation"
-            onClick={() => setMobile(true)}
-          >
-            <FiMenu />
-          </button>
+          {account && !isTabPage(account, pathname) && (
+            <button type="button" className="st-icon-button st-back" aria-label="Back" onClick={goBack}>
+              <FiChevronLeft />
+            </button>
+          )}
           <TopbarTitle page={page} path={pathname} />
           <button
             className="st-command-button"
@@ -468,7 +480,7 @@ export default function WorkspaceShell({
             {account &&
               (!admin ? (
                 canReadModule(account, "control") ? (
-                  <AlertWatcher />
+                  <AlertWatcher onUnread={setUnread} />
                 ) : null
               ) : (
                 <Link
@@ -555,21 +567,12 @@ export default function WorkspaceShell({
             </details>
           </div>
         </header>
-        {mobile && (
-          <button
-            className="st-drawer-backdrop"
-            aria-label="Close navigation"
-            onClick={() => setMobile(false)}
-          />
-        )}
         <NavRail
           items={mainItems}
           activeId={activeId}
           page={page}
           account={account}
           home={admin ? "/admin/overview" : "/app/dashboard"}
-          mobile={mobile}
-          onCloseMobile={() => setMobile(false)}
           onNavigate={closeLayers}
           onSignOut={() => void logout()}
         />
@@ -622,7 +625,7 @@ export default function WorkspaceShell({
             </div>
           ) : (
             <div
-              className={`${map ? "st-map-content" : "st-page-content"}${legacy ? " st-legacy" : ""}`}
+              className={`${fullFrame ? "st-map-content" : "st-page-content"}${legacy ? " st-legacy" : ""}`}
             >
               {admin &&
                 page &&
@@ -639,6 +642,7 @@ export default function WorkspaceShell({
             </div>
           )}
         </main>
+        <AppTabBar account={account} pathname={pathname} unread={unread} />
         {account && !admin && canReadModule(account, "control") && (
           <FleetAiAssistant open={assistantOpen} onOpenChange={setAssistantOpen} />
         )}

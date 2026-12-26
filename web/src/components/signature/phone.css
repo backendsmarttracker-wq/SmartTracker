@@ -1,0 +1,191 @@
+/* Phones and small tablets: the workspace as an app. A slim top bar, the page, and a tab bar that is always on screen.
+   Loaded last. The breakpoint matches usePhoneLayout.ts. */
+.st-tabbar, .st-back, .st-card-sort { display: none; }
+
+@media (max-width: 860px) {
+  .st-workspace {
+    --st-topbar: calc(56px + env(safe-area-inset-top));
+    --st-tabbar: calc(62px + env(safe-area-inset-bottom));
+    grid-template-rows: var(--st-topbar) minmax(0, 1fr) var(--st-tabbar);
+    grid-template-areas: "top" "main" "tabs";
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .st-workspace .st-sidebar { display: none; }
+  .st-workspace .st-topbar { padding-top: env(safe-area-inset-top); }
+  .st-back { display: inline-grid; margin-right: -4px; color: var(--st-ink); font-size: 22px; }
+  .st-top-title > strong { font-size: 17px; }
+  /* Alerts have their own tab, with the unread count on it. */
+  .st-topbar .st-notifications { display: none; }
+
+  /* ---------- Tab bar ---------- */
+  .st-tabbar {
+    position: relative;
+    z-index: 110;
+    grid-area: tabs;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+    border-top: 1px solid var(--st-line);
+    background: var(--st-surface);
+    box-shadow: 0 -6px 24px #0f172a0f;
+    user-select: none;
+  }
+  .st-tabbar > a {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    min-width: 0;
+    color: var(--st-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 14px;
+  }
+  .st-tabbar > a > span { position: relative; display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; transition: transform 0.12s ease; }
+  .st-tabbar > a:active > span { transform: scale(0.92); }
+  .st-tabbar > .is-active { color: var(--st-blue); font-weight: 650; }
+  .st-tabbar > a:focus-visible { outline-offset: -3px; border-radius: 12px; }
+  /* The highlight slides behind the chosen tab; --tab and --tabs are set on the bar. */
+  .st-tabbar > i {
+    position: absolute;
+    top: 7px;
+    left: calc(6px + (100% - 12px) * (var(--tab) + 0.5) / var(--tabs) - 28px);
+    width: 56px;
+    height: 30px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--st-blue) 14%, var(--st-surface));
+    transition: left 0.28s cubic-bezier(0.3, 1.2, 0.4, 1);
+  }
+  .st-tab-badge { position: absolute; top: -3px; left: 50%; min-width: 18px; height: 18px; margin-left: 3px; padding: 0 5px; border: 2px solid var(--st-surface); border-radius: 999px; box-sizing: content-box; background: #dc2626; color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 18px; text-align: center; }
+
+  /* ---------- Page ---------- */
+  .st-page-content { padding: 14px 14px 20px; }
+  .st-main { overscroll-behavior: contain; }
+  /* iOS zooms the page into any field with text under 16px. */
+  .st-workspace :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: 16px; }
+  .st-workspace :is(.st-table-tools, .st-live-list-head) .st-search,
+  .st-workspace :is(input, select).st-input { height: 44px; }
+  .st-page-header > .st-tabs { overflow-x: auto; scrollbar-width: none; }
+  .st-ai-layer { bottom: calc(12px + var(--st-tabbar)); }
+
+  /* Dialogs rise from the foot of the screen, full width, with their buttons above the home indicator. */
+  .st-dialog-backdrop { align-items: flex-end; padding: 0; }
+  .st-dialog-backdrop > .st-dialog,
+  .st-workspace dialog:is(.st-dialog, .st-native-dialog, [class*="st-modal-"]) { width: 100%; max-width: 100%; max-height: calc(100dvh - 32px - env(safe-area-inset-top)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
+  .st-workspace dialog:is(.st-dialog, .st-native-dialog, [class*="st-modal-"]) { inset: auto 0 0; margin: 0; animation: st-rise 0.22s ease-out; }
+  .st-dialog > footer,
+  .st-dialog > form > footer,
+  .st-native-dialog form > footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .st-dialog-backdrop > .st-command-dialog { align-self: flex-start; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; padding-top: env(safe-area-inset-top); border: 0; border-radius: 0; }
+
+  /* ---------- Fleet ---------- */
+  .st-fleet-page .st-live-list-head { grid-template-columns: minmax(0, 1fr); padding: 12px 14px 10px; }
+  .st-fleet-page .st-live-list-title [aria-label="Refresh vehicles"] { display: none; }
+  /* The bar already says Fleet: keep the count, and leave the words to screen readers. */
+  .st-fleet-page .st-live-list-name em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-fleet-page .st-live-list-name span::after { content: " vehicles"; font-size: 13px; font-weight: 500; color: var(--st-muted); }
+  .st-fleet-page .st-live-list-name { flex: 1 0 auto; }
+  /* Menus open across the page: anchored to their small buttons they would run off its edge. */
+  .st-fleet-page .st-live-list-head { position: relative; z-index: 5; }
+  .st-fleet-page .st-live-filter { position: static; }
+  .st-fleet-page .st-live-filter .st-popover { top: 58px; right: 14px; left: 14px; width: auto; max-width: none; }
+  .st-fleet-page .st-tenant { max-width: 132px; margin-left: 4px; font-size: 13px; }
+  .st-fleet-page .st-live-rows { padding: 0 14px; }
+  .st-fleet-page .st-live-list-title .st-icon-button { width: 38px; height: 38px; }
+  .st-fleet-page .st-fleet-filters > button { height: 50px; border-radius: 12px; }
+  .st-fleet-page .st-fleet-card { padding: 10px 12px 12px; border-radius: 14px; }
+  .st-fleet-page .st-fleet-card-top { height: 34px; }
+  .st-fleet-page .st-fleet-card-top > strong { font-size: 15.5px; }
+  .st-fleet-page .st-fleet-card :is(.st-fleet-card-actions > button, .st-pin) { width: 36px; height: 36px; font-size: 17px; }
+  .st-fleet-page .st-fleet-card .st-pin { display: grid; place-items: center; }
+  .st-fleet-page .st-fleet-card-place { height: 20px; margin-top: 4px; font-size: 13px; }
+  .st-fleet-page .st-fleet-card:active { background: var(--st-soft); }
+
+  /* ---------- Map: the whole page, controls floating over it ---------- */
+  .st-live-layout .leaflet-control-zoom,
+  .st-live-layout .st-exit-focus,
+  .st-map-dock > hr,
+  .st-map-dock > button:nth-of-type(n + 5),
+  .st-map-tool-group > [aria-label="Full screen map"],
+  .st-map-tool-group.is-vehicle { display: none; }
+  .st-map-chips { position: absolute; z-index: 505; top: 10px; left: 0; right: 0; overflow-x: auto; padding: 0 10px 6px; scrollbar-width: none; }
+  .st-map-chips .st-fleet-filters { display: flex; gap: 6px; width: max-content; }
+  .st-map-chips .st-fleet-filters > button { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 999px; box-shadow: 0 2px 10px #0f172a29; font-size: 12.5px; }
+  .st-live-layout .st-map-dock { top: 56px; right: 10px; width: 72px; max-height: calc(100% - 68px); }
+  .st-live-layout .st-map-dock > button { height: 46px; }
+  .st-live-layout .st-map-tools { top: auto; right: 10px; bottom: 26px; left: auto; flex-direction: column-reverse; align-items: flex-end; max-width: none; }
+  .st-live-layout .st-map-tools :is(.st-map-more, .st-map-tool-group > button) { width: 44px; height: 44px; }
+  .st-live-layout:has(> .st-map-vehicle) .st-map-tools { bottom: 224px; }
+  .st-live-layout:has(> .st-map-vehicle) .leaflet-bottom { bottom: 194px; }
+  .st-live-layout:is(:has(> .st-live-drawer), :has(> .st-map-options), :has(> .st-vdetails-backdrop)) .st-map-tools { display: none; }
+  .st-map-vehicle { position: absolute; z-index: 515; right: 10px; bottom: 10px; left: 10px; display: grid; gap: 8px; padding: 12px 14px 8px; border: 1px solid var(--st-line); border-radius: 20px; background: var(--st-surface); color: var(--st-ink); box-shadow: var(--st-float); animation: st-rise 0.22s ease-out; }
+  .st-map-vehicle > header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .st-map-vehicle > header > strong { min-width: 0; overflow: hidden; font-size: 16px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+  .st-map-vehicle > header > .st-icon-button { margin: -4px -6px -4px auto; }
+  .st-map-vehicle > p { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; color: var(--st-secondary); font-size: 13px; }
+  .st-map-vehicle > p > svg { flex: none; color: var(--st-muted); }
+  .st-map-vehicle > p > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-map-vehicle > p > small { flex: none; color: var(--st-muted); font-size: 12px; }
+  .st-map-vehicle .st-vehicle-pills { margin: 0; }
+  .st-map-vehicle-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; padding-top: 6px; border-top: 1px solid var(--st-line); }
+  .st-map-vehicle-actions > button { display: grid; justify-items: center; gap: 4px; padding: 7px 0; border: 0; border-radius: 10px; background: transparent; color: var(--st-blue); font-size: 12px; font-weight: 600; }
+  .st-map-vehicle-actions > button > svg { font-size: 19px; }
+  .st-map-vehicle-actions > button > span { color: var(--st-secondary); }
+  .st-map-vehicle-actions > button:active { background: var(--st-blue-soft); }
+  /* The docked card above replaces the card beside the marker. */
+  .st-live-layout .st-vehicle-card { display: none; }
+  /* Panels are sheets from the foot of the map. */
+  .st-live-layout > .st-live-drawer,
+  .st-live-layout > .st-map-options { top: auto; right: 0; bottom: 0; left: 0; z-index: 600; width: 100%; max-width: 100%; height: auto; max-height: 78%; border-width: 1px 0 0; border-radius: 20px 20px 0 0; animation: st-rise 0.22s ease-out; }
+
+  /* Vehicle details end above the tab bar, on the map and on the fleet page alike. */
+  .st-workspace .st-vdetails-backdrop { position: absolute; z-index: 700; background: #06133747; pointer-events: auto; }
+  .st-workspace .st-vdetails { top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-height: 92%; border-width: 1px 0 0; border-radius: 20px 20px 0 0; animation: st-rise 0.22s ease-out; }
+  .st-history-layout:has(> .st-history-panel:not(.is-collapsed)) .st-history-empty { display: none; }
+
+  /* ---------- Record tables: each row is a card, the full record opens on tap ---------- */
+  .st-register-card .st-dual-scroll { display: none; }
+  .st-register-card .st-table-scroll { max-height: none; overflow: visible; }
+  .st-card-sort { display: block; flex: 1 1 130px; min-width: 0; height: 40px; }
+  .st-table-tools .st-tool-icon { flex: none; width: 44px; height: 40px; padding: 0; gap: 0; font-size: 0; }
+  .st-table-tools .st-tool-icon > svg { width: 17px; height: 17px; }
+  .st-column-picker { display: none; }
+  .st-workspace .st-register { display: block; min-width: 0; width: 100%; }
+  .st-workspace .st-register thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-workspace .st-register tbody { display: grid; gap: 10px; }
+  .st-workspace .st-register tbody > tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--st-line); border-radius: 14px; background: var(--st-surface); }
+  .st-workspace .st-register tbody > tr:active { background: var(--st-soft); }
+  .st-workspace .st-register tbody > tr[data-selected="true"] { border-color: var(--st-blue); background: var(--st-blue-soft); }
+  .st-workspace .st-register tbody > tr > td,
+  .st-workspace .st-register tbody > tr:hover > td,
+  .st-workspace .st-register tbody > tr[data-selected="true"] > td { position: static; display: block; width: auto; min-width: 0; max-width: none; height: auto; padding: 0; overflow: hidden; border: 0; background: transparent; color: var(--st-ink); font-size: 13.5px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .st-workspace .st-register tbody > tr > td[data-label]:not(.st-identity)::before { content: attr(data-label); display: block; overflow: hidden; color: var(--st-muted); font-size: 11.5px; font-weight: 500; line-height: 16px; text-overflow: ellipsis; }
+  .st-workspace .st-register tbody > tr > td:first-child:not([colspan]) { position: absolute; top: 15px; left: 14px; width: 22px; height: 26px; min-height: 0; background: none; min-width: 0; padding: 0; overflow: visible; }
+  .st-workspace .st-register tbody > tr > td.st-identity { grid-column: 1 / -1; min-width: 0; max-width: none; min-height: 26px; padding: 0 44px 0 32px; font-size: 15px; font-weight: 650; line-height: 26px; }
+  .st-workspace .st-register tbody > tr > td.st-row-actions-cell { position: absolute; top: 6px; right: 6px; width: 40px; min-width: 0; padding: 0; border: 0; overflow: visible; text-align: center; }
+  /* Six facts are enough to recognise a record; a status is always among them. */
+  .st-workspace .st-register tbody > tr > td:nth-child(n + 9):not(.st-row-actions-cell, [data-badge]) { display: none; }
+  .st-workspace .st-register tbody > tr > td[colspan] { grid-column: 1 / -1; white-space: normal; }
+  .st-table-footer { justify-content: center; }
+
+  @keyframes st-rise { from { transform: translateY(24px); opacity: 0; } }
+}
+
+/* Phones held sideways: one slim row, and map controls that fit the little height there is. */
+@media (max-width: 860px) and (max-height: 460px) {
+  .st-workspace { --st-topbar: calc(46px + env(safe-area-inset-top)); --st-tabbar: calc(48px + env(safe-area-inset-bottom)); }
+  .st-tabbar > a { grid-auto-flow: column; align-items: center; justify-content: center; gap: 4px; }
+  .st-tabbar > a > span { width: 32px; }
+  .st-tabbar > i { display: none; }
+  .st-tab-badge { top: -5px; left: 0; margin-left: -12px; }
+  .st-live-layout .st-map-tools { top: 56px; right: 82px; bottom: auto; flex-direction: row; }
+  .st-live-layout:has(> .st-map-vehicle) :is(.st-map-tools, .st-map-dock) { display: none; }
+}
+
+@media (max-width: 380px) {
+  .st-fleet-page .st-live-list-name span::after { content: none; }
+  .st-fleet-page .st-tenant { max-width: 118px; }
+}

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { headers } from "next/headers";
 import BrowserSessionCleanup from '@/components/BrowserSessionCleanup';
@@ -19,8 +19,20 @@ export const metadata: Metadata = {
   icons: {
     icon: "/favicon.png",
     shortcut: "/favicon.png",
-    apple: "/logo.png",
+    apple: "/logo-192.png",
   },
+  appleWebApp: { capable: true, title: "Smart Tracker", statusBarStyle: "default" },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // The workspace pads its own bars, so it may use the whole screen of an installed phone app.
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f8fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#060c1d" },
+  ],
 };
 
 export default async function RootLayout({

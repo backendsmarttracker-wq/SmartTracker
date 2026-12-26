@@ -31,7 +31,6 @@
   font-size: 15px;
   font-weight: 600;
 }
-.st-sheet-handle { display: none; }
 
 /* Live map: a docked vehicle column with the map filling the rest of the width. --st-live-col is the width the column
    takes from the map (0 while it is hidden, and on phones, where the list is a bottom sheet over the map). */
@@ -134,7 +133,7 @@
   display: grid;
   align-content: start;
   gap: 11px;
-  height: 120px;
+  height: 126px;
   padding: 14px 12px;
   border-radius: 10px;
   background: var(--st-surface);
@@ -196,24 +195,29 @@
 .st-fleet-card-actions > button:disabled { opacity: 0.4; cursor: not-allowed; }
 .st-fleet-card-actions > button:focus-visible,
 .st-fleet-card .st-pin:focus-visible { outline: 2px solid var(--st-focus); outline-offset: -1px; }
-.st-fleet-card-state { display: flex; align-items: baseline; gap: 8px; height: 17px; font-size: 12px; line-height: 17px; white-space: nowrap; }
-.st-fleet-card-state > b { color: var(--st-muted); font-weight: 600; }
-.st-fleet-card-state[data-status="moving"] > b { color: var(--st-green); }
-.st-fleet-card-state[data-status="idle"] > b { color: var(--st-amber); }
-.st-fleet-card-state[data-status="stopped"] > b { color: var(--st-red); }
+.st-fleet-card-state { display: flex; align-items: center; gap: 8px; height: 22px; font-size: 12px; line-height: 17px; white-space: nowrap; }
 .st-fleet-card-state > span { overflow: hidden; color: var(--st-muted); text-overflow: ellipsis; }
+/* Status: a tinted pill with a dot, in the same colour as the vehicle's marker. */
+.st-status-pill { --tone: var(--st-muted); display: inline-flex; flex: none; align-items: center; gap: 5px; height: 20px; padding: 0 9px 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 13%, var(--st-surface)); color: var(--tone); font-size: 11.5px; font-weight: 650; line-height: 20px; }
+.st-status-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-status-pill[data-status="moving"] { --tone: var(--st-green); }
+.st-status-pill[data-status="idle"] { --tone: var(--st-amber); }
+.st-status-pill[data-status="stopped"] { --tone: var(--st-red); }
 .st-fleet-card-place { display: flex; align-items: center; gap: 5px; height: 17px; min-width: 0; color: var(--st-secondary); font-size: 12px; line-height: 17px; }
 .st-fleet-card-place > svg { flex: none; color: var(--st-muted); }
 .st-fleet-card-place > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-fleet-card-stats { display: flex; gap: 14px; height: 37px; margin-top: 5px; border-top: 1px solid var(--st-line); }
-.st-fleet-chip { display: grid; flex: 1 1 auto; align-content: center; min-width: 0; }
-.st-fleet-chip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-fleet-chip > b { font-size: 12.5px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
-.st-fleet-chip > small { color: var(--st-muted); font-size: 11.5px; line-height: 15px; }
-.st-fleet-chip[data-tone="good"] > b { color: var(--st-green); }
-.st-fleet-chip[data-tone="bad"] > b { color: var(--st-red); }
-/* Not reporting: the tiles are the last known values, so they read as past rather than live. */
-.st-fleet-card-stats[data-last-known] > .st-fleet-chip:not([data-tone="bad"]) > b { color: var(--st-muted); }
+/* Readings: one row of pills. The row is exactly one pill high, so a pill that does not fit wraps out of sight whole. */
+.st-vehicle-pills { display: flex; flex-wrap: wrap; gap: 6px; height: 26px; margin: 8px 0 0; padding: 0; overflow: hidden; list-style: none; }
+.st-vehicle-pills > li { --tone: var(--st-secondary); display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border: 1px solid color-mix(in srgb, var(--tone) 18%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--tone) 8%, var(--st-surface)); color: var(--st-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-vehicle-pills > li > span { display: grid; color: var(--tone); font-size: 13px; }
+.st-vehicle-pills > [data-tone="off"] { color: var(--st-secondary); }
+.st-vehicle-pills > [data-tone="good"] { --tone: var(--st-green); color: var(--st-green); }
+.st-vehicle-pills > [data-tone="bad"] { --tone: var(--st-red); color: var(--st-red); }
+.st-vehicle-pills > [data-tone="live"] { --tone: var(--st-blue); color: var(--st-blue); }
+.st-vehicle-pills > [data-tone="fuel"] { --tone: #0d9488; }
+.st-vehicle-pills > [data-tone="video"] { --tone: var(--st-violet); }
+/* Not reporting: last known values, so they read as past rather than live. A cut supply still stands out. */
+.st-vehicle-pills[data-last-known] > li:not([data-tone="bad"]) { --tone: var(--st-muted); border-style: dashed; background: transparent; color: var(--st-muted); }
 
 .st-live-reopen {
   position: absolute;
@@ -526,11 +530,7 @@
     gap: 6px;
   }
 }
-@media (max-width: 860px) {
-  .st-mobile-brand {
-    display: flex;
-  }
-  .st-sidebar-brand {
+@media (max-width: 860px) {  .st-sidebar-brand {
     display: none;
   }
   .st-topbar {
@@ -559,52 +559,6 @@
     width: auto;
     max-width: none;
   }
-  .st-live-list {
-    border-radius: 14px;
-    width: auto;
-    left: 8px;
-    right: 8px;
-    top: auto;
-    bottom: 8px;
-    height: 48%;
-    max-height: calc(100% - 16px);
-    padding-top: 0;
-    transition: height 0.22s ease;
-  }
-  .st-live-list.is-dragging { transition: none; }
-  .st-live-list[data-sheet="full"] { height: calc(100% - 16px); }
-  .st-live-list[data-sheet="peek"] { height: auto; }
-  .st-live-list[data-sheet="peek"] > :not(.st-sheet-handle):not(.st-live-list-head),
-  .st-live-list[data-sheet="peek"] .st-live-list-head > :not(.st-live-list-title) { display: none; }
-  .st-live-list.is-empty {
-    height: auto;
-  }
-  .st-sheet-handle {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    height: 22px;
-    flex: none;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: grab;
-    touch-action: none;
-  }
-  .st-sheet-handle > span {
-    width: 40px;
-    height: 4px;
-    border-radius: 4px;
-    background: var(--st-muted); opacity: 0.45;
-  }
-  .st-sheet-handle:active { cursor: grabbing; }
-  .st-live-list-head { padding: 0 12px 10px; }
-  .st-map-tools {
-    right: 84px;
-    max-width: calc(100% - 136px);
-  }
-  .st-map-dock { max-height: calc(50% - 24px); }
-  .st-map-tool-group.is-vehicle { display: none; }
   .st-map-more { width: 38px; padding: 0; justify-content: center; }
   .st-map-more > span { display: none; }
   .st-map-options {
@@ -768,6 +722,12 @@
   .st-vdetails-backdrop { position: fixed; z-index: 700; pointer-events: auto; background: rgba(6, 19, 55, 0.28); }
 }
 
+/* Fleet page: the same list, full page, with cards side by side when there is room. */
+.st-fleet-page { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.st-fleet-page > .st-error { margin: 12px 12px 0; }
+.st-fleet-page .st-live-filter .st-popover { position: absolute; left: auto; right: 0; top: 38px; z-index: 560; }
+.st-toast { position: fixed; bottom: calc(24px + var(--st-tabbar, 0px)); left: 50%; z-index: 1100; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 12px; background: #061337; color: #fff; font-size: 14px; font-weight: 500; box-shadow: var(--st-float); transform: translateX(-50%); }
+
 /* Fleet sort: an icon in the fleet header with a small menu, instead of a full-width select in the panel. */
 .st-live-filter.st-live-sort { position: relative; }
 .st-live-filter.st-live-sort > summary { list-style: none; }
@@ -852,3 +812,5 @@
   .st-live-drawer .st-button,.st-live-drawer select{min-height:44px}
 }
 @media(max-width:380px){.st-replay-controls>div:nth-child(2){flex-wrap:wrap}.st-replay-controls .st-replay-position{order:5;flex-basis:100%}}
+
+.st-live-list-name em { font-style: normal; }

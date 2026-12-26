@@ -1,6 +1,6 @@
 /* Navigation rail, top bar and page heading. */
 
-/* --- Navigation: shared by the desktop rail and the phone drawer --- */
+/* --- Navigation rail --- */
 .st-workspace .st-sidebar {
   --rail-ink: var(--st-secondary);
   --rail-strong: var(--st-ink);
@@ -380,17 +380,8 @@
   outline-offset: -2px;
 }
 
-/* --- Phones: the drawer, and a top bar that gives its room to the title --- */
+/* --- Phones: a top bar that gives its room to the title. The tab bar is in phone.css --- */
 @media (max-width: 860px) {
-  /* A closed drawer leaves the tab order as well as the screen. */
-  .st-sidebar {
-    visibility: hidden;
-    transition: transform 0.2s, visibility 0s 0.2s;
-  }
-  .st-drawer-open .st-sidebar {
-    visibility: visible;
-    transition: transform 0.2s;
-  }
   .st-top-title {
     flex: 1 1 0;
   }

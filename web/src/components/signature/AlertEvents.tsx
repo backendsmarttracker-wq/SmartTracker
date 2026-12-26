@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { createElement, useCallback, useEffect, useMemo, useState } from "react";
+import { FiChevronDown, FiFilter } from "react-icons/fi";
 import DataTable, { type Column } from "./DataTable";
 import PageHeader from "./PageHeader";
 import { pageById } from "./navigation";
@@ -26,6 +27,7 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
   const { scope } = useWorkspace(); const [filters, setFilters] = useState({ from: "", to: "", type: "", severity: "", deviceId: "", acknowledged: "" });
   const [search, setSearch] = useState(""), [summary, setSummary] = useState<Summary | null>(null), [revision, setRevision] = useState(0), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const query = useMemo(() => { const params = new URLSearchParams(); for (const [key, value] of Object.entries(filters)) if (value) params.set(key, ["from", "to"].includes(key) ? new Date(value).toISOString() : value); scope?.forEach((id) => params.append("organisationId", id)); return params.toString(); }, [filters, scope]);
+  const [filtersOpen, setFiltersOpen] = useState(false), filterCount = Object.values(filters).filter(Boolean).length;
   const onQuery = useCallback(({ search }: { search: string; sort: string }) => setSearch(search), []);
   useEffect(() => {
     const controller = new AbortController(), timer = setTimeout(() => {
@@ -65,7 +67,8 @@ export default function AlertEvents({ onSettings, admin = false }: { onSettings?
   return <div className={styles.page}><PageHeader page={pageById("alerts")!} actions={onSettings ? <><button className="st-button" disabled={busy || !summary?.unacknowledged} onClick={() => void acknowledgeAll()}>Acknowledge all</button><Link className="st-button" href="/app/control/alert-rules">Configure alerts</Link><button className="st-button" onClick={onSettings}>My notification preferences</button></> : undefined} />
     {error && <p className="st-error" role="alert">{error}</p>}
     <section className="st-kpi-strip" style={{ "--kpi-count": cards.length } as React.CSSProperties}>{cards.map((card) => <button className="st-kpi-card" key={card.key} data-accent={card.accent} aria-pressed={card.active} onClick={card.click}><span className="st-kpi-card-text"><small>{card.label}</small><strong>{card.value?.toLocaleString() ?? "—"}</strong></span></button>)}</section>
-    <section className={styles.filters} aria-label="Alert filters">
+    <button type="button" className={`st-button ${styles.toggle}`} aria-expanded={filtersOpen} aria-controls="st-alert-filters" onClick={() => setFiltersOpen(!filtersOpen)}><FiFilter aria-hidden="true" />Filters{filterCount > 0 && <span>{filterCount}</span>}<FiChevronDown aria-hidden="true" /></button>
+    <section id="st-alert-filters" className={styles.filters} data-open={filtersOpen || undefined} aria-label="Alert filters">
       {(["from", "to"] as const).map((key) => <label key={key}>{key === "from" ? "From" : "To"}<input type="datetime-local" value={localInput(filters[key])} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })} /></label>)}
       <label>Type<select value={filters.type} onChange={(event) => setFilters({ ...filters, type: event.target.value })}><option value="">All types</option>{alertTypes.map((type) => <option key={type} value={type}>{alertLabel(type)}</option>)}</select></label>
       <label>Severity<select value={filters.severity} onChange={(event) => setFilters({ ...filters, severity: event.target.value })}><option value="">All severities</option><option value="HIGH,CRITICAL">Critical &amp; high</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></label>

@@ -483,6 +483,24 @@ export default function DataTable({
           </label>}
           <div className="st-toolbar-right">
             {filters}
+            {/* Phones show rows as cards without a header row, so sorting moves here. */}
+            <select
+              className="st-input st-card-sort"
+              aria-label="Sort records"
+              value={sort ? `${sort},${descending ? "desc" : "asc"}` : ""}
+              onChange={(event) => {
+                const [key, direction] = event.target.value.split(",");
+                setSort(key);
+                setDescending(direction === "desc");
+                setPage(1);
+              }}
+            >
+              <option value="">Sort by</option>
+              {visibleColumns.filter((column) => column.sortable !== false).flatMap((column) => [
+                <option key={`${column.key}-asc`} value={`${column.key},asc`}>{column.label} ↑</option>,
+                <option key={`${column.key}-desc`} value={`${column.key},desc`}>{column.label} ↓</option>,
+              ])}
+            </select>
             <details className="st-column-picker">
               <summary className="st-button">
                 <FiSettings />
@@ -513,7 +531,7 @@ export default function DataTable({
               </div>
             </details>
             <button
-              className="st-button"
+              className="st-button st-tool-icon"
               disabled={loading || exporting || !filtered.length}
               aria-busy={exporting}
               onClick={() => void runExport()}
@@ -522,7 +540,7 @@ export default function DataTable({
               {exporting ? "Preparing export…" : "Export CSV"}
             </button>
             {importEndpoint && canManage && (
-              <button className="st-button" onClick={() => setImportOpen(true)}>
+              <button className="st-button st-tool-icon" onClick={() => setImportOpen(true)}>
                 <FiUpload />
                 Import
               </button>
@@ -574,7 +592,7 @@ export default function DataTable({
               top.current.scrollLeft = event.currentTarget.scrollLeft;
           }}
         >
-          <table className="st-table st-register">
+          <table className="st-table st-register" role="table">
             <thead>
               <tr>
                 <th>
@@ -662,7 +680,7 @@ export default function DataTable({
                         }
                       }}
                     >
-                      <td>
+                      <td role="cell">
                         <input
                           type="checkbox"
                           aria-label={`Select ${textOf(read(row, columns[0].key))}`}
@@ -679,6 +697,9 @@ export default function DataTable({
                       {visibleColumns.map((column, columnIndex) => (
                         <td
                           key={column.key}
+                          role="cell"
+                          data-label={column.label}
+                          data-badge={STATUS_KEY.test(column.key) || undefined}
                           className={`${column.numeric ? "st-number" : ""}${columnIndex === 0 ? " st-identity" : ""}`}
                         >
                           {column.render
@@ -688,7 +709,7 @@ export default function DataTable({
                               : textOf(read(row, column.key))}
                         </td>
                       ))}
-                      <td className="st-row-actions-cell"><RowActions label={[read(row,columns[0].key),row.name,row.vehiclePlate,row.imei,row.id].map((value)=>value==null?"":String(value).trim()).find((value)=>value&&value!=="—")??"row"} items={[
+                      <td className="st-row-actions-cell" role="cell"><RowActions label={[read(row,columns[0].key),row.name,row.vehiclePlate,row.imei,row.id].map((value)=>value==null?"":String(value).trim()).find((value)=>value&&value!=="—")??"row"} items={[
                         { label: "View details", onClick: () => setDetail(row) },
                         ...(onEdit ? [{ label: "Edit", onClick: () => onEdit(row) }] : deviceRows && canManage && Boolean(row[mapIdKey]) ? [{ label: "Edit vehicle", onClick: () => setEditingDevice(row) }] : []),
                         ...(deviceRows && Boolean(row[mapIdKey]) ? [{ label: "View on live map", href: `/app/map?vehicle=${encodeURIComponent(String(row[mapIdKey]))}` },{ label: "Device details", href: `/app/devices/${encodeURIComponent(String(row[mapIdKey]))}` }, ...(canManageDevices(account) ? [{ label: "Send command", onClick: () => setCommandsFor(row) }] : [])] : []),

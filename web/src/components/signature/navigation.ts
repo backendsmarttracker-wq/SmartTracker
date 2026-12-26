@@ -612,6 +612,8 @@ export const hubs: HubDefinition[] = [
 
 // Existing workspaces remain available through global search without lengthening the navigation sections.
 export const additionalPages: PageDefinition[] = [
+  { id: "fleet", title: "Fleet", href: "/app/fleet", icon: "truck" },
+  { id: "more", title: "More", href: "/app/more", icon: "layers" },
   { id: "tenant-licences", title: "Inventory", group: "Licences", href: "/app/settings/licences", icon: "key" },
   { id: "tenant-licence-consumption", title: "Device consumption", group: "Licences", href: "/app/settings/licences/consumption", icon: "building" },
   { id: "tenant-licence-catalogue", title: "Plans", group: "Licences", href: "/app/settings/licences/catalogue", icon: "key" },

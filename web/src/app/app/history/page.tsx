@@ -410,7 +410,7 @@ function HistoryWorkspace({ initialSearch }: { initialSearch: string }) {
           transitionMs={transitionMs}
         />
         {!loading && !points.length && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="st-history-empty pointer-events-none absolute inset-0 grid place-items-center">
             <div className="rounded-md bg-[var(--st-surface)] px-5 py-4 text-center shadow-lg">
               <FiMapPin className="mx-auto text-[var(--st-red,#c22a31)]" />
               <div className="mt-2 text-sm font-bold text-[var(--st-ink)]">

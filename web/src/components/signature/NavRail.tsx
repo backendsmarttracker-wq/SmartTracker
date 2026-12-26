@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FiChevronDown, FiLogOut, FiX } from "react-icons/fi";
+import { FiChevronDown, FiLogOut } from "react-icons/fi";
 import BrandMark from "@/components/BrandMark";
 import { canOpenPage } from "./access";
 import RailIcon from "./RailIcon";
@@ -31,7 +31,7 @@ const opensElsewhere = (event: MouseEvent) => event.ctrlKey || event.metaKey || 
 
 /**
  * Main navigation. On desktop it is an icon rail that widens over the page on hover, keyboard focus or touch, so the
- * page never moves. On phones the same markup is the slide-in drawer (`mobile`).
+ * page never moves. Phones use the tab bar and the More page instead.
  */
 export default function NavRail({
   items,
@@ -39,8 +39,6 @@ export default function NavRail({
   page,
   account,
   home,
-  mobile,
-  onCloseMobile,
   onNavigate,
   onSignOut,
 }: {
@@ -49,22 +47,14 @@ export default function NavRail({
   page?: PageDefinition;
   account: WorkspaceAccount | null;
   home: string;
-  mobile: boolean;
-  onCloseMobile: () => void;
   onNavigate: () => void;
   onSignOut: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  /** undefined = untouched, so the active section shows (keyboard, touch, phone); null = every section folded. */
+  /** undefined = untouched, so the active section shows (keyboard, touch); null = every section folded. */
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
-  const [wasMobile, setWasMobile] = useState(mobile);
-  if (wasMobile !== mobile) {
-    setWasMobile(mobile);
-    setChosen(undefined);
-  }
   const expanded = chosen === undefined ? activeId : chosen;
-  const shown = open || mobile;
   const aside = useRef<HTMLElement>(null),
     list = useRef<HTMLElement>(null),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
@@ -118,11 +108,9 @@ export default function NavRail({
     timer.current = setTimeout(action, delay);
   }
   function toggle(id: string) {
-    setChosen(shown && expanded === id ? null : id);
-    if (!mobile) {
-      clearTimeout(timer.current);
-      setOpen(true);
-    }
+    setChosen(open && expanded === id ? null : id);
+    clearTimeout(timer.current);
+    setOpen(true);
   }
   function followed(event: MouseEvent) {
     // Opening a link in a new tab or window leaves the menu as it is.
@@ -151,9 +139,9 @@ export default function NavRail({
     <aside
       ref={aside}
       className="st-sidebar"
-      data-open={open && !mobile ? "true" : undefined}
+      data-open={open ? "true" : undefined}
       onPointerEnter={(event) => {
-        if (mobile || event.pointerType === "touch" || event.buttons) return;
+        if (event.pointerType === "touch" || event.buttons) return;
         later(() => {
           // Every row stays under the pointer: hovering opens the menu without unfolding a section.
           if (!open) setChosen(null);
@@ -161,22 +149,22 @@ export default function NavRail({
         }, OPEN_DELAY);
       }}
       onPointerLeave={(event) => {
-        if (mobile || event.pointerType === "touch") return;
+        if (event.pointerType === "touch") return;
         // A keyboard user keeps the menu when the pointer merely passes over it.
         if (open && aside.current?.querySelector(":focus-visible")) clearTimeout(timer.current);
         else later(close, CLOSE_DELAY);
       }}
       onFocus={(event) => {
-        if (mobile || quietFocus.current || !event.target.matches(":focus-visible")) return;
+        if (quietFocus.current || !event.target.matches(":focus-visible")) return;
         clearTimeout(timer.current);
         setOpen(true);
       }}
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;
-        if (!mobile && next && !aside.current?.contains(next) && !aside.current?.matches(":hover")) close();
+        if (next && !aside.current?.contains(next) && !aside.current?.matches(":hover")) close();
       }}
       onPointerDownCapture={(event) => {
-        openingTap.current = event.pointerType === "touch" && !open && !mobile;
+        openingTap.current = event.pointerType === "touch" && !open;
       }}
       onPointerCancel={() => {
         openingTap.current = false;
@@ -196,14 +184,6 @@ export default function NavRail({
         <Link href={home} className="st-brand" aria-label="Smart Tracker home" onClick={followed}>
           <BrandMark size={36} />
         </Link>
-      </div>
-      <div className="st-drawer-title">
-        <Link href={home} className="st-brand" aria-label="Smart Tracker home" onClick={followed}>
-          <BrandMark size={32} />
-        </Link>
-        <button type="button" className="st-icon-button" aria-label="Close navigation" onClick={onCloseMobile}>
-          <FiX />
-        </button>
       </div>
       <nav ref={list} aria-label="Main navigation">
         {groups.map((group) => (
@@ -227,7 +207,7 @@ export default function NavRail({
                 </Link>
               </div>
             );
-          const isOpen = shown && expanded === item.id;
+          const isOpen = open && expanded === item.id;
           return (
             <div key={item.id} data-group={item.id}>
               <button

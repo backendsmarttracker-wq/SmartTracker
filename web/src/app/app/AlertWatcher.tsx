@@ -182,11 +182,14 @@ function parseStompMessages(frame: string) {
 
 export default function AlertWatcher({
   tracking = false,
+  onUnread,
 }: {
   tracking?: boolean;
+  onUnread?: (count: number) => void;
 }) {
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [unread, setUnread] = useState(0);
+  useEffect(() => { onUnread?.(unread); }, [onUnread, unread]);
   const [sound, setSound] = useState("default");
   const [soundMenu, setSoundMenu] = useState(false);
   const [busy, setBusy] = useState(false);
